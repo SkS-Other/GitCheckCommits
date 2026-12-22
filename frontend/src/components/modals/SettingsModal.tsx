@@ -45,6 +45,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
   const [avatarsOnline, setAvatarsOnline] = useState(settings.avatarsOnlineEnabled);
   const [gitBin, setGitBin] = useState(settings.gitBinaryPath);
   const [autoCheckUpdates, setAutoCheckUpdates] = useState(settings.autoCheckUpdates !== false);
+  const [autoSyncIntervalMin, setAutoSyncIntervalMin] = useState(settings.autoSyncIntervalMin ?? 0);
 
   const handleCancel = useCallback(() => {
     applyTheme(settings.theme, settings.customTheme);
@@ -61,6 +62,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
       setAvatarsOnline(settings.avatarsOnlineEnabled);
       setGitBin(settings.gitBinaryPath);
       setAutoCheckUpdates(settings.autoCheckUpdates !== false);
+      setAutoSyncIntervalMin(settings.autoSyncIntervalMin ?? 0);
     }
   }, [open, settings]);
 
@@ -95,6 +97,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
       autoCheckUpdates,
       language,
       customTheme: theme === "custom" ? JSON.stringify(customColors) : settings.customTheme ?? "",
+      autoSyncIntervalMin,
     };
     try {
       await api.saveSettings(next);
@@ -261,6 +264,23 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
             />
             <span>{t("autoCheckUpdates")}</span>
           </label>
+
+          <div>
+            <label htmlFor="settings-auto-sync" className="block mb-1 text-[var(--text-muted)]">
+              {t("autoSync")}
+            </label>
+            <select
+              id="settings-auto-sync"
+              value={autoSyncIntervalMin}
+              onChange={(e) => setAutoSyncIntervalMin(Number(e.target.value))}
+              className="w-full px-3 py-1.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
+            >
+              <option value={0}>{t("autoSyncOff")}</option>
+              <option value={15}>{t("autoSync15m")}</option>
+              <option value={30}>{t("autoSync30m")}</option>
+              <option value={60}>{t("autoSync60m")}</option>
+            </select>
+          </div>
 
           <div>
             <label className="block mb-1 text-[var(--text-muted)]">{t("gitBinaryPath")}</label>

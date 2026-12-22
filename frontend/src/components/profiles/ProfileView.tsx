@@ -1,10 +1,12 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import type { EChartsOption } from "echarts";
+import { toPng } from "html-to-image";
 import {
   AlertTriangle,
   Building2,
   ExternalLink,
   GitFork,
+  Image as ImageIcon,
   KeyRound,
   Link as LinkIcon,
   Lock,
@@ -181,6 +183,8 @@ export function ProfileView() {
   const [editingToken, setEditingToken] = useState(false);
   const [tokenDraft, setTokenDraft] = useState("");
   const [savingToken, setSavingToken] = useState(false);
+  const [exportingPng, setExportingPng] = useState(false);
+  const profileRef = useRef<HTMLDivElement>(null);
 
   const activeProfileId = selectedProfileIds[0];
   const profile = profiles.find((p) => p.id === activeProfileId);
@@ -283,6 +287,23 @@ export function ProfileView() {
     }
   };
 
+  const handleExportPng = async () => {
+    if (!profile || !profileRef.current) return;
+    setExportingPng(true);
+    try {
+      const dataUrl = await toPng(profileRef.current, {
+        pixelRatio: 2,
+        backgroundColor: settings.theme === "dark" ? "#0d1117" : "#ffffff",
+      });
+      const path = await api.savePNGFile(`${profile.login}-profile.png`, dataUrl);
+      if (path) setToast(`${t("savedTo")} ${path}`);
+    } catch (err) {
+      setToast(String(err));
+    } finally {
+      setExportingPng(false);
+    }
+  };
+
   if (!profile) {
     return (
       <div className="h-full flex items-center justify-center text-sm text-[var(--text-muted)]">
@@ -302,7 +323,7 @@ export function ProfileView() {
   };
 
   return (
-    <div className="space-y-5">
+    <div ref={profileRef} className="space-y-5">
       {/* Header Card */}
       <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -392,6 +413,14 @@ export function ProfileView() {
               className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] cursor-pointer"
             >
               <KeyRound className="w-3.5 h-3.5" /> {profile.hasToken ? t("updateToken") : t("connectToken")}
+            </button>
+            <button
+              type="button"
+              onClick={() => void handleExportPng()}
+              disabled={exportingPng}
+              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] disabled:opacity-60 cursor-pointer"
+            >
+              <ImageIcon className="w-3.5 h-3.5" /> {t("exportPng")}
             </button>
             <button
               type="button"

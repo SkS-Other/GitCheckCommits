@@ -134,6 +134,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     autoCheckUpdates: true,
     language: "en",
     customTheme: "",
+    autoSyncIntervalMin: 0,
   },
   viewMode: "dashboard",
   repos: [],

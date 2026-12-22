@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -43,6 +44,7 @@ type AppSettings struct {
 	AutoCheckUpdates     bool   `json:"autoCheckUpdates"`
 	Language             string `json:"language"`
 	CustomTheme          string `json:"customTheme"`
+	AutoSyncIntervalMin  int    `json:"autoSyncIntervalMin"`
 }
 
 type App struct {
@@ -517,6 +519,11 @@ func (a *App) GetSettings() (AppSettings, error) {
 		lang = "en"
 	}
 	customTheme, _ := a.store.GetSetting(a.ctx, "custom_theme")
+	autoSyncStr, _ := a.store.GetSetting(a.ctx, "auto_sync_interval_min")
+	autoSyncIntervalMin, err := strconv.Atoi(strings.TrimSpace(autoSyncStr))
+	if err != nil || autoSyncIntervalMin < 0 {
+		autoSyncIntervalMin = 0
+	}
 	return AppSettings{
 		Theme:                theme,
 		AvatarsOnlineEnabled: avatars != "false",
@@ -524,6 +531,7 @@ func (a *App) GetSettings() (AppSettings, error) {
 		AutoCheckUpdates:     autoCheck != "false",
 		Language:             lang,
 		CustomTheme:          customTheme,
+		AutoSyncIntervalMin:  autoSyncIntervalMin,
 	}, nil
 }
 
@@ -556,6 +564,13 @@ func (a *App) SaveSettings(s AppSettings) error {
 		return err
 	}
 	if err := a.store.SetSetting(a.ctx, "custom_theme", s.CustomTheme); err != nil {
+		return err
+	}
+	autoSyncInterval := s.AutoSyncIntervalMin
+	if autoSyncInterval < 0 {
+		autoSyncInterval = 0
+	}
+	if err := a.store.SetSetting(a.ctx, "auto_sync_interval_min", strconv.Itoa(autoSyncInterval)); err != nil {
 		return err
 	}
 	a.runner.SetBinary(s.GitBinaryPath)

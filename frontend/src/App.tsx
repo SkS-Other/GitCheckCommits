@@ -23,6 +23,7 @@ export function App() {
   const t = useT();
   const {
     gitStatus,
+    settings,
     repos,
     selectedRepoIds,
     viewMode,
@@ -61,12 +62,26 @@ export function App() {
   }, [toast, setToast]);
 
   useEffect(() => {
+    const intervalMin = settings.autoSyncIntervalMin ?? 0;
+    if (intervalMin <= 0 || selectedRepoIds.length === 0) return;
+    const id = window.setInterval(() => {
+      void api.syncRepos(selectedRepoIds).catch(() => {});
+    }, intervalMin * 60_000);
+    return () => window.clearInterval(id);
+  }, [settings.autoSyncIntervalMin, selectedRepoIds]);
+
+  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
       if (key === "k") {
         e.preventDefault();
         setQuickSwitcherOpen((prev) => !prev);
+      } else if (key === "r") {
+        e.preventDefault();
+        if (selectedRepoIds.length > 0) {
+          void api.syncRepos(selectedRepoIds).catch((err) => setToast(String(err)));
+        }
       } else if (e.key === ",") {
         e.preventDefault();
         setSettingsOpen(true);
@@ -74,7 +89,7 @@ export function App() {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, []);
+  }, [selectedRepoIds, setToast]);
 
   return (
     <div className="h-screen flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">

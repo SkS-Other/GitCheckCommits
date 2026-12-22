@@ -202,6 +202,7 @@ export interface AppSettings {
   autoCheckUpdates?: boolean;
   language?: string;
   customTheme?: string;
+  autoSyncIntervalMin?: number;
 }
 
 export interface UpdateInfo {
