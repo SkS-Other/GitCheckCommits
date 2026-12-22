@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS repositories (
     source_type      TEXT NOT NULL CHECK (source_type IN ('local', 'remote')),
     source_location  TEXT NOT NULL UNIQUE,
     cache_path       TEXT NOT NULL,
+    clone_mode       TEXT NOT NULL DEFAULT 'full',
     default_branch   TEXT NOT NULL DEFAULT '',
     owner_name       TEXT NOT NULL DEFAULT '',
     owner_avatar_url TEXT NOT NULL DEFAULT '',

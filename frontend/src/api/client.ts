@@ -5,6 +5,7 @@ import type {
   AliasState,
   AnalyticsQuery,
   AppSettings,
+  CloneMode,
   ContributorDetailResponse,
   DashboardResponse,
   DeviceCodeResponse,
@@ -12,6 +13,7 @@ import type {
   GitHubProfileDetail,
   GitStatus,
   NoiseRule,
+  RemoteRepoPreview,
   RepoGroup,
   Repository,
   SyncProgress,
@@ -26,8 +28,11 @@ export const api = {
   checkGitAvailable: () => b.CheckGitAvailable() as Promise<GitStatus>,
   pickLocalDirectory: () => b.PickLocalDirectory() as Promise<string>,
   addLocalRepo: (path: string, name: string) => b.AddLocalRepo(path, name) as Promise<Repository>,
-  addRemoteRepo: (url: string, name: string, token: string) =>
-    b.AddRemoteRepo({ url, name, token }) as Promise<Repository>,
+  probeRemoteRepo: (url: string, token: string) =>
+    b.ProbeRemoteRepo({ url, token }) as Promise<RemoteRepoPreview>,
+  addRemoteRepo: (url: string, name: string, token: string, cloneMode: CloneMode = "full") =>
+    b.AddRemoteRepo({ url, name, token, cloneMode }) as Promise<Repository>,
+  openRepoLocation: (repoId: number) => b.OpenRepoLocation(repoId) as Promise<string>,
   updateRemoteToken: (repoId: number, token: string) => b.UpdateRemoteToken(repoId, token) as Promise<void>,
   removeRepo: (repoId: number) => b.RemoveRepo(repoId) as Promise<void>,
   listRepos: () => b.ListRepos() as Promise<Repository[]>,

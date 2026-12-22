@@ -19,6 +19,23 @@ import (
 	"github.com/krl76/GitCheckCommits/internal/store"
 )
 
+const (
+	CloneModeFull        = "full"
+	CloneModeCommitsOnly = "commits_only"
+)
+
+// RemoteRepoPreview describes the result of probing a remote Git URL before cloning.
+type RemoteRepoPreview struct {
+	Reachable      bool   `json:"reachable"`
+	SanitizedURL   string `json:"sanitizedUrl"`
+	Name           string `json:"name"`
+	OwnerName      string `json:"ownerName"`
+	OwnerAvatarURL string `json:"ownerAvatarUrl"`
+	DefaultBranch  string `json:"defaultBranch"`
+	BranchCount    int    `json:"branchCount"`
+	Error          string `json:"error"`
+}
+
 // SyncProgress reports incremental synchronization status for a repository.
 type SyncProgress struct {
 	RepoID           int64  `json:"repoId"`
@@ -86,14 +103,78 @@ func (m *Manager) AddLocal(ctx context.Context, path string, name string) (store
 		SourceType:     "local",
 		SourceLocation: abs,
 		CachePath:      abs,
+		CloneMode:      CloneModeFull,
 		DefaultBranch:  defBranch,
 		OwnerName:      ownerName,
 		OwnerAvatarURL: ownerAvatar,
 	})
 }
 
-// AddRemote registers a remote git repository URL and optionally stores its access token in the OS keyring.
+func normalizeCloneMode(mode string) string {
+	if strings.TrimSpace(mode) == CloneModeCommitsOnly {
+		return CloneModeCommitsOnly
+	}
+	return CloneModeFull
+}
+
+// ProbeRemote checks whether rawURL exists and is readable using git ls-remote without cloning.
+func (m *Manager) ProbeRemote(ctx context.Context, rawURL string, token string) RemoteRepoPreview {
+	sanitized := gitexec.SanitizeURL(rawURL)
+	if sanitized == "" {
+		return RemoteRepoPreview{Error: "repository URL is required"}
+	}
+	name := deriveNameFromURL(sanitized)
+	ownerName, ownerAvatar := ParseRepoOwner(sanitized)
+
+	probeCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+
+	out, err := m.runner.Run(probeCtx, "", token, "ls-remote", "--symref", "--", sanitized)
+	if err != nil {
+		return RemoteRepoPreview{
+			Reachable:      false,
+			SanitizedURL:   sanitized,
+			Name:           name,
+			OwnerName:      ownerName,
+			OwnerAvatarURL: ownerAvatar,
+			Error:          err.Error(),
+		}
+	}
+
+	var defaultBranch string
+	branchCount := 0
+	for _, line := range strings.Split(out, "\n") {
+		fields := strings.Fields(strings.TrimSpace(line))
+		if len(fields) < 2 {
+			continue
+		}
+		if fields[0] == "ref:" && len(fields) >= 3 && fields[2] == "HEAD" {
+			defaultBranch = strings.TrimPrefix(fields[1], "refs/heads/")
+			continue
+		}
+		if strings.HasPrefix(fields[1], "refs/heads/") {
+			branchCount++
+		}
+	}
+
+	return RemoteRepoPreview{
+		Reachable:      true,
+		SanitizedURL:   sanitized,
+		Name:           name,
+		OwnerName:      ownerName,
+		OwnerAvatarURL: ownerAvatar,
+		DefaultBranch:  defaultBranch,
+		BranchCount:    branchCount,
+	}
+}
+
+// AddRemote registers a remote git repository URL in full clone mode and optionally stores its access token.
 func (m *Manager) AddRemote(ctx context.Context, rawURL string, name string, token string) (store.Repository, error) {
+	return m.AddRemoteWithMode(ctx, rawURL, name, token, CloneModeFull)
+}
+
+// AddRemoteWithMode registers a remote git repository URL with the specified cloneMode ("full" or "commits_only").
+func (m *Manager) AddRemoteWithMode(ctx context.Context, rawURL string, name string, token string, cloneMode string) (store.Repository, error) {
 	sanitized := gitexec.SanitizeURL(rawURL)
 	if sanitized == "" {
 		return store.Repository{}, errors.New("repository URL is required")
@@ -107,12 +188,14 @@ func (m *Manager) AddRemote(ctx context.Context, rawURL string, name string, tok
 	sum := sha256.Sum256([]byte(sanitized))
 	cachePath := filepath.Join(m.cacheRoot, hex.EncodeToString(sum[:8])+".git")
 	ownerName, ownerAvatar := ParseRepoOwner(sanitized)
+	mode := normalizeCloneMode(cloneMode)
 
 	repo, err := m.store.CreateRepo(ctx, store.Repository{
 		Name:           name,
 		SourceType:     "remote",
 		SourceLocation: sanitized,
 		CachePath:      cachePath,
+		CloneMode:      mode,
 		OwnerName:      ownerName,
 		OwnerAvatarURL: ownerAvatar,
 		HasToken:       token != "",
@@ -229,8 +312,15 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 			if isUnderDir(m.cacheRoot, r.CachePath) {
 				_ = os.RemoveAll(r.CachePath)
 			}
-			m.emit(SyncProgress{RepoID: repoID, Stage: "cloning", Message: "Cloning bare repository..."})
-			if _, err := m.runner.Run(ctx, "", token, "clone", "--bare", "--", r.SourceLocation, r.CachePath); err != nil {
+			cloneArgs := []string{"clone", "--bare"}
+			cloneMsg := "Cloning bare repository..."
+			if r.CloneMode == CloneModeCommitsOnly {
+				cloneArgs = append(cloneArgs, "--filter=tree:0")
+				cloneMsg = "Cloning commits-only repository..."
+			}
+			cloneArgs = append(cloneArgs, "--", r.SourceLocation, r.CachePath)
+			m.emit(SyncProgress{RepoID: repoID, Stage: "cloning", Message: cloneMsg})
+			if _, err := m.runner.Run(ctx, "", token, cloneArgs...); err != nil {
 				if isUnderDir(m.cacheRoot, r.CachePath) {
 					_ = os.RemoveAll(r.CachePath)
 				}
@@ -304,7 +394,8 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 			return nil
 		}
 
-		err := gitlog.StreamRepoLog(ctx, m.runner, r.CachePath, revRange, func(c gitlog.ParsedCommit) error {
+		includeStats := r.CloneMode != CloneModeCommitsOnly
+		err := gitlog.StreamRepoLogWithOptions(ctx, m.runner, r.CachePath, revRange, includeStats, func(c gitlog.ParsedCommit) error {
 			batch = append(batch, c)
 			if len(batch) >= batchSize {
 				return flushBatch()
@@ -488,8 +579,8 @@ func ParseRepoOwner(rawURL string) (owner string, avatarURL string) {
 }
 
 func deriveNameFromURL(u string) string {
-	cleaned := strings.TrimSuffix(strings.TrimRight(u, "/"), ".git")
-	if idx := strings.LastIndexAny(cleaned, "/:"); idx != -1 && idx < len(cleaned)-1 {
+	cleaned := strings.TrimSuffix(strings.TrimRight(u, "/\\"), ".git")
+	if idx := strings.LastIndexAny(cleaned, "/\\:"); idx != -1 && idx < len(cleaned)-1 {
 		return cleaned[idx+1:]
 	}
 	return cleaned

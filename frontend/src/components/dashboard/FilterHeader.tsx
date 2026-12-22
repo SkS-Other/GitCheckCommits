@@ -1,5 +1,5 @@
 import { Download, Filter } from "lucide-react";
-import { useAppStore } from "../../store/useAppStore";
+import { isCommitsOnlySelection, useAppStore } from "../../store/useAppStore";
 import type { MetricType, PeriodPreset } from "../../api/types";
 import { useT } from "../../i18n";
 import { RepoOwnerIcon } from "../common/AuthorAvatar";
@@ -27,6 +27,7 @@ export function FilterHeader({ onOpenExport, onOpenNoise }: { onOpenExport: () =
 
   const selectedRepos = repos.filter((r) => selectedRepoIds.includes(r.id));
   const singleRepo = selectedRepos.length === 1 ? selectedRepos[0] : null;
+  const commitsOnly = isCommitsOnlySelection(repos, selectedRepoIds);
 
   const granLabel =
     dashboard?.resolvedGranularity === "day"
@@ -110,11 +111,16 @@ export function FilterHeader({ onOpenExport, onOpenNoise }: { onOpenExport: () =
         <select
           value={metric}
           onChange={(e) => setMetric(e.target.value as MetricType)}
+          title={commitsOnly ? "Line stats unavailable in Commits Only mode" : undefined}
           className="px-2.5 py-1.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)]"
         >
           <option value="commits">{t("metricCommits")}</option>
-          <option value="additions">{t("metricAdditions")}</option>
-          <option value="deletions">{t("metricDeletions")}</option>
+          <option value="additions" disabled={commitsOnly}>
+            {t("metricAdditions")}{commitsOnly ? " (N/A)" : ""}
+          </option>
+          <option value="deletions" disabled={commitsOnly}>
+            {t("metricDeletions")}{commitsOnly ? " (N/A)" : ""}
+          </option>
         </select>
 
         <label className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)] cursor-pointer">
@@ -127,24 +133,26 @@ export function FilterHeader({ onOpenExport, onOpenNoise }: { onOpenExport: () =
           <span>{t("noMerges")}</span>
         </label>
 
-        <div className="flex items-center rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)]">
-          <label className="flex items-center gap-1.5 px-2.5 py-1.5 cursor-pointer">
-            <input
-              type="checkbox"
-              checked={noiseFilterEnabled}
-              onChange={(e) => setNoiseFilterEnabled(e.target.checked)}
-              className="accent-[#1f6feb]"
-            />
-            <span>{t("noiseFilter")}</span>
-          </label>
-          <button
-            onClick={onOpenNoise}
-            title={t("configureNoiseRules")}
-            className="px-2 py-1.5 border-l border-[var(--border-default)] hover:bg-[var(--bg-surface)]"
-          >
-            <Filter className="w-3.5 h-3.5" />
-          </button>
-        </div>
+        {!commitsOnly && (
+          <div className="flex items-center rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)]">
+            <label className="flex items-center gap-1.5 px-2.5 py-1.5 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={noiseFilterEnabled}
+                onChange={(e) => setNoiseFilterEnabled(e.target.checked)}
+                className="accent-[#1f6feb]"
+              />
+              <span>{t("noiseFilter")}</span>
+            </label>
+            <button
+              onClick={onOpenNoise}
+              title={t("configureNoiseRules")}
+              className="px-2 py-1.5 border-l border-[var(--border-default)] hover:bg-[var(--bg-surface)]"
+            >
+              <Filter className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        )}
 
         <button
           onClick={onOpenExport}

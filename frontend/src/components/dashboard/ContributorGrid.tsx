@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
-import { useAppStore } from "../../store/useAppStore";
+import { isCommitsOnlySelection, useAppStore } from "../../store/useAppStore";
 import { useT } from "../../i18n";
 import { formatCount } from "../../utils/format";
 import { ContributorCard } from "./ContributorCard";
@@ -14,6 +14,7 @@ export function ContributorGrid({ onOpenAliases }: { onOpenAliases: () => void }
     dashboard,
     metric,
     settings,
+    repos,
     selectedRepoIds,
     searchAuthor,
     setSearchAuthor,
@@ -26,6 +27,7 @@ export function ContributorGrid({ onOpenAliases }: { onOpenAliases: () => void }
 
   if (!dashboard) return null;
 
+  const commitsOnly = isCommitsOnlySelection(repos, selectedRepoIds);
   const shown = dashboard.contributors.slice(0, visibleCount);
   const remaining = dashboard.contributors.length - shown.length;
 
@@ -39,8 +41,16 @@ export function ContributorGrid({ onOpenAliases }: { onOpenAliases: () => void }
           <span>
             <b className="text-[var(--text-primary)]">{formatCount(dashboard.totalCommits)}</b> {t("commitsLower")}
           </span>
-          <span className="text-[var(--stat-add)] font-medium">{formatCount(dashboard.totalAdditions)} ++</span>
-          <span className="text-[var(--stat-del)] font-medium">{formatCount(dashboard.totalDeletions)} --</span>
+          {!commitsOnly ? (
+            <>
+              <span className="text-[var(--stat-add)] font-medium">{formatCount(dashboard.totalAdditions)} ++</span>
+              <span className="text-[var(--stat-del)] font-medium">{formatCount(dashboard.totalDeletions)} --</span>
+            </>
+          ) : (
+            <span className="px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-default)] text-[11px]">
+              Commits only
+            </span>
+          )}
         </div>
 
         <div className="relative">
@@ -70,6 +80,7 @@ export function ContributorGrid({ onOpenAliases }: { onOpenAliases: () => void }
               isDark={settings.theme === "dark"}
               avatarsOnline={settings.avatarsOnlineEnabled}
               multiRepo={selectedRepoIds.length > 1}
+              commitsOnly={commitsOnly}
               onSelect={() => setActiveAuthorKey(c.key)}
               onMergeAlias={onOpenAliases}
             />

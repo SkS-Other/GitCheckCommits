@@ -15,6 +15,7 @@ type Repository struct {
 	SourceType     string `json:"sourceType"` // "local" | "remote"
 	SourceLocation string `json:"sourceLocation"`
 	CachePath      string `json:"cachePath"`
+	CloneMode      string `json:"cloneMode"` // "full" | "commits_only"
 	DefaultBranch  string `json:"defaultBranch"`
 	OwnerName      string `json:"ownerName"`
 	OwnerAvatarURL string `json:"ownerAvatarUrl"`

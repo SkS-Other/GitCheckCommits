@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { toPng } from "html-to-image";
 import { MoreHorizontal } from "lucide-react";
 import type { ContributorSummary, MetricType, TimeBucket } from "../../api/types";
 import { api } from "../../api/client";
 import { useAppStore } from "../../store/useAppStore";
+import { captureElementToPng, formatExportError } from "../../utils/exportPng";
 import { formatCount } from "../../utils/format";
 import { AuthorAvatar } from "../common/AuthorAvatar";
 import { ContributorMiniChart } from "../charts/ContributorMiniChart";
@@ -16,6 +16,7 @@ interface Props {
   isDark: boolean;
   avatarsOnline: boolean;
   multiRepo: boolean;
+  commitsOnly?: boolean;
   onSelect: () => void;
   onMergeAlias: () => void;
 }
@@ -28,6 +29,7 @@ export function ContributorCard({
   isDark,
   avatarsOnline,
   multiRepo,
+  commitsOnly = false,
   onSelect,
   onMergeAlias,
 }: Props) {
@@ -60,10 +62,10 @@ export function ContributorCard({
     setMenuOpen(false);
     if (!cardRef.current) return;
     try {
-      const dataUrl = await toPng(cardRef.current, { backgroundColor: isDark ? "#0d1117" : "#ffffff" });
+      const dataUrl = await captureElementToPng(cardRef.current, isDark);
       await api.savePNGFile(`${contributor.displayName.replace(/\s+/g, "_")}.png`, dataUrl);
     } catch (err) {
-      useAppStore.getState().setToast(String(err));
+      useAppStore.getState().setToast(formatExportError(err));
     }
   };
 
@@ -85,8 +87,12 @@ export function ContributorCard({
             <div className="text-sm font-semibold text-[#58a6ff] truncate">{contributor.displayName}</div>
             <div className="text-xs flex flex-wrap items-center gap-2 mt-0.5">
               <span className="text-[var(--text-muted)]">{formatCount(contributor.commits)} commits</span>
-              <span className="text-[var(--stat-add)] font-medium">{formatCount(contributor.additions)} ++</span>
-              <span className="text-[var(--stat-del)] font-medium">{formatCount(contributor.deletions)} --</span>
+              {!commitsOnly && (
+                <>
+                  <span className="text-[var(--stat-add)] font-medium">{formatCount(contributor.additions)} ++</span>
+                  <span className="text-[var(--stat-del)] font-medium">{formatCount(contributor.deletions)} --</span>
+                </>
+              )}
             </div>
           </div>
         </div>

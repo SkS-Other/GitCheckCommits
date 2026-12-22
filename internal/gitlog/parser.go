@@ -40,13 +40,19 @@ type ParsedCommit struct {
 
 // StreamRepoLog runs `git log --numstat` in repoPath for revSpec and invokes onCommit for each commit.
 func StreamRepoLog(ctx context.Context, runner *gitexec.Runner, repoPath string, revSpec string, onCommit func(ParsedCommit) error) error {
+	return StreamRepoLogWithOptions(ctx, runner, repoPath, revSpec, true, onCommit)
+}
+
+// StreamRepoLogWithOptions streams commit metadata (and optional numstat file stats when includeStats is true).
+func StreamRepoLogWithOptions(ctx context.Context, runner *gitexec.Runner, repoPath string, revSpec string, includeStats bool, onCommit func(ParsedCommit) error) error {
 	args := []string{"-c", "core.quotePath=false", "log"}
 	if strings.TrimSpace(revSpec) != "" {
 		args = append(args, revSpec)
 	}
+	if includeStats {
+		args = append(args, "--numstat", "-M")
+	}
 	args = append(args,
-		"--numstat",
-		"-M",
 		"--date=unix",
 		"--format="+logFormat,
 		"--",

@@ -1,9 +1,10 @@
-import { X, FileSpreadsheet, FileJson, Image } from "lucide-react";
-import { toPng } from "html-to-image";
+import { useEffect, useState } from "react";
+import { X, FileSpreadsheet, FileJson, Image, Loader2 } from "lucide-react";
 import type * as echarts from "echarts";
 import { api } from "../../api/client";
 import { useAppStore } from "../../store/useAppStore";
 import { useT } from "../../i18n";
+import { captureElementToPng, formatExportError } from "../../utils/exportPng";
 import { useEscapeKey } from "./useEscapeKey";
 
 interface ExportModalProps {
@@ -13,21 +14,39 @@ interface ExportModalProps {
   getOverviewChart: () => echarts.ECharts | null;
 }
 
+type ExportKind = "csv-summary" | "csv-commits" | "json" | "png-chart" | "png-dashboard";
+
 export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }: ExportModalProps) {
   const t = useT();
   const { buildQuery, settings, setToast } = useAppStore();
+  const [busyKind, setBusyKind] = useState<ExportKind | null>(null);
+  const [error, setError] = useState("");
 
   useEscapeKey(open, onClose);
 
+  useEffect(() => {
+    if (open) {
+      setError("");
+      setBusyKind(null);
+    }
+  }, [open]);
+
   if (!open) return null;
 
-  const runExport = async (fn: () => Promise<string>) => {
+  const runExport = async (kind: ExportKind, fn: () => Promise<string>) => {
+    if (busyKind) return;
+    setError("");
+    setBusyKind(kind);
     try {
       const path = await fn();
       if (path) setToast(`${t("savedTo")} ${path}`);
       onClose();
     } catch (err) {
-      setToast(String(err));
+      const msg = formatExportError(err);
+      setError(msg);
+      setToast(msg);
+    } finally {
+      setBusyKind(null);
     }
   };
 
@@ -46,10 +65,15 @@ export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }:
 
         <div className="space-y-2">
           <button
-            onClick={() => void runExport(() => api.exportCSV(buildQuery(), "summary"))}
-            className="w-full flex items-center gap-3 p-3 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] text-left"
+            disabled={busyKind !== null}
+            onClick={() => void runExport("csv-summary", () => api.exportCSV(buildQuery(), "summary"))}
+            className="w-full flex items-center gap-3 p-3 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] text-left disabled:opacity-60"
           >
-            <FileSpreadsheet className="w-4 h-4 text-[#3fb950]" />
+            {busyKind === "csv-summary" ? (
+              <Loader2 className="w-4 h-4 animate-spin text-[#3fb950] shrink-0" />
+            ) : (
+              <FileSpreadsheet className="w-4 h-4 text-[#3fb950] shrink-0" />
+            )}
             <div>
               <div className="font-medium">{t("csvSummaryTitle")}</div>
               <div className="text-[var(--text-muted)]">{t("csvSummaryDesc")}</div>
@@ -57,10 +81,15 @@ export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }:
           </button>
 
           <button
-            onClick={() => void runExport(() => api.exportCSV(buildQuery(), "commits"))}
-            className="w-full flex items-center gap-3 p-3 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] text-left"
+            disabled={busyKind !== null}
+            onClick={() => void runExport("csv-commits", () => api.exportCSV(buildQuery(), "commits"))}
+            className="w-full flex items-center gap-3 p-3 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] text-left disabled:opacity-60"
           >
-            <FileSpreadsheet className="w-4 h-4 text-[#58a6ff]" />
+            {busyKind === "csv-commits" ? (
+              <Loader2 className="w-4 h-4 animate-spin text-[#58a6ff] shrink-0" />
+            ) : (
+              <FileSpreadsheet className="w-4 h-4 text-[#58a6ff] shrink-0" />
+            )}
             <div>
               <div className="font-medium">{t("csvCommitsTitle")}</div>
               <div className="text-[var(--text-muted)]">{t("csvCommitsDesc")}</div>
@@ -68,10 +97,15 @@ export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }:
           </button>
 
           <button
-            onClick={() => void runExport(() => api.exportJSON(buildQuery()))}
-            className="w-full flex items-center gap-3 p-3 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] text-left"
+            disabled={busyKind !== null}
+            onClick={() => void runExport("json", () => api.exportJSON(buildQuery()))}
+            className="w-full flex items-center gap-3 p-3 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] text-left disabled:opacity-60"
           >
-            <FileJson className="w-4 h-4 text-[#d29922]" />
+            {busyKind === "json" ? (
+              <Loader2 className="w-4 h-4 animate-spin text-[#d29922] shrink-0" />
+            ) : (
+              <FileJson className="w-4 h-4 text-[#d29922] shrink-0" />
+            )}
             <div>
               <div className="font-medium">{t("jsonReportTitle")}</div>
               <div className="text-[var(--text-muted)]">{t("jsonReportDesc")}</div>
@@ -79,23 +113,28 @@ export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }:
           </button>
 
           <button
+            disabled={busyKind !== null}
             onClick={() =>
-              void runExport(async () => {
+              void runExport("png-chart", async () => {
                 const overviewChart = getOverviewChart();
-                if (overviewChart) {
-                  const dataUrl = overviewChart.getDataURL({
-                    type: "png",
-                    pixelRatio: 2,
-                    backgroundColor: settings.theme === "dark" ? "#0d1117" : "#ffffff",
-                  });
-                  return api.savePNGFile("commits-over-time.png", dataUrl);
+                if (!overviewChart) {
+                  throw new Error("Overview chart is not ready yet.");
                 }
-                return "";
+                const dataUrl = overviewChart.getDataURL({
+                  type: "png",
+                  pixelRatio: 2,
+                  backgroundColor: settings.theme === "dark" ? "#0d1117" : "#ffffff",
+                });
+                return api.savePNGFile("commits-over-time.png", dataUrl);
               })
             }
-            className="w-full flex items-center gap-3 p-3 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] text-left"
+            className="w-full flex items-center gap-3 p-3 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] text-left disabled:opacity-60"
           >
-            <Image className="w-4 h-4 text-[#8957e5]" />
+            {busyKind === "png-chart" ? (
+              <Loader2 className="w-4 h-4 animate-spin text-[#8957e5] shrink-0" />
+            ) : (
+              <Image className="w-4 h-4 text-[#8957e5] shrink-0" />
+            )}
             <div>
               <div className="font-medium">{t("pngOverviewTitle")}</div>
               <div className="text-[var(--text-muted)]">{t("pngOverviewDesc")}</div>
@@ -103,26 +142,36 @@ export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }:
           </button>
 
           <button
+            disabled={busyKind !== null}
             onClick={() =>
-              void runExport(async () => {
+              void runExport("png-dashboard", async () => {
                 const dashboardEl = getDashboardEl();
-                if (!dashboardEl) return "";
-                const dataUrl = await toPng(dashboardEl, {
-                  pixelRatio: 2,
-                  backgroundColor: settings.theme === "dark" ? "#0d1117" : "#ffffff",
-                });
+                if (!dashboardEl) {
+                  throw new Error("Dashboard is not ready to export yet.");
+                }
+                const dataUrl = await captureElementToPng(dashboardEl, settings.theme === "dark");
                 return api.savePNGFile("contributors-dashboard.png", dataUrl);
               })
             }
-            className="w-full flex items-center gap-3 p-3 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] text-left"
+            className="w-full flex items-center gap-3 p-3 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] text-left disabled:opacity-60"
           >
-            <Image className="w-4 h-4 text-[#db61a2]" />
+            {busyKind === "png-dashboard" ? (
+              <Loader2 className="w-4 h-4 animate-spin text-[#db61a2] shrink-0" />
+            ) : (
+              <Image className="w-4 h-4 text-[#db61a2] shrink-0" />
+            )}
             <div>
               <div className="font-medium">{t("pngDashboardTitle")}</div>
               <div className="text-[var(--text-muted)]">{t("pngDashboardDesc")}</div>
             </div>
           </button>
         </div>
+
+        {error && (
+          <div className="p-2.5 rounded border border-[#f85149]/60 bg-[#f85149]/10 text-[#f85149] break-words">
+            {error}
+          </div>
+        )}
       </div>
     </div>
   );

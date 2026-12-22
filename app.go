@@ -26,8 +26,14 @@ import (
 )
 
 type AddRemoteRepoRequest struct {
+	URL       string `json:"url"`
+	Name      string `json:"name"`
+	Token     string `json:"token"`
+	CloneMode string `json:"cloneMode"`
+}
+
+type ProbeRemoteRequest struct {
 	URL   string `json:"url"`
-	Name  string `json:"name"`
 	Token string `json:"token"`
 }
 
@@ -153,9 +159,17 @@ func (a *App) AddLocalRepo(path string, name string) (store.Repository, error) {
 	return r, friendlyRepoError(err)
 }
 
+func (a *App) ProbeRemoteRepo(req ProbeRemoteRequest) repo.RemoteRepoPreview {
+	return a.repoMgr.ProbeRemote(a.ctx, req.URL, req.Token)
+}
+
 func (a *App) AddRemoteRepo(req AddRemoteRepoRequest) (store.Repository, error) {
-	r, err := a.repoMgr.AddRemote(a.ctx, req.URL, req.Name, req.Token)
+	r, err := a.repoMgr.AddRemoteWithMode(a.ctx, req.URL, req.Name, req.Token, req.CloneMode)
 	return r, friendlyRepoError(err)
+}
+
+func (a *App) OpenRepoLocation(repoID int64) (string, error) {
+	return a.repoMgr.RevealLocation(a.ctx, repoID)
 }
 
 func (a *App) UpdateRemoteToken(repoID int64, token string) error {

@@ -610,3 +610,113 @@ func TestParseRepoOwnerAndLocalOriginDetection(t *testing.T) {
 		t.Fatalf("unexpected local repo owner metadata: %+v", r)
 	}
 }
+
+func TestProbeRemoteSuccessAndFailure(t *testing.T) {
+	ctx := context.Background()
+	mgr, _, runner := setupTestEnv(t)
+
+	originDir := t.TempDir()
+	mustGit := func(args ...string) {
+		t.Helper()
+		if _, err := runner.Run(ctx, originDir, "", args...); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	mustGit("init", "-b", "main")
+	mustGit("config", "user.name", "Alice")
+	mustGit("config", "user.email", "alice@example.com")
+	_ = os.WriteFile(filepath.Join(originDir, "README.md"), []byte("hello\n"), 0o644)
+	mustGit("add", ".")
+	mustGit("commit", "-m", "init")
+	mustGit("checkout", "-b", "feat")
+	mustGit("checkout", "main")
+
+	okPreview := mgr.ProbeRemote(ctx, originDir, "")
+	if !okPreview.Reachable {
+		t.Fatalf("expected ProbeRemote to succeed, got error: %s", okPreview.Error)
+	}
+	if okPreview.DefaultBranch != "main" {
+		t.Fatalf("expected defaultBranch=main, got %q", okPreview.DefaultBranch)
+	}
+	if okPreview.BranchCount != 2 {
+		t.Fatalf("expected branchCount=2, got %d", okPreview.BranchCount)
+	}
+	if okPreview.Name != filepath.Base(originDir) {
+		t.Fatalf("expected derived name %q, got %q", filepath.Base(originDir), okPreview.Name)
+	}
+
+	missingPath := filepath.Join(t.TempDir(), "does-not-exist.git")
+	badPreview := mgr.ProbeRemote(ctx, missingPath, "")
+	if badPreview.Reachable {
+		t.Fatalf("expected missing repo ProbeRemote to fail")
+	}
+	if strings.TrimSpace(badPreview.Error) == "" {
+		t.Fatalf("expected error message when ProbeRemote fails")
+	}
+}
+
+func TestRemoteCommitsOnlyMode(t *testing.T) {
+	ctx := context.Background()
+	mgr, st, runner := setupTestEnv(t)
+
+	originDir := t.TempDir()
+	mustGit := func(args ...string) {
+		t.Helper()
+		if _, err := runner.Run(ctx, originDir, "", args...); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	mustGit("init", "-b", "main")
+	mustGit("config", "user.name", "Alice")
+	mustGit("config", "user.email", "alice@example.com")
+	_ = os.WriteFile(filepath.Join(originDir, "a.txt"), []byte("one\ntwo\n"), 0o644)
+	mustGit("add", ".")
+	mustGit("commit", "-m", "first commit")
+
+	fileURL := "file://" + filepath.ToSlash(originDir)
+	r, err := mgr.AddRemoteWithMode(ctx, fileURL, "commits-only-demo", "", CloneModeCommitsOnly)
+	if err != nil {
+		t.Fatalf("AddRemoteWithMode failed: %v", err)
+	}
+	if r.CloneMode != CloneModeCommitsOnly {
+		t.Fatalf("expected CloneMode=%q, got %q", CloneModeCommitsOnly, r.CloneMode)
+	}
+
+	if err := mgr.Sync(ctx, r.ID); err != nil {
+		t.Fatalf("Sync commits-only failed: %v", err)
+	}
+	commits, err := st.QueryCommitsWithFiles(ctx, []int64{r.ID}, "default", "", true, nil, nil)
+	if err != nil || len(commits) != 1 {
+		t.Fatalf("expected 1 commit, got %d err=%v", len(commits), err)
+	}
+	if len(commits[0].Files) != 0 {
+		t.Fatalf("expected 0 file stats in commits-only mode, got %+v", commits[0].Files)
+	}
+	if commits[0].Subject != "first commit" || commits[0].AuthorName != "Alice" {
+		t.Fatalf("unexpected commit metadata: %+v", commits[0])
+	}
+
+	// Incremental fetch picks up second commit without file stats
+	_ = os.WriteFile(filepath.Join(originDir, "b.txt"), []byte("three\n"), 0o644)
+	mustGit("add", ".")
+	mustGit("commit", "-m", "second commit")
+	if err := mgr.Sync(ctx, r.ID); err != nil {
+		t.Fatalf("Sync #2 commits-only failed: %v", err)
+	}
+	commits, err = st.QueryCommitsWithFiles(ctx, []int64{r.ID}, "default", "", true, nil, nil)
+	if err != nil || len(commits) != 2 {
+		t.Fatalf("expected 2 commits after fetch, got %d err=%v", len(commits), err)
+	}
+	for _, c := range commits {
+		if len(c.Files) != 0 {
+			t.Fatalf("expected no files recorded for commit %s in commits-only mode", c.SHA)
+		}
+	}
+
+	if err := mgr.Remove(ctx, r.ID); err != nil {
+		t.Fatalf("Remove failed: %v", err)
+	}
+	if _, err := os.Stat(r.CachePath); !os.IsNotExist(err) {
+		t.Fatalf("expected cache %s to be deleted", r.CachePath)
+	}
+}
