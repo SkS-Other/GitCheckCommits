@@ -22,7 +22,7 @@
 [Architecture](#architecture) •
 [Security & Privacy](#security--privacy) •
 [Build from Source](#building-from-source) •
-**[Русская версия](README.ru.md)**
+**English** • **[Русский](README.ru.md)** • **[Español](README.es.md)** • **[中文](README.zh.md)**
 
 </div>
 
