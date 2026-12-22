@@ -200,3 +200,62 @@ export interface AppSettings {
   avatarsOnlineEnabled: boolean;
   gitBinaryPath: string;
 }
+
+export type ViewMode = "dashboard" | "profile" | "compare-profiles";
+
+export interface GitHubProfile {
+  id: number;
+  login: string;
+  displayName: string;
+  avatarUrl: string;
+  bio: string;
+  company: string;
+  location: string;
+  blog: string;
+  htmlUrl: string;
+  publicRepos: number;
+  followers: number;
+  following: number;
+  githubCreatedAt: number | null;
+  isSelf: boolean;
+  hasToken: boolean;
+  lastSyncedAt: number | null;
+  lastError: string;
+  createdAt: number;
+}
+
+export interface GitHubProfileRepo {
+  profileId: number;
+  repoName: string;
+  fullName: string;
+  description: string;
+  language: string;
+  stars: number;
+  forks: number;
+  openIssues: number;
+  isPrivate: boolean;
+  isFork: boolean;
+  cloneUrl: string;
+  htmlUrl: string;
+  pushedAt: number | null;
+  trackedRepoId: number | null;
+  localCommits: number;
+}
+
+export interface GitHubProfileActivity {
+  profileId: number;
+  dayBucket: string;
+  commits: number;
+  prs: number;
+  issues: number;
+}
+
+export interface GitHubProfileDetail {
+  profile: GitHubProfile;
+  repos: GitHubProfileRepo[];
+  activity: GitHubProfileActivity[];
+  totalStars: number;
+  totalForks: number;
+  recentCommits: number;
+  localCommits: number;
+}

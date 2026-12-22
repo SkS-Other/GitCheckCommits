@@ -8,10 +8,12 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/krl76/GitCheckCommits/internal/analytics"
 	"github.com/krl76/GitCheckCommits/internal/exporter"
 	"github.com/krl76/GitCheckCommits/internal/gitexec"
+	"github.com/krl76/GitCheckCommits/internal/github"
 	"github.com/krl76/GitCheckCommits/internal/identity"
 	"github.com/krl76/GitCheckCommits/internal/keyring"
 	"github.com/krl76/GitCheckCommits/internal/repo"
@@ -38,15 +40,16 @@ type AppSettings struct {
 }
 
 type App struct {
-	ctx        context.Context
-	store      *store.Store
-	runner     *gitexec.Runner
-	tokens     keyring.TokenStore
-	repoMgr    *repo.Manager
-	analytics  *analytics.Engine
-	openDialog func() (string, error)
-	saveDialog func(defaultName, pattern string) (string, error)
-	emitEvent  func(name string, data any)
+	ctx          context.Context
+	store        *store.Store
+	runner       *gitexec.Runner
+	tokens       keyring.TokenStore
+	repoMgr      *repo.Manager
+	analytics    *analytics.Engine
+	githubClient *github.Client
+	openDialog   func() (string, error)
+	saveDialog   func(defaultName, pattern string) (string, error)
+	emitEvent    func(name string, data any)
 }
 
 func NewApp() *App {
@@ -214,6 +217,157 @@ func (a *App) MoveRepos(groupID *int64, orderedRepoIDs []int64) error {
 
 func (a *App) AutoGroupReposByOwner() (int, error) {
 	return a.store.AutoGroupReposByOwner(a.ctx)
+}
+
+func githubProfileKey(profileID int64) string {
+	return fmt.Sprintf("github-profile:%d", profileID)
+}
+
+func (a *App) ghClient() *github.Client {
+	if a.githubClient != nil {
+		return a.githubClient
+	}
+	return &github.Client{}
+}
+
+func (a *App) setGitHubProfileToken(profileID int64, token string) error {
+	if ks, ok := a.tokens.(keyring.KeyTokenStore); ok {
+		return ks.SetKey(githubProfileKey(profileID), token)
+	}
+	return nil
+}
+
+func (a *App) getGitHubProfileToken(profileID int64) string {
+	if ks, ok := a.tokens.(keyring.KeyTokenStore); ok {
+		tok, err := ks.GetKey(githubProfileKey(profileID))
+		if err == nil {
+			return tok
+		}
+	}
+	return ""
+}
+
+func (a *App) deleteGitHubProfileToken(profileID int64) {
+	if ks, ok := a.tokens.(keyring.KeyTokenStore); ok {
+		_ = ks.DeleteKey(githubProfileKey(profileID))
+	}
+}
+
+func (a *App) ListGitHubProfiles() ([]store.GitHubProfile, error) {
+	return a.store.ListGitHubProfiles(a.ctx)
+}
+
+func (a *App) AddGitHubProfile(loginOrURL string, token string, isSelf bool) (store.GitHubProfile, error) {
+	login, err := github.ParseProfileLogin(loginOrURL)
+	if err != nil {
+		return store.GitHubProfile{}, err
+	}
+	tok := strings.TrimSpace(token)
+	p, err := a.store.UpsertGitHubProfile(a.ctx, store.GitHubProfile{
+		Login:    login,
+		IsSelf:   isSelf,
+		HasToken: tok != "",
+	})
+	if err != nil {
+		return store.GitHubProfile{}, err
+	}
+	if tok != "" {
+		if err := a.setGitHubProfileToken(p.ID, tok); err != nil {
+			return store.GitHubProfile{}, fmt.Errorf("failed to store GitHub token in OS keyring: %w", err)
+		}
+	}
+	_, _ = a.syncGitHubProfileInternal(p.ID)
+	updated, err := a.store.GetGitHubProfile(a.ctx, p.ID)
+	if err != nil {
+		return p, nil
+	}
+	return updated, nil
+}
+
+func (a *App) SyncGitHubProfile(profileID int64) (store.GitHubProfileDetail, error) {
+	return a.syncGitHubProfileInternal(profileID)
+}
+
+func (a *App) syncGitHubProfileInternal(profileID int64) (store.GitHubProfileDetail, error) {
+	prof, err := a.store.GetGitHubProfile(a.ctx, profileID)
+	if err != nil {
+		return store.GitHubProfileDetail{}, err
+	}
+	token := a.getGitHubProfileToken(profileID)
+	payload, err := a.ghClient().FetchProfile(a.ctx, prof.Login, token)
+	if err != nil {
+		_ = a.store.UpdateGitHubProfileError(a.ctx, profileID, err.Error())
+		return store.GitHubProfileDetail{}, err
+	}
+
+	now := time.Now().Unix()
+	updatedProfile := store.GitHubProfile{
+		Login:           payload.Profile.Login,
+		DisplayName:     payload.Profile.DisplayName,
+		AvatarURL:       payload.Profile.AvatarURL,
+		Bio:             payload.Profile.Bio,
+		Company:         payload.Profile.Company,
+		Location:        payload.Profile.Location,
+		Blog:            payload.Profile.Blog,
+		HTMLURL:         payload.Profile.HTMLURL,
+		PublicRepos:     payload.Profile.PublicRepos,
+		Followers:       payload.Profile.Followers,
+		Following:       payload.Profile.Following,
+		GitHubCreatedAt: payload.Profile.CreatedAt,
+		HasToken:        token != "" || prof.HasToken,
+		LastSyncedAt:    &now,
+	}
+
+	repos := make([]store.GitHubProfileRepo, 0, len(payload.Repos))
+	for _, r := range payload.Repos {
+		repos = append(repos, store.GitHubProfileRepo{
+			ProfileID:   profileID,
+			RepoName:    r.RepoName,
+			FullName:    r.FullName,
+			Description: r.Description,
+			Language:    r.Language,
+			Stars:       r.Stars,
+			Forks:       r.Forks,
+			OpenIssues:  r.OpenIssues,
+			IsPrivate:   r.IsPrivate,
+			IsFork:      r.IsFork,
+			CloneURL:    r.CloneURL,
+			HTMLURL:     r.HTMLURL,
+			PushedAt:    r.PushedAt,
+		})
+	}
+
+	activity := make([]store.GitHubProfileActivity, 0, len(payload.Activity))
+	for _, act := range payload.Activity {
+		activity = append(activity, store.GitHubProfileActivity{
+			ProfileID: profileID,
+			DayBucket: act.DayBucket,
+			Commits:   act.Commits,
+			PRs:       act.PRs,
+			Issues:    act.Issues,
+		})
+	}
+
+	if err := a.store.ReplaceGitHubProfileData(a.ctx, profileID, updatedProfile, repos, activity); err != nil {
+		return store.GitHubProfileDetail{}, err
+	}
+	return a.store.GetGitHubProfileDetail(a.ctx, profileID)
+}
+
+func (a *App) GetGitHubProfileDetail(profileID int64) (store.GitHubProfileDetail, error) {
+	return a.store.GetGitHubProfileDetail(a.ctx, profileID)
+}
+
+func (a *App) SetSelfGitHubProfile(profileID int64) error {
+	return a.store.SetSelfGitHubProfile(a.ctx, profileID)
+}
+
+func (a *App) RemoveGitHubProfile(profileID int64) error {
+	if err := a.store.DeleteGitHubProfile(a.ctx, profileID); err != nil {
+		return err
+	}
+	a.deleteGitHubProfileToken(profileID)
+	return nil
 }
 
 func (a *App) GetDashboard(q analytics.AnalyticsQuery) (analytics.DashboardResponse, error) {

@@ -7,6 +7,8 @@ import type {
   AppSettings,
   ContributorDetailResponse,
   DashboardResponse,
+  GitHubProfile,
+  GitHubProfileDetail,
   GitStatus,
   NoiseRule,
   RepoGroup,
@@ -43,6 +45,17 @@ export const api = {
   moveRepos: (groupId: number | null, orderedRepoIds: number[]) =>
     b.MoveRepos(groupId, orderedRepoIds) as Promise<void>,
   autoGroupReposByOwner: () => b.AutoGroupReposByOwner() as Promise<number>,
+  listGitHubProfiles: () => b.ListGitHubProfiles() as Promise<GitHubProfile[]>,
+  addGitHubProfile: (loginOrUrl: string, token: string, isSelf: boolean) =>
+    b.AddGitHubProfile(loginOrUrl, token, isSelf) as Promise<GitHubProfile>,
+  syncGitHubProfile: (profileId: number) =>
+    b.SyncGitHubProfile(profileId) as Promise<GitHubProfileDetail>,
+  getGitHubProfileDetail: (profileId: number) =>
+    b.GetGitHubProfileDetail(profileId) as Promise<GitHubProfileDetail>,
+  setSelfGitHubProfile: (profileId: number) =>
+    b.SetSelfGitHubProfile(profileId) as Promise<void>,
+  removeGitHubProfile: (profileId: number) =>
+    b.RemoveGitHubProfile(profileId) as Promise<void>,
   getDashboard: (q: AnalyticsQuery) => b.GetDashboard(q) as Promise<DashboardResponse>,
   getContributorDetail: (q: AnalyticsQuery & { authorKey: string; searchText: string }) =>
     b.GetContributorDetail(q) as Promise<ContributorDetailResponse>,

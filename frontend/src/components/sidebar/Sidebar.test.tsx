@@ -16,6 +16,7 @@ vi.mock("../../api/client", () => ({
     listWorkspaces: vi.fn().mockResolvedValue([]),
     listAliases: vi.fn().mockResolvedValue({ groups: [], ungrouped: [], suggestions: [] }),
     listBranches: vi.fn().mockResolvedValue([]),
+    listGitHubProfiles: vi.fn().mockResolvedValue([]),
     getDashboard: vi.fn().mockResolvedValue(null),
     listRepoGroups: vi.fn().mockResolvedValue([]),
     createRepoGroup: vi.fn(),
@@ -83,6 +84,7 @@ describe("Sidebar", () => {
     vi.mocked(api.listWorkspaces).mockResolvedValue([]);
     vi.mocked(api.listAliases).mockResolvedValue({ groups: [], ungrouped: [], suggestions: [] });
     vi.mocked(api.listBranches).mockResolvedValue([]);
+    vi.mocked(api.listGitHubProfiles).mockResolvedValue([]);
     vi.mocked(api.getDashboard).mockResolvedValue(null as never);
     vi.mocked(api.listRepoGroups).mockResolvedValue([]);
     vi.mocked(api.createRepoGroup).mockResolvedValue(makeGroup());

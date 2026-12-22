@@ -11,6 +11,7 @@ vi.mock("./api/client", () => ({
     listAliases: vi.fn().mockResolvedValue({ groups: [], ungrouped: [], suggestions: [] }),
     listNoiseRules: vi.fn().mockResolvedValue([]),
     listBranches: vi.fn().mockResolvedValue([]),
+    listGitHubProfiles: vi.fn().mockResolvedValue([]),
     getDashboard: vi.fn().mockResolvedValue(null),
     getContributorDetail: vi.fn(),
     onSyncProgress: vi.fn().mockReturnValue(() => {}),
@@ -47,6 +48,7 @@ describe("App empty state and banners", () => {
     vi.mocked(api.listWorkspaces).mockResolvedValue([]);
     vi.mocked(api.listAliases).mockResolvedValue({ groups: [], ungrouped: [], suggestions: [] });
     vi.mocked(api.listNoiseRules).mockResolvedValue([]);
+    vi.mocked(api.listGitHubProfiles).mockResolvedValue([]);
     vi.mocked(api.onSyncProgress).mockReturnValue(() => {});
 
     useAppStore.setState({

@@ -6,6 +6,8 @@ import type {
   AppSettings,
   BranchMode,
   DashboardResponse,
+  GitHubProfile,
+  GitHubProfileDetail,
   GitStatus,
   MetricType,
   NoiseRule,
@@ -13,6 +15,7 @@ import type {
   RepoGroup,
   Repository,
   SyncProgress,
+  ViewMode,
   Workspace,
 } from "../api/types";
 import { computePeriodBounds } from "../utils/format";
@@ -20,9 +23,14 @@ import { computePeriodBounds } from "../utils/format";
 interface AppStoreState {
   gitStatus: GitStatus | null;
   settings: AppSettings;
+  viewMode: ViewMode;
   repos: Repository[];
   repoGroups: RepoGroup[];
   selectedRepoIds: number[];
+  profiles: GitHubProfile[];
+  selectedProfileIds: number[];
+  profileDetails: Record<number, GitHubProfileDetail>;
+  syncingProfileIds: Record<number, boolean>;
   workspaces: Workspace[];
   branches: string[];
   aliases: AliasState | null;
@@ -60,6 +68,13 @@ interface AppStoreState {
   reorderRepoGroups: (groupIds: number[]) => Promise<void>;
   moveRepos: (groupId: number | null, orderedRepoIds: number[]) => Promise<void>;
   autoGroupReposByOwner: () => Promise<void>;
+  setViewMode: (mode: ViewMode) => void;
+  addGitHubProfile: (loginOrUrl: string, token: string, isSelf: boolean) => Promise<GitHubProfile | null>;
+  syncGitHubProfile: (id: number) => Promise<void>;
+  removeGitHubProfile: (id: number) => Promise<void>;
+  setSelfGitHubProfile: (id: number) => Promise<void>;
+  selectOnlyProfile: (id: number) => void;
+  toggleProfileSelection: (id: number) => void;
   setBranchFilter: (mode: BranchMode, name?: string) => void;
   setPeriodPreset: (preset: PeriodPreset) => void;
   setBrushRange: (fromUnix: number | null, toUnix: number | null) => void;
@@ -101,9 +116,14 @@ export const useAppStore = create<AppStoreState>((set, get) => {
   return {
   gitStatus: null,
   settings: { theme: "dark", avatarsOnlineEnabled: true, gitBinaryPath: "" },
+  viewMode: "dashboard",
   repos: [],
   repoGroups: [],
   selectedRepoIds: [],
+  profiles: [],
+  selectedProfileIds: [],
+  profileDetails: {},
+  syncingProfileIds: {},
   workspaces: [],
   branches: [],
   aliases: null,
@@ -152,7 +172,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
 
   loadInitial: async () => {
     try {
-      const [gitStatus, settings, repos, repoGroups, workspaces, aliases, noiseRules] = await Promise.all([
+      const [gitStatus, settings, repos, repoGroups, workspaces, aliases, noiseRules, profiles] = await Promise.all([
         api.checkGitAvailable(),
         api.getSettings(),
         api.listRepos(),
@@ -160,11 +180,23 @@ export const useAppStore = create<AppStoreState>((set, get) => {
         api.listWorkspaces(),
         api.listAliases(),
         api.listNoiseRules(),
+        api.listGitHubProfiles(),
       ]);
       get().applyTheme(settings.theme);
       const selected = repos.length > 0 ? [repos[0].id] : [];
       const branches = selected.length > 0 ? await api.listBranches(selected) : [];
-      set({ gitStatus, settings, repos, repoGroups, selectedRepoIds: selected, workspaces, branches, aliases, noiseRules });
+      set({
+        gitStatus,
+        settings,
+        repos,
+        repoGroups,
+        selectedRepoIds: selected,
+        workspaces,
+        branches,
+        aliases,
+        noiseRules,
+        profiles,
+      });
       if (selected.length > 0) {
         await get().refreshDashboard();
       }
@@ -175,11 +207,12 @@ export const useAppStore = create<AppStoreState>((set, get) => {
 
   refreshRepos: async () => {
     try {
-      const [repos, repoGroups, workspaces, aliases] = await Promise.all([
+      const [repos, repoGroups, workspaces, aliases, profiles] = await Promise.all([
         api.listRepos(),
         api.listRepoGroups(),
         api.listWorkspaces(),
         api.listAliases(),
+        api.listGitHubProfiles(),
       ]);
       const validIds = new Set(repos.map((r) => r.id));
       let selected = get().selectedRepoIds.filter((id) => validIds.has(id));
@@ -187,7 +220,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
         selected = [repos[0].id];
       }
       const branches = selected.length > 0 ? await api.listBranches(selected) : [];
-      set({ repos, repoGroups, workspaces, aliases, selectedRepoIds: selected, branches });
+      set({ repos, repoGroups, workspaces, aliases, profiles, selectedRepoIds: selected, branches });
     } catch (err) {
       set({ toast: String(err) });
     }
@@ -214,7 +247,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
   toggleRepoSelection: (repoId) => {
     const cur = get().selectedRepoIds;
     const next = cur.includes(repoId) ? cur.filter((id) => id !== repoId) : [...cur, repoId];
-    set({ selectedRepoIds: next, branchMode: "default", branchName: "", fromUnix: null, toUnix: null, periodPreset: "all" });
+    set({ viewMode: "dashboard", selectedRepoIds: next, branchMode: "default", branchName: "", fromUnix: null, toUnix: null, periodPreset: "all" });
     fetchBranches(next);
     if (next.length === 0) {
       set({ dashboard: null });
@@ -234,7 +267,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     const next = allSelected
       ? cur.filter((id) => !memberSet.has(id))
       : [...cur, ...memberIds.filter((id) => !curSet.has(id))];
-    set({ selectedRepoIds: next, branchMode: "default", branchName: "", fromUnix: null, toUnix: null, periodPreset: "all" });
+    set({ viewMode: "dashboard", selectedRepoIds: next, branchMode: "default", branchName: "", fromUnix: null, toUnix: null, periodPreset: "all" });
     fetchBranches(next);
     if (next.length === 0) {
       set({ dashboard: null });
@@ -357,14 +390,138 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     }
   },
 
+  setViewMode: (viewMode) => set({ viewMode }),
+
+  addGitHubProfile: async (loginOrUrl, token, isSelf) => {
+    try {
+      const created = await api.addGitHubProfile(loginOrUrl, token, isSelf);
+      const profiles = await api.listGitHubProfiles();
+      set({ profiles });
+      get().selectOnlyProfile(created.id);
+      return created;
+    } catch (err) {
+      set({ toast: String(err) });
+      return null;
+    }
+  },
+
+  syncGitHubProfile: async (id) => {
+    set((state) => ({ syncingProfileIds: { ...state.syncingProfileIds, [id]: true } }));
+    try {
+      const detail = await api.syncGitHubProfile(id);
+      const profiles = await api.listGitHubProfiles();
+      set((state) => ({
+        profiles,
+        profileDetails: { ...state.profileDetails, [id]: detail },
+        syncingProfileIds: { ...state.syncingProfileIds, [id]: false },
+      }));
+    } catch (err) {
+      set((state) => ({
+        syncingProfileIds: { ...state.syncingProfileIds, [id]: false },
+        toast: String(err),
+      }));
+      try {
+        const profiles = await api.listGitHubProfiles();
+        set({ profiles });
+      } catch {
+        // Keep the sync error toast visible.
+      }
+    }
+  },
+
+  removeGitHubProfile: async (id) => {
+    try {
+      await api.removeGitHubProfile(id);
+      set((state) => {
+        const nextProfiles = state.profiles.filter((p) => p.id !== id);
+        const nextSelected = state.selectedProfileIds.filter((pid) => pid !== id);
+        const nextDetails = { ...state.profileDetails };
+        delete nextDetails[id];
+        let nextViewMode = state.viewMode;
+        if (state.viewMode !== "dashboard") {
+          if (nextSelected.length === 0) {
+            nextViewMode = "dashboard";
+          } else if (nextSelected.length === 1) {
+            nextViewMode = "profile";
+          } else {
+            nextViewMode = "compare-profiles";
+          }
+        }
+        return {
+          profiles: nextProfiles,
+          selectedProfileIds: nextSelected,
+          profileDetails: nextDetails,
+          viewMode: nextViewMode,
+        };
+      });
+    } catch (err) {
+      set({ toast: String(err) });
+    }
+  },
+
+  setSelfGitHubProfile: async (id) => {
+    try {
+      await api.setSelfGitHubProfile(id);
+      const profiles = await api.listGitHubProfiles();
+      set((state) => {
+        const nextDetails: Record<number, GitHubProfileDetail> = {};
+        for (const [k, d] of Object.entries(state.profileDetails)) {
+          const numId = Number(k);
+          nextDetails[numId] = {
+            ...d,
+            profile: { ...d.profile, isSelf: numId === id },
+          };
+        }
+        return { profiles, profileDetails: nextDetails };
+      });
+    } catch (err) {
+      set({ toast: String(err) });
+    }
+  },
+
+  selectOnlyProfile: (id) => {
+    set({ selectedProfileIds: [id], viewMode: "profile" });
+    if (!get().profileDetails[id]) {
+      void api
+        .getGitHubProfileDetail(id)
+        .then((detail) => {
+          set((state) => ({
+            profileDetails: { ...state.profileDetails, [id]: detail },
+          }));
+        })
+        .catch((err) => set({ toast: String(err) }));
+    }
+  },
+
+  toggleProfileSelection: (id) => {
+    const cur = get().selectedProfileIds;
+    const next = cur.includes(id) ? cur.filter((pid) => pid !== id) : [...cur, id];
+    const nextViewMode: ViewMode =
+      next.length === 0 ? "dashboard" : next.length === 1 ? "profile" : "compare-profiles";
+    set({ selectedProfileIds: next, viewMode: nextViewMode });
+    const cache = get().profileDetails;
+    for (const pid of next) {
+      if (!cache[pid]) {
+        void api
+          .getGitHubProfileDetail(pid)
+          .then((detail) => {
+            set((state) => ({
+              profileDetails: { ...state.profileDetails, [pid]: detail },
+            }));
+          })
+          .catch((err) => set({ toast: String(err) }));
+      }
+    }
+  },
+
   selectOnlyRepo: (repoId) => {
-    set({ selectedRepoIds: [repoId], branchMode: "default", branchName: "", fromUnix: null, toUnix: null, periodPreset: "all" });
+    set({ viewMode: "dashboard", selectedRepoIds: [repoId], branchMode: "default", branchName: "", fromUnix: null, toUnix: null, periodPreset: "all" });
     fetchBranches([repoId]);
     void get().refreshDashboard();
   },
 
   selectWorkspace: (ws) => {
-    set({ selectedRepoIds: ws.repoIds, branchMode: "default", branchName: "", fromUnix: null, toUnix: null, periodPreset: "all" });
+    set({ viewMode: "dashboard", selectedRepoIds: ws.repoIds, branchMode: "default", branchName: "", fromUnix: null, toUnix: null, periodPreset: "all" });
     fetchBranches(ws.repoIds);
     void get().refreshDashboard();
   },

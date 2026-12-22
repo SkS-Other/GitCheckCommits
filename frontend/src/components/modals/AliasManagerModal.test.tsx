@@ -16,6 +16,7 @@ vi.mock("../../api/client", () => ({
     listRepoGroups: vi.fn().mockResolvedValue([]),
     listWorkspaces: vi.fn().mockResolvedValue([]),
     listBranches: vi.fn().mockResolvedValue([]),
+    listGitHubProfiles: vi.fn().mockResolvedValue([]),
     getDashboard: vi.fn().mockResolvedValue(null),
   },
 }));

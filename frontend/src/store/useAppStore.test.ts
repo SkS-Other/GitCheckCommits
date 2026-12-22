@@ -17,11 +17,17 @@ vi.mock("../api/client", () => ({
     listNoiseRules: vi.fn().mockResolvedValue([]),
     listBranches: vi.fn().mockResolvedValue(["main"]),
     getDashboard: vi.fn().mockResolvedValue(null),
+    listGitHubProfiles: vi.fn().mockResolvedValue([]),
+    addGitHubProfile: vi.fn(),
+    syncGitHubProfile: vi.fn(),
+    getGitHubProfileDetail: vi.fn(),
+    setSelfGitHubProfile: vi.fn().mockResolvedValue(undefined),
+    removeGitHubProfile: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
 import { api } from "../api/client";
-import type { DashboardResponse, RepoGroup, Repository } from "../api/types";
+import type { DashboardResponse, GitHubProfile, GitHubProfileDetail, RepoGroup, Repository } from "../api/types";
 import { useAppStore } from "./useAppStore";
 
 function makeRepo(id: number, name: string, groupId: number | null = null, sortOrder = 0): Repository {
@@ -80,13 +86,53 @@ function deferred<T>() {
   return { promise, resolve, reject };
 }
 
+function makeProfile(id: number, login: string, isSelf = false): GitHubProfile {
+  return {
+    id,
+    login,
+    displayName: login,
+    avatarUrl: "",
+    bio: "",
+    company: "",
+    location: "",
+    blog: "",
+    htmlUrl: `https://github.com/${login}`,
+    publicRepos: 10,
+    followers: 5,
+    following: 2,
+    githubCreatedAt: 1700000000,
+    isSelf,
+    hasToken: false,
+    lastSyncedAt: 1700000000,
+    lastError: "",
+    createdAt: 1700000000,
+  };
+}
+
+function makeProfileDetail(id: number, login: string, isSelf = false): GitHubProfileDetail {
+  return {
+    profile: makeProfile(id, login, isSelf),
+    repos: [],
+    activity: [],
+    totalStars: 42,
+    totalForks: 7,
+    recentCommits: 12,
+    localCommits: 3,
+  };
+}
+
 describe("useAppStore", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     useAppStore.setState({
+      viewMode: "dashboard",
       repos: [],
       repoGroups: [],
       selectedRepoIds: [],
+      profiles: [],
+      selectedProfileIds: [],
+      profileDetails: {},
+      syncingProfileIds: {},
       branches: [],
       dashboard: null,
       loadingDashboard: false,
@@ -266,5 +312,102 @@ describe("useAppStore", () => {
 
     expect(useAppStore.getState().repoGroups).toEqual([g1, g2, g3]);
     expect(useAppStore.getState().toast).toContain("reorder failed");
+  });
+
+  it("toggleProfileSelection switches viewMode between dashboard, profile, and compare-profiles and fetches missing details", async () => {
+    vi.mocked(api.getGitHubProfileDetail)
+      .mockResolvedValueOnce(makeProfileDetail(1, "alice"))
+      .mockResolvedValueOnce(makeProfileDetail(2, "bob"));
+
+    useAppStore.setState({
+      profiles: [makeProfile(1, "alice"), makeProfile(2, "bob")],
+    });
+
+    // 0 -> 1 selected: profile mode
+    useAppStore.getState().toggleProfileSelection(1);
+    expect(useAppStore.getState().selectedProfileIds).toEqual([1]);
+    expect(useAppStore.getState().viewMode).toBe("profile");
+
+    await vi.waitFor(() => {
+      expect(useAppStore.getState().profileDetails[1]?.profile.login).toBe("alice");
+    });
+
+    // 1 -> 2 selected: compare-profiles mode
+    useAppStore.getState().toggleProfileSelection(2);
+    expect(useAppStore.getState().selectedProfileIds).toEqual([1, 2]);
+    expect(useAppStore.getState().viewMode).toBe("compare-profiles");
+
+    await vi.waitFor(() => {
+      expect(useAppStore.getState().profileDetails[2]?.profile.login).toBe("bob");
+    });
+
+    // Deselect 1 -> 1 remaining: profile mode
+    useAppStore.getState().toggleProfileSelection(1);
+    expect(useAppStore.getState().selectedProfileIds).toEqual([2]);
+    expect(useAppStore.getState().viewMode).toBe("profile");
+
+    // Deselect 2 -> 0 remaining: dashboard mode
+    useAppStore.getState().toggleProfileSelection(2);
+    expect(useAppStore.getState().selectedProfileIds).toEqual([]);
+    expect(useAppStore.getState().viewMode).toBe("dashboard");
+  });
+
+  it("addGitHubProfile refreshes profiles and selects the newly created profile", async () => {
+    const alice = makeProfile(10, "alice", true);
+    const aliceDetail = makeProfileDetail(10, "alice", true);
+    vi.mocked(api.addGitHubProfile).mockResolvedValueOnce(alice);
+    vi.mocked(api.listGitHubProfiles).mockResolvedValueOnce([alice]);
+    vi.mocked(api.getGitHubProfileDetail).mockResolvedValueOnce(aliceDetail);
+
+    const created = await useAppStore.getState().addGitHubProfile("alice", "ghp_tok", true);
+    expect(created).toEqual(alice);
+    expect(api.addGitHubProfile).toHaveBeenCalledWith("alice", "ghp_tok", true);
+    expect(useAppStore.getState().profiles).toEqual([alice]);
+    expect(useAppStore.getState().selectedProfileIds).toEqual([10]);
+    expect(useAppStore.getState().viewMode).toBe("profile");
+
+    await vi.waitFor(() => {
+      expect(useAppStore.getState().profileDetails[10]).toEqual(aliceDetail);
+    });
+  });
+
+  it("removeGitHubProfile cleans selection and resets viewMode to dashboard when none remain", async () => {
+    const alice = makeProfile(1, "alice");
+    const bob = makeProfile(2, "bob");
+    useAppStore.setState({
+      profiles: [alice, bob],
+      selectedProfileIds: [1, 2],
+      profileDetails: { 1: makeProfileDetail(1, "alice"), 2: makeProfileDetail(2, "bob") },
+      viewMode: "compare-profiles",
+    });
+
+    await useAppStore.getState().removeGitHubProfile(1);
+    expect(useAppStore.getState().selectedProfileIds).toEqual([2]);
+    expect(useAppStore.getState().viewMode).toBe("profile");
+    expect(useAppStore.getState().profileDetails[1]).toBeUndefined();
+
+    await useAppStore.getState().removeGitHubProfile(2);
+    expect(useAppStore.getState().selectedProfileIds).toEqual([]);
+    expect(useAppStore.getState().viewMode).toBe("dashboard");
+  });
+
+  it("returns viewMode to dashboard when clicking a repo, group, or workspace", () => {
+    const r1 = makeRepo(1, "alpha", 10, 0);
+    useAppStore.setState({ repos: [r1], viewMode: "profile", selectedProfileIds: [1] });
+
+    useAppStore.getState().selectOnlyRepo(1);
+    expect(useAppStore.getState().viewMode).toBe("dashboard");
+
+    useAppStore.setState({ viewMode: "compare-profiles" });
+    useAppStore.getState().toggleRepoSelection(1);
+    expect(useAppStore.getState().viewMode).toBe("dashboard");
+
+    useAppStore.setState({ viewMode: "profile" });
+    useAppStore.getState().toggleGroupSelection(10);
+    expect(useAppStore.getState().viewMode).toBe("dashboard");
+
+    useAppStore.setState({ viewMode: "compare-profiles" });
+    useAppStore.getState().selectWorkspace({ id: 5, name: "All", repoIds: [1], createdAt: 1700000000 });
+    expect(useAppStore.getState().viewMode).toBe("dashboard");
   });
 });
