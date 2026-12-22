@@ -36,7 +36,7 @@ const en = {
   resetToDark: "Reset to GitHub Dark",
   language: "Language",
   avatarsOnline: "Fetch online avatars (Gravatar / GitHub)",
-  gitBinaryPath: "Git binary path (optional)",
+  gitBinaryPath: "Custom git binary path (leave empty for PATH)",
   autoCheckUpdates: "Check for updates automatically",
   checkForUpdates: "Check for updates",
   checking: "Checking…",
@@ -55,13 +55,14 @@ const en = {
   close: "Close",
 
   // Update Banner
-  updateAvailable: "Update available",
+  updateAvailable: "New version",
   releaseNotes: "Release notes",
   updateAndRestart: "Update & Restart",
   updating: "Updating…",
 
   // Empty state
-  emptySubtitle: "Add a local or remote Git repository to inspect contributor activity, code churn, and commit history.",
+  emptySubtitle:
+    "Add a local Git folder or paste a remote Git URL (GitHub, GitLab, Bitbucket, Gitea, self-hosted) in the sidebar to explore contributor statistics, timelines, and file-level activity.",
 };
 
 export type TranslationKey = keyof typeof en;

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import type * as echarts from "echarts";
 import { AlertTriangle, FolderGit2 } from "lucide-react";
 import { api } from "./api/client";
+import { useT } from "./i18n";
 import { useAppStore } from "./store/useAppStore";
 import { Sidebar } from "./components/sidebar/Sidebar";
 import { FilterHeader } from "./components/dashboard/FilterHeader";
@@ -15,8 +16,10 @@ import { AliasManagerModal } from "./components/modals/AliasManagerModal";
 import { NoiseFilterModal } from "./components/modals/NoiseFilterModal";
 import { ExportModal } from "./components/modals/ExportModal";
 import { SettingsModal } from "./components/modals/SettingsModal";
+import { SupportModal } from "./components/modals/SupportModal";
 
 export function App() {
+  const t = useT();
   const {
     gitStatus,
     repos,
@@ -37,6 +40,7 @@ export function App() {
   const [noiseOpen, setNoiseOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [supportOpen, setSupportOpen] = useState(false);
   const dashboardRef = useRef<HTMLDivElement>(null);
   const overviewChartRef = useRef<echarts.ECharts | null>(null);
 
@@ -61,6 +65,7 @@ export function App() {
         onOpenAliases={() => setAliasesOpen(true)}
         onOpenNoise={() => setNoiseOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSupport={() => setSupportOpen(true)}
       />
 
       <main className="flex-1 overflow-y-auto p-6 space-y-5">
@@ -68,7 +73,7 @@ export function App() {
           <div className="rounded-lg border border-[#1f6feb]/50 bg-[#1f6feb]/10 px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
             <div className="flex items-center gap-2 min-w-0">
               <span>
-                New version <span className="font-semibold">{updateInfo.latestVersion}</span> available
+                {t("updateAvailable")} <span className="font-semibold">{updateInfo.latestVersion}</span>
                 <span className="text-[var(--text-muted)]"> (current: {updateInfo.currentVersion})</span>
               </span>
               {updateInfo.releaseUrl && (
@@ -78,7 +83,7 @@ export function App() {
                   rel="noreferrer"
                   className="text-[#58a6ff] hover:underline shrink-0"
                 >
-                  Release notes
+                  {t("releaseNotes")}
                 </a>
               )}
             </div>
@@ -89,7 +94,7 @@ export function App() {
                 onClick={() => void installUpdate()}
                 className="px-2.5 py-1 rounded bg-[#238636] text-white font-medium disabled:opacity-50"
               >
-                {installingUpdate ? "Updating..." : "Update & Restart"}
+                {installingUpdate ? t("updating") : t("updateAndRestart")}
               </button>
               <button
                 type="button"
@@ -123,10 +128,7 @@ export function App() {
           <div className="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto space-y-3">
             <FolderGit2 className="w-12 h-12 text-[var(--text-muted)]" />
             <h1 className="text-lg font-semibold">GitCheckCommits</h1>
-            <p className="text-xs text-[var(--text-muted)]">
-              Add a local Git folder or paste a remote Git URL (GitHub, GitLab, Bitbucket, Gitea, self-hosted) in the
-              sidebar to explore contributor statistics, timelines, and file-level activity.
-            </p>
+            <p className="text-xs text-[var(--text-muted)]">{t("emptySubtitle")}</p>
           </div>
         ) : (
           <div ref={dashboardRef} className="space-y-5">
@@ -148,6 +150,7 @@ export function App() {
         getOverviewChart={() => overviewChartRef.current}
       />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
+      <SupportModal open={supportOpen} onClose={() => setSupportOpen(false)} />
 
       {toast && (
         <div className="fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)] text-xs shadow-lg">
