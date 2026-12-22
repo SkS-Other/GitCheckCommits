@@ -133,12 +133,24 @@ func (a *App) PickLocalDirectory() (string, error) {
 	return a.openDialog()
 }
 
+func friendlyRepoError(err error) error {
+	if err == nil {
+		return nil
+	}
+	if strings.Contains(err.Error(), "UNIQUE constraint failed: repositories.source_location") {
+		return fmt.Errorf("this repository is already added")
+	}
+	return err
+}
+
 func (a *App) AddLocalRepo(path string, name string) (store.Repository, error) {
-	return a.repoMgr.AddLocal(a.ctx, path, name)
+	r, err := a.repoMgr.AddLocal(a.ctx, path, name)
+	return r, friendlyRepoError(err)
 }
 
 func (a *App) AddRemoteRepo(req AddRemoteRepoRequest) (store.Repository, error) {
-	return a.repoMgr.AddRemote(a.ctx, req.URL, req.Name, req.Token)
+	r, err := a.repoMgr.AddRemote(a.ctx, req.URL, req.Name, req.Token)
+	return r, friendlyRepoError(err)
 }
 
 func (a *App) UpdateRemoteToken(repoID int64, token string) error {

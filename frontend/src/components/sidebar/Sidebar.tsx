@@ -474,15 +474,15 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
       <div className="p-3 flex gap-2 border-b border-[var(--border-default)]">
         <button
           onClick={handleAddLocal}
-          className="flex-1 flex items-center justify-center gap-1.5 text-xs font-medium py-1.5 px-2 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#8b949e]"
+          className="flex-1 min-w-0 flex items-center justify-center gap-1.5 text-xs font-medium py-1.5 px-2 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#8b949e] whitespace-nowrap"
         >
-          <FolderPlus className="w-3.5 h-3.5" /> {t("local")}
+          <FolderPlus className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{t("local")}</span>
         </button>
         <button
           onClick={onOpenAddRemote}
-          className="flex-1 flex items-center justify-center gap-1.5 text-xs font-medium py-1.5 px-2 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#8b949e]"
+          className="flex-1 min-w-0 flex items-center justify-center gap-1.5 text-xs font-medium py-1.5 px-2 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#8b949e] whitespace-nowrap"
         >
-          <Globe className="w-3.5 h-3.5" /> {t("remote")}
+          <Globe className="w-3.5 h-3.5 shrink-0" /> <span className="truncate">{t("remote")}</span>
         </button>
       </div>
 

@@ -11,8 +11,8 @@ export const LANGUAGE_OPTIONS: { code: Language; label: string }[] = [
 
 const en = {
   // Sidebar
-  local: "+ Local",
-  remote: "+ Remote",
+  local: "Local",
+  remote: "Remote",
   workspaces: "Workspaces",
   repositories: "Repositories",
   ungrouped: "Ungrouped",
@@ -69,8 +69,8 @@ export type TranslationKey = keyof typeof en;
 
 const ru: Record<TranslationKey, string> = {
   // Sidebar
-  local: "+ Локальный",
-  remote: "+ Удалённый",
+  local: "Локальный",
+  remote: "Удалённый",
   workspaces: "Рабочие пространства",
   repositories: "Репозитории",
   ungrouped: "Без группы",
@@ -124,8 +124,8 @@ const ru: Record<TranslationKey, string> = {
 
 const es: Record<TranslationKey, string> = {
   // Sidebar
-  local: "+ Local",
-  remote: "+ Remoto",
+  local: "Local",
+  remote: "Remoto",
   workspaces: "Espacios",
   repositories: "Repositorios",
   ungrouped: "Sin grupo",
@@ -179,8 +179,8 @@ const es: Record<TranslationKey, string> = {
 
 const zh: Record<TranslationKey, string> = {
   // Sidebar
-  local: "+ 本地",
-  remote: "+ 远程",
+  local: "本地",
+  remote: "远程",
   workspaces: "工作区",
   repositories: "仓库",
   ungrouped: "未分组",
