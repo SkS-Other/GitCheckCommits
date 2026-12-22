@@ -23,6 +23,9 @@ vi.mock("../api/client", () => ({
     getGitHubProfileDetail: vi.fn(),
     setSelfGitHubProfile: vi.fn().mockResolvedValue(undefined),
     removeGitHubProfile: vi.fn().mockResolvedValue(undefined),
+    getAppVersion: vi.fn().mockResolvedValue("dev"),
+    checkForUpdate: vi.fn(),
+    installUpdate: vi.fn().mockResolvedValue(undefined),
   },
 }));
 
@@ -137,6 +140,11 @@ describe("useAppStore", () => {
       dashboard: null,
       loadingDashboard: false,
       toast: null,
+      appVersion: "dev",
+      updateInfo: null,
+      checkingUpdate: false,
+      installingUpdate: false,
+      updateDismissed: false,
     });
   });
 
@@ -409,5 +417,28 @@ describe("useAppStore", () => {
     useAppStore.setState({ viewMode: "compare-profiles" });
     useAppStore.getState().selectWorkspace({ id: 5, name: "All", repoIds: [1], createdAt: 1700000000 });
     expect(useAppStore.getState().viewMode).toBe("dashboard");
+  });
+
+  it("checkForUpdate stores updateInfo and resets updateDismissed when an update is available", async () => {
+    const info = {
+      available: true,
+      currentVersion: "1.0.0",
+      latestVersion: "1.3.0",
+      releaseUrl: "https://github.com/krl76/GitCheckCommits/releases/tag/v1.3.0",
+      releaseNotes: "New features",
+      assetName: "GitCheckCommits-windows-amd64.exe",
+      assetUrl: "https://example.com/asset.exe",
+      checksumsUrl: "https://example.com/checksums.txt",
+      publishedAt: "2026-12-22T00:00:00Z",
+    };
+    vi.mocked(api.checkForUpdate).mockResolvedValueOnce(info);
+    useAppStore.setState({ updateDismissed: true, checkingUpdate: false, updateInfo: null });
+
+    await useAppStore.getState().checkForUpdate(false);
+
+    expect(useAppStore.getState().updateInfo).toEqual(info);
+    expect(useAppStore.getState().updateDismissed).toBe(false);
+    expect(useAppStore.getState().checkingUpdate).toBe(false);
+    expect(useAppStore.getState().toast).toBe("Update available: 1.3.0");
   });
 });

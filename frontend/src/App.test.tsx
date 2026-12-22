@@ -14,6 +14,19 @@ vi.mock("./api/client", () => ({
     listGitHubProfiles: vi.fn().mockResolvedValue([]),
     getDashboard: vi.fn().mockResolvedValue(null),
     getContributorDetail: vi.fn(),
+    getAppVersion: vi.fn().mockResolvedValue("dev"),
+    checkForUpdate: vi.fn().mockResolvedValue({
+      available: false,
+      currentVersion: "dev",
+      latestVersion: "dev",
+      releaseUrl: "",
+      releaseNotes: "",
+      assetName: "",
+      assetUrl: "",
+      checksumsUrl: "",
+      publishedAt: "",
+    }),
+    installUpdate: vi.fn().mockResolvedValue(undefined),
     onSyncProgress: vi.fn().mockReturnValue(() => {}),
   },
 }));
@@ -49,11 +62,12 @@ describe("App empty state and banners", () => {
     vi.mocked(api.listAliases).mockResolvedValue({ groups: [], ungrouped: [], suggestions: [] });
     vi.mocked(api.listNoiseRules).mockResolvedValue([]);
     vi.mocked(api.listGitHubProfiles).mockResolvedValue([]);
+    vi.mocked(api.getAppVersion).mockResolvedValue("dev");
     vi.mocked(api.onSyncProgress).mockReturnValue(() => {});
 
     useAppStore.setState({
       gitStatus: null,
-      settings: { theme: "dark", avatarsOnlineEnabled: false, gitBinaryPath: "" },
+      settings: { theme: "dark", avatarsOnlineEnabled: false, gitBinaryPath: "", autoCheckUpdates: true },
       repos: [],
       repoGroups: [],
       selectedRepoIds: [],
@@ -66,6 +80,11 @@ describe("App empty state and banners", () => {
       syncProgress: {},
       toast: null,
       activeAuthorKey: null,
+      appVersion: "dev",
+      updateInfo: null,
+      checkingUpdate: false,
+      installingUpdate: false,
+      updateDismissed: false,
     });
   });
 
@@ -88,6 +107,33 @@ describe("App empty state and banners", () => {
 
     fireEvent.keyDown(document, { key: "Escape" });
     expect(screen.queryByText("Custom git binary path (leave empty for PATH)")).toBeNull();
+  });
+
+  it("renders update banner when updateInfo.available is true and allows dismissing it", async () => {
+    useAppStore.setState({
+      updateInfo: {
+        available: true,
+        currentVersion: "1.0.0",
+        latestVersion: "1.2.0",
+        releaseUrl: "https://github.com/krl76/GitCheckCommits/releases/tag/v1.2.0",
+        releaseNotes: "Bug fixes",
+        assetName: "GitCheckCommits-windows-amd64.exe",
+        assetUrl: "https://example.com/asset.exe",
+        checksumsUrl: "https://example.com/checksums.txt",
+        publishedAt: "2026-12-22T00:00:00Z",
+      },
+      updateDismissed: false,
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText(/1\.2\.0/)).toBeTruthy();
+    expect(screen.getByText(/current: 1\.0\.0/)).toBeTruthy();
+    const link = screen.getByRole("link", { name: "Release notes" });
+    expect(link.getAttribute("href")).toBe("https://github.com/krl76/GitCheckCommits/releases/tag/v1.2.0");
+
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss update" }));
+    expect(screen.queryByText(/New version/i)).toBeNull();
   });
 });
 

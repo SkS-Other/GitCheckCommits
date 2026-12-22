@@ -17,7 +17,21 @@ import { ExportModal } from "./components/modals/ExportModal";
 import { SettingsModal } from "./components/modals/SettingsModal";
 
 export function App() {
-  const { gitStatus, repos, selectedRepoIds, viewMode, toast, setToast, loadInitial, handleSyncProgress } = useAppStore();
+  const {
+    gitStatus,
+    repos,
+    selectedRepoIds,
+    viewMode,
+    toast,
+    updateInfo,
+    updateDismissed,
+    installingUpdate,
+    setToast,
+    loadInitial,
+    handleSyncProgress,
+    installUpdate,
+    dismissUpdate,
+  } = useAppStore();
   const [addRemoteOpen, setAddRemoteOpen] = useState(false);
   const [aliasesOpen, setAliasesOpen] = useState(false);
   const [noiseOpen, setNoiseOpen] = useState(false);
@@ -50,6 +64,45 @@ export function App() {
       />
 
       <main className="flex-1 overflow-y-auto p-6 space-y-5">
+        {updateInfo?.available && !updateDismissed && (
+          <div className="rounded-lg border border-[#1f6feb]/50 bg-[#1f6feb]/10 px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
+            <div className="flex items-center gap-2 min-w-0">
+              <span>
+                New version <span className="font-semibold">{updateInfo.latestVersion}</span> available
+                <span className="text-[var(--text-muted)]"> (current: {updateInfo.currentVersion})</span>
+              </span>
+              {updateInfo.releaseUrl && (
+                <a
+                  href={updateInfo.releaseUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="text-[#58a6ff] hover:underline shrink-0"
+                >
+                  Release notes
+                </a>
+              )}
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                disabled={installingUpdate}
+                onClick={() => void installUpdate()}
+                className="px-2.5 py-1 rounded bg-[#238636] text-white font-medium disabled:opacity-50"
+              >
+                {installingUpdate ? "Updating..." : "Update & Restart"}
+              </button>
+              <button
+                type="button"
+                aria-label="Dismiss update"
+                onClick={dismissUpdate}
+                className="px-1.5 py-0.5 rounded hover:bg-[var(--bg-elevated)] text-sm leading-none"
+              >
+                ×
+              </button>
+            </div>
+          </div>
+        )}
+
         {gitStatus && !gitStatus.available && (
           <div className="rounded-lg border border-[#f85149]/60 bg-[#f85149]/10 p-4 flex items-center justify-between text-xs">
             <div className="flex items-center gap-2">

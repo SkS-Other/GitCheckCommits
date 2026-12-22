@@ -528,7 +528,19 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 		return nil
 	}
 
-	tmpDir, err := os.MkdirTemp("", "gitcheckcommits-update-*")
+	var currentExe string
+	var tmpDir string
+	var err error
+	if runtime.GOOS == "windows" {
+		if exe, exeErr := os.Executable(); exeErr == nil {
+			currentExe = exe
+			tmpDir, err = os.MkdirTemp(filepath.Dir(exe), "gcc-update-*")
+		} else {
+			tmpDir, err = os.MkdirTemp("", "gcc-update-*")
+		}
+	} else {
+		tmpDir, err = os.MkdirTemp("", "gitcheckcommits-update-*")
+	}
 	if err != nil {
 		return fmt.Errorf("failed to create temp directory: %w", err)
 	}
@@ -551,9 +563,12 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 	}
 
 	if runtime.GOOS == "windows" {
-		currentExe, err := os.Executable()
-		if err != nil {
-			return fmt.Errorf("failed to resolve current executable: %w", err)
+		if currentExe == "" {
+			var exeErr error
+			currentExe, exeErr = os.Executable()
+			if exeErr != nil {
+				return fmt.Errorf("failed to resolve current executable: %w", exeErr)
+			}
 		}
 		if err := updater.ApplyWindowsUpdate(currentExe, tmpPath); err != nil {
 			return err

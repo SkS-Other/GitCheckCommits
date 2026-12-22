@@ -14,6 +14,7 @@ import type {
   RepoGroup,
   Repository,
   SyncProgress,
+  UpdateInfo,
   Workspace,
 } from "./types";
 
@@ -68,6 +69,9 @@ export const api = {
   resetNoiseRulesToDefault: () => b.ResetNoiseRulesToDefault() as Promise<NoiseRule[]>,
   getSettings: () => b.GetSettings() as Promise<AppSettings>,
   saveSettings: (s: AppSettings) => b.SaveSettings(s) as Promise<void>,
+  getAppVersion: () => b.GetAppVersion() as Promise<string>,
+  checkForUpdate: () => b.CheckForUpdate() as Promise<UpdateInfo>,
+  installUpdate: (info: UpdateInfo) => b.InstallUpdate(info) as Promise<void>,
   exportCSV: (q: AnalyticsQuery, mode: "summary" | "commits") => b.ExportCSV(q, mode) as Promise<string>,
   exportJSON: (q: AnalyticsQuery) => b.ExportJSON(q) as Promise<string>,
   savePNGFile: (defaultName: string, dataURL: string) => b.SavePNGFile(defaultName, dataURL) as Promise<string>,

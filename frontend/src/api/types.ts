@@ -199,6 +199,19 @@ export interface AppSettings {
   theme: "dark" | "light";
   avatarsOnlineEnabled: boolean;
   gitBinaryPath: string;
+  autoCheckUpdates?: boolean;
+}
+
+export interface UpdateInfo {
+  available: boolean;
+  currentVersion: string;
+  latestVersion: string;
+  releaseUrl: string;
+  releaseNotes: string;
+  assetName: string;
+  assetUrl: string;
+  checksumsUrl: string;
+  publishedAt: string;
 }
 
 export type ViewMode = "dashboard" | "profile" | "compare-profiles";

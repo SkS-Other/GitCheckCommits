@@ -15,6 +15,7 @@ import type {
   RepoGroup,
   Repository,
   SyncProgress,
+  UpdateInfo,
   ViewMode,
   Workspace,
 } from "../api/types";
@@ -54,6 +55,12 @@ interface AppStoreState {
   toast: string | null;
   activeAuthorKey: string | null;
 
+  appVersion: string;
+  updateInfo: UpdateInfo | null;
+  checkingUpdate: boolean;
+  installingUpdate: boolean;
+  updateDismissed: boolean;
+
   buildQuery: () => AnalyticsQuery;
   loadInitial: () => Promise<void>;
   refreshRepos: () => Promise<void>;
@@ -87,6 +94,9 @@ interface AppStoreState {
   setToast: (msg: string | null) => void;
   handleSyncProgress: (p: SyncProgress) => void;
   applyTheme: (theme: "dark" | "light") => void;
+  checkForUpdate: (silent?: boolean) => Promise<void>;
+  installUpdate: () => Promise<void>;
+  dismissUpdate: () => void;
 }
 
 let dashboardRequestId = 0;
@@ -115,7 +125,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
 
   return {
   gitStatus: null,
-  settings: { theme: "dark", avatarsOnlineEnabled: true, gitBinaryPath: "" },
+  settings: { theme: "dark", avatarsOnlineEnabled: true, gitBinaryPath: "", autoCheckUpdates: true },
   viewMode: "dashboard",
   repos: [],
   repoGroups: [],
@@ -147,6 +157,12 @@ export const useAppStore = create<AppStoreState>((set, get) => {
   toast: null,
   activeAuthorKey: null,
 
+  appVersion: "dev",
+  updateInfo: null,
+  checkingUpdate: false,
+  installingUpdate: false,
+  updateDismissed: false,
+
   buildQuery: () => {
     const s = get();
     return {
@@ -172,7 +188,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
 
   loadInitial: async () => {
     try {
-      const [gitStatus, settings, repos, repoGroups, workspaces, aliases, noiseRules, profiles] = await Promise.all([
+      const [gitStatus, settings, repos, repoGroups, workspaces, aliases, noiseRules, profiles, appVersion] = await Promise.all([
         api.checkGitAvailable(),
         api.getSettings(),
         api.listRepos(),
@@ -181,6 +197,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
         api.listAliases(),
         api.listNoiseRules(),
         api.listGitHubProfiles(),
+        api.getAppVersion().catch(() => "dev"),
       ]);
       get().applyTheme(settings.theme);
       const selected = repos.length > 0 ? [repos[0].id] : [];
@@ -196,9 +213,13 @@ export const useAppStore = create<AppStoreState>((set, get) => {
         aliases,
         noiseRules,
         profiles,
+        appVersion,
       });
       if (selected.length > 0) {
         await get().refreshDashboard();
+      }
+      if (settings.autoCheckUpdates !== false && appVersion !== "dev") {
+        void get().checkForUpdate(true);
       }
     } catch (err) {
       set({ toast: String(err) });
@@ -580,5 +601,44 @@ export const useAppStore = create<AppStoreState>((set, get) => {
         .catch((err) => set({ toast: String(err) }));
     }
   },
+
+  checkForUpdate: async (silent = false) => {
+    set({ checkingUpdate: true });
+    try {
+      const info = await api.checkForUpdate();
+      set((state) => ({
+        updateInfo: info,
+        updateDismissed: info.available ? false : state.updateDismissed,
+        checkingUpdate: false,
+      }));
+      if (!silent) {
+        set({
+          toast: info.available
+            ? `Update available: ${info.latestVersion}`
+            : `You are up to date (${info.currentVersion})`,
+        });
+      }
+    } catch (err) {
+      set({ checkingUpdate: false });
+      if (!silent) {
+        set({ toast: String(err) });
+      }
+    }
+  },
+
+  installUpdate: async () => {
+    const info = get().updateInfo;
+    if (!info) return;
+    set({ installingUpdate: true });
+    try {
+      await api.installUpdate(info);
+    } catch (err) {
+      set({ toast: String(err) });
+    } finally {
+      set({ installingUpdate: false });
+    }
+  },
+
+  dismissUpdate: () => set({ updateDismissed: true }),
   };
 });
