@@ -6,6 +6,7 @@ import type {
   AppSettings,
   BranchMode,
   DashboardResponse,
+  DeviceCodeResponse,
   GitHubProfile,
   GitHubProfileDetail,
   GitStatus,
@@ -33,6 +34,9 @@ interface AppStoreState {
   selectedProfileIds: number[];
   profileDetails: Record<number, GitHubProfileDetail>;
   syncingProfileIds: Record<number, boolean>;
+  deviceFlow: DeviceCodeResponse | null;
+  deviceFlowBusy: boolean;
+  deviceFlowError: string | null;
   workspaces: Workspace[];
   branches: string[];
   aliases: AliasState | null;
@@ -82,6 +86,8 @@ interface AppStoreState {
   updateGitHubProfileToken: (profileId: number, token: string) => Promise<void>;
   removeGitHubProfile: (id: number) => Promise<void>;
   setSelfGitHubProfile: (id: number) => Promise<void>;
+  startGitHubDeviceFlow: () => Promise<void>;
+  cancelGitHubDeviceFlow: () => void;
   selectOnlyProfile: (id: number) => void;
   toggleProfileSelection: (id: number) => void;
   setBranchFilter: (mode: BranchMode, name?: string) => void;
@@ -103,6 +109,7 @@ interface AppStoreState {
 
 let dashboardRequestId = 0;
 let branchesRequestId = 0;
+let deviceFlowSeq = 0;
 
 export const useAppStore = create<AppStoreState>((set, get) => {
   const fetchBranches = (repoIds: number[]) => {
@@ -144,6 +151,9 @@ export const useAppStore = create<AppStoreState>((set, get) => {
   selectedProfileIds: [],
   profileDetails: {},
   syncingProfileIds: {},
+  deviceFlow: null,
+  deviceFlowBusy: false,
+  deviceFlowError: null,
   workspaces: [],
   branches: [],
   aliases: null,
@@ -525,6 +535,40 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     } catch (err) {
       set({ toast: String(err) });
     }
+  },
+
+  startGitHubDeviceFlow: async () => {
+    const seq = ++deviceFlowSeq;
+    set({ deviceFlowBusy: true, deviceFlowError: null });
+    try {
+      const resp = await api.startGitHubDeviceFlow();
+      if (seq !== deviceFlowSeq) return;
+      set({ deviceFlow: resp, deviceFlowBusy: true, deviceFlowError: null });
+      void api
+        .completeGitHubDeviceFlow(resp.deviceCode, resp.interval)
+        .then(async (profile) => {
+          if (seq !== deviceFlowSeq) return;
+          set({ deviceFlow: null, deviceFlowBusy: false, deviceFlowError: null });
+          await get().refreshRepos();
+          get().selectOnlyProfile(profile.id);
+          set({ toast: `Signed in as @${profile.login}` });
+        })
+        .catch((err) => {
+          if (seq !== deviceFlowSeq) return;
+          const msg = String(err);
+          set({ deviceFlow: null, deviceFlowBusy: false, deviceFlowError: msg, toast: msg });
+        });
+    } catch (err) {
+      if (seq !== deviceFlowSeq) return;
+      const msg = String(err);
+      set({ deviceFlow: null, deviceFlowBusy: false, deviceFlowError: msg, toast: msg });
+    }
+  },
+
+  cancelGitHubDeviceFlow: () => {
+    deviceFlowSeq++;
+    set({ deviceFlow: null, deviceFlowBusy: false, deviceFlowError: null });
+    void Promise.resolve(api.cancelGitHubDeviceFlow()).catch(() => {});
   },
 
   selectOnlyProfile: (id) => {

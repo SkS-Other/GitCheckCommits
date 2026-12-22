@@ -275,3 +275,11 @@ export interface GitHubProfileDetail {
   recentCommits: number;
   localCommits: number;
 }
+
+export interface DeviceCodeResponse {
+  deviceCode: string;
+  userCode: string;
+  verificationUri: string;
+  expiresIn: number;
+  interval: number;
+}

@@ -45,6 +45,12 @@ const ALL_KEYS: TranslationKey[] = [
   "updateAndRestart",
   "updating",
   "emptySubtitle",
+  "signInWithGitHub",
+  "enterCodeOnGitHub",
+  "waitingForAuth",
+  "copyCode",
+  "openGitHub",
+  "signedInAs",
 ];
 
 describe("i18n", () => {

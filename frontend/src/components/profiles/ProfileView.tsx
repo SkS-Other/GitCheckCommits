@@ -6,6 +6,7 @@ import {
   Building2,
   ExternalLink,
   GitFork,
+  Github,
   Image as ImageIcon,
   KeyRound,
   Link as LinkIcon,
@@ -22,6 +23,7 @@ import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { formatCount, formatRelativeSync, formatShortDate, getInitials } from "../../utils/format";
 import { EChartBox } from "../charts/EChartBox";
+import { DeviceFlowCard } from "./DeviceFlowCard";
 
 type RepoFilter = "all" | "sources" | "forks" | "tracked";
 
@@ -166,11 +168,14 @@ export function ProfileView() {
     selectedProfileIds,
     profileDetails,
     syncingProfileIds,
+    deviceFlow,
+    deviceFlowBusy,
     settings,
     syncGitHubProfile,
     updateGitHubProfileToken,
     setSelfGitHubProfile,
     removeGitHubProfile,
+    startGitHubDeviceFlow,
     refreshRepos,
     selectOnlyRepo,
     setToast,
@@ -404,6 +409,16 @@ export function ProfileView() {
                 <ExternalLink className="w-3.5 h-3.5" /> GitHub
               </a>
             )}
+            {!profile.hasToken && (
+              <button
+                type="button"
+                disabled={deviceFlowBusy}
+                onClick={() => void startGitHubDeviceFlow()}
+                className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md bg-[#238636] text-white hover:bg-[#238636]/90 disabled:opacity-50 cursor-pointer"
+              >
+                <Github className="w-3.5 h-3.5" /> {t("signInWithGitHub")}
+              </button>
+            )}
             <button
               type="button"
               onClick={() => {
@@ -483,6 +498,8 @@ export function ProfileView() {
           </form>
         )}
       </section>
+
+      {deviceFlow && <DeviceFlowCard />}
 
       {profile.lastError && (
         <div className="rounded-lg border border-[#f85149]/60 bg-[#f85149]/10 px-4 py-3 flex items-center gap-2 text-xs text-[#f85149]">

@@ -102,6 +102,12 @@ const en = {
   compareProfiles: "Daily Commits Comparison",
   topLanguage: "Top Language",
   noReposFound: "No repositories match the current filter.",
+  signInWithGitHub: "Sign in with GitHub",
+  enterCodeOnGitHub: "Enter this code on GitHub",
+  waitingForAuth: "Waiting for authorization…",
+  copyCode: "Copy code",
+  openGitHub: "Open GitHub",
+  signedInAs: "Signed in as",
 
   // FilterHeader
   contributors: "Contributors",
@@ -325,6 +331,12 @@ const ru: Record<TranslationKey, string> = {
   compareProfiles: "Сравнение коммитов по дням",
   topLanguage: "Основной язык",
   noReposFound: "Нет репозиториев, соответствующих фильтру.",
+  signInWithGitHub: "Войти через GitHub",
+  enterCodeOnGitHub: "Введите этот код на GitHub",
+  waitingForAuth: "Ожидание авторизации…",
+  copyCode: "Копировать код",
+  openGitHub: "Открыть GitHub",
+  signedInAs: "Вход выполнен как",
 
   // FilterHeader
   contributors: "Контрибьюторы",
@@ -546,6 +558,12 @@ const es: Record<TranslationKey, string> = {
   compareProfiles: "Comparación diaria de commits",
   topLanguage: "Lenguaje principal",
   noReposFound: "Ningún repositorio coincide con el filtro actual.",
+  signInWithGitHub: "Iniciar sesión con GitHub",
+  enterCodeOnGitHub: "Introduce este código en GitHub",
+  waitingForAuth: "Esperando autorización…",
+  copyCode: "Copiar código",
+  openGitHub: "Abrir GitHub",
+  signedInAs: "Sesión iniciada como",
 
   // FilterHeader
   contributors: "Colaboradores",
@@ -767,6 +785,12 @@ const zh: Record<TranslationKey, string> = {
   compareProfiles: "每日提交对比",
   topLanguage: "主要语言",
   noReposFound: "没有匹配当前筛选条件的仓库。",
+  signInWithGitHub: "使用 GitHub 登录",
+  enterCodeOnGitHub: "请在 GitHub 上输入此验证码",
+  waitingForAuth: "等待授权…",
+  copyCode: "复制验证码",
+  openGitHub: "打开 GitHub",
+  signedInAs: "已登录为",
 
   // FilterHeader
   contributors: "贡献者",

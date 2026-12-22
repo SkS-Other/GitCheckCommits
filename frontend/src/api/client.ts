@@ -7,6 +7,7 @@ import type {
   AppSettings,
   ContributorDetailResponse,
   DashboardResponse,
+  DeviceCodeResponse,
   GitHubProfile,
   GitHubProfileDetail,
   GitStatus,
@@ -61,6 +62,10 @@ export const api = {
     b.SetSelfGitHubProfile(profileId) as Promise<void>,
   removeGitHubProfile: (profileId: number) =>
     b.RemoveGitHubProfile(profileId) as Promise<void>,
+  startGitHubDeviceFlow: () => b.StartGitHubDeviceFlow() as Promise<DeviceCodeResponse>,
+  completeGitHubDeviceFlow: (deviceCode: string, intervalSec: number) =>
+    b.CompleteGitHubDeviceFlow(deviceCode, intervalSec) as Promise<GitHubProfile>,
+  cancelGitHubDeviceFlow: () => b.CancelGitHubDeviceFlow() as Promise<void>,
   getDashboard: (q: AnalyticsQuery) => b.GetDashboard(q) as Promise<DashboardResponse>,
   getContributorDetail: (q: AnalyticsQuery & { authorKey: string; searchText: string }) =>
     b.GetContributorDetail(q) as Promise<ContributorDetailResponse>,

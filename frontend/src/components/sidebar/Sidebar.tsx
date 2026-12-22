@@ -18,6 +18,7 @@ import {
   Wand2,
   UserPlus,
   Star,
+  Github,
 } from "lucide-react";
 import { api } from "../../api/client";
 import type { RepoGroup, Repository } from "../../api/types";
@@ -25,6 +26,7 @@ import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { formatRelativeSync, getInitials } from "../../utils/format";
 import { RepoOwnerIcon } from "../common/AuthorAvatar";
+import { DeviceFlowCard } from "../profiles/DeviceFlowCard";
 
 const MIME_REPO = "application/x-gcc-repo";
 const MIME_GROUP = "application/x-gcc-group";
@@ -101,6 +103,8 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
     profiles,
     selectedProfileIds,
     syncingProfileIds,
+    deviceFlow,
+    deviceFlowBusy,
     workspaces,
     aliases,
     settings,
@@ -119,6 +123,7 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
     syncGitHubProfile,
     removeGitHubProfile,
     setSelfGitHubProfile,
+    startGitHubDeviceFlow,
     selectOnlyProfile,
     toggleProfileSelection,
     refreshRepos,
@@ -970,6 +975,16 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
               onSubmit={(e) => void handleAddProfile(e)}
               className="px-1.5 py-1.5 space-y-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)]/60"
             >
+              <button
+                type="button"
+                disabled={deviceFlowBusy}
+                onClick={() => void startGitHubDeviceFlow()}
+                className="w-full flex items-center justify-center gap-1.5 text-xs font-medium py-1.5 px-2 rounded-md bg-[#238636] text-white hover:bg-[#238636]/90 disabled:opacity-50 cursor-pointer"
+              >
+                <Github className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">{t("signInWithGitHub")}</span>
+              </button>
+              <div className="h-px bg-[var(--border-default)]" />
               <input
                 type="text"
                 value={profileLoginDraft}
@@ -1026,6 +1041,12 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
                 </button>
               </div>
             </form>
+          )}
+
+          {deviceFlow && (
+            <div className="px-0.5 py-1">
+              <DeviceFlowCard />
+            </div>
           )}
 
           <div className="space-y-0.5">
