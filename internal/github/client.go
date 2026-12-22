@@ -25,8 +25,10 @@ var loginRegex = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9
 
 // Client fetches profile, repository, and public activity data from the GitHub REST API.
 type Client struct {
-	BaseURL    string
-	HTTPClient *http.Client
+	BaseURL              string
+	AuthBaseURL          string
+	HTTPClient           *http.Client
+	pollIntervalOverride time.Duration
 }
 
 // ProfileData holds normalized GitHub user profile metadata.

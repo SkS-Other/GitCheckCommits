@@ -48,16 +48,19 @@ type AppSettings struct {
 }
 
 type App struct {
-	ctx          context.Context
-	store        *store.Store
-	runner       *gitexec.Runner
-	tokens       keyring.TokenStore
-	repoMgr      *repo.Manager
-	analytics    *analytics.Engine
-	githubClient *github.Client
-	openDialog   func() (string, error)
-	saveDialog   func(defaultName, pattern string) (string, error)
-	emitEvent    func(name string, data any)
+	ctx              context.Context
+	store            *store.Store
+	runner           *gitexec.Runner
+	tokens           keyring.TokenStore
+	repoMgr          *repo.Manager
+	analytics        *analytics.Engine
+	githubClient     *github.Client
+	deviceFlowMu     sync.Mutex
+	deviceFlowCancel context.CancelFunc
+	deviceFlowSeq    uint64
+	openDialog       func() (string, error)
+	saveDialog       func(defaultName, pattern string) (string, error)
+	emitEvent        func(name string, data any)
 }
 
 func NewApp() *App {
@@ -412,6 +415,67 @@ func (a *App) RemoveGitHubProfile(profileID int64) error {
 	}
 	a.deleteGitHubProfileToken(profileID)
 	return nil
+}
+
+func (a *App) StartGitHubDeviceFlow() (github.DeviceCodeResponse, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	resp, err := a.ghClient().StartDeviceFlow(ctx, github.DefaultOAuthClientID)
+	if err != nil {
+		return github.DeviceCodeResponse{}, err
+	}
+	if a.ctx != nil && resp.VerificationURI != "" {
+		wailsruntime.BrowserOpenURL(a.ctx, resp.VerificationURI)
+	}
+	return resp, nil
+}
+
+func (a *App) CompleteGitHubDeviceFlow(deviceCode string, intervalSec int) (store.GitHubProfile, error) {
+	parentCtx := a.ctx
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(parentCtx, 15*time.Minute)
+
+	a.deviceFlowMu.Lock()
+	if a.deviceFlowCancel != nil {
+		a.deviceFlowCancel()
+	}
+	a.deviceFlowSeq++
+	seq := a.deviceFlowSeq
+	a.deviceFlowCancel = cancel
+	a.deviceFlowMu.Unlock()
+
+	defer func() {
+		cancel()
+		a.deviceFlowMu.Lock()
+		if a.deviceFlowSeq == seq {
+			a.deviceFlowCancel = nil
+		}
+		a.deviceFlowMu.Unlock()
+	}()
+
+	token, err := a.ghClient().PollDeviceToken(ctx, github.DefaultOAuthClientID, deviceCode, intervalSec)
+	if err != nil {
+		return store.GitHubProfile{}, err
+	}
+	login, err := a.ghClient().FetchAuthenticatedUserLogin(ctx, token)
+	if err != nil {
+		return store.GitHubProfile{}, err
+	}
+	return a.AddGitHubProfile(login, token, true)
+}
+
+func (a *App) CancelGitHubDeviceFlow() {
+	a.deviceFlowMu.Lock()
+	cancel := a.deviceFlowCancel
+	a.deviceFlowCancel = nil
+	a.deviceFlowMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
 }
 
 func (a *App) GetDashboard(q analytics.AnalyticsQuery) (analytics.DashboardResponse, error) {
