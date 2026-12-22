@@ -1,5 +1,14 @@
 package store
 
+type RepoGroup struct {
+	ID        int64  `json:"id"`
+	Name      string `json:"name"`
+	Color     string `json:"color"`
+	Collapsed bool   `json:"collapsed"`
+	SortOrder int    `json:"sortOrder"`
+	CreatedAt int64  `json:"createdAt"`
+}
+
 type Repository struct {
 	ID             int64  `json:"id"`
 	Name           string `json:"name"`
@@ -12,6 +21,8 @@ type Repository struct {
 	HasToken       bool   `json:"hasToken"`
 	LastSyncedAt   *int64 `json:"lastSyncedAt"`
 	LastError      string `json:"lastError"`
+	GroupID        *int64 `json:"groupId"`
+	SortOrder      int    `json:"sortOrder"`
 	CreatedAt      int64  `json:"createdAt"`
 }
 

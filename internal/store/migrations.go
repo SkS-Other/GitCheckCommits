@@ -1,6 +1,15 @@
 package store
 
 const schemaSQL = `
+CREATE TABLE IF NOT EXISTS repo_groups (
+    id               INTEGER PRIMARY KEY AUTOINCREMENT,
+    name             TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    color            TEXT NOT NULL DEFAULT '',
+    collapsed        INTEGER NOT NULL DEFAULT 0,
+    sort_order       INTEGER NOT NULL DEFAULT 0,
+    created_at       INTEGER NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS repositories (
     id               INTEGER PRIMARY KEY AUTOINCREMENT,
     name             TEXT NOT NULL,
@@ -13,6 +22,8 @@ CREATE TABLE IF NOT EXISTS repositories (
     has_token        INTEGER NOT NULL DEFAULT 0,
     last_synced_at   INTEGER,
     last_error       TEXT NOT NULL DEFAULT '',
+    group_id         INTEGER REFERENCES repo_groups(id) ON DELETE SET NULL,
+    sort_order       INTEGER NOT NULL DEFAULT 0,
     created_at       INTEGER NOT NULL
 );
 

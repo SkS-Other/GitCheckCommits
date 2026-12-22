@@ -325,3 +325,219 @@ func TestStoreResolvesAndRepairsEmailCanonicalNames(t *testing.T) {
 		t.Fatalf("legacy group %d not found", gid)
 	}
 }
+
+func TestRepoGroupsCRUDReorderAndMove(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t)
+
+	// Empty / whitespace name must be rejected
+	if _, err := st.CreateRepoGroup(ctx, "   ", "#58a6ff"); err == nil {
+		t.Fatal("expected error when creating repo group with empty name")
+	}
+
+	g1, err := st.CreateRepoGroup(ctx, "Alpha", "#58a6ff")
+	if err != nil {
+		t.Fatalf("CreateRepoGroup g1 failed: %v", err)
+	}
+	if g1.SortOrder != 0 || g1.Name != "Alpha" || g1.Color != "#58a6ff" || g1.Collapsed {
+		t.Fatalf("unexpected g1: %+v", g1)
+	}
+
+	g2, err := st.CreateRepoGroup(ctx, "Beta", "")
+	if err != nil {
+		t.Fatalf("CreateRepoGroup g2 failed: %v", err)
+	}
+	if g2.SortOrder != 1 || g2.Name != "Beta" {
+		t.Fatalf("unexpected g2: %+v", g2)
+	}
+
+	// Duplicate name (case-insensitive) must be rejected
+	if _, err := st.CreateRepoGroup(ctx, "Alpha", "#ff0000"); err == nil {
+		t.Fatal("expected error when creating duplicate repo group name")
+	}
+
+	// Empty name rejected on update
+	if err := st.UpdateRepoGroup(ctx, g1.ID, "  ", "#3fb950", true); err == nil {
+		t.Fatal("expected error when updating repo group with empty name")
+	}
+
+	if err := st.UpdateRepoGroup(ctx, g1.ID, "Alpha Renamed", "#3fb950", true); err != nil {
+		t.Fatalf("UpdateRepoGroup failed: %v", err)
+	}
+
+	if err := st.ReorderRepoGroups(ctx, []int64{g2.ID, g1.ID}); err != nil {
+		t.Fatalf("ReorderRepoGroups failed: %v", err)
+	}
+
+	groups, err := st.ListRepoGroups(ctx)
+	if err != nil {
+		t.Fatalf("ListRepoGroups failed: %v", err)
+	}
+	if len(groups) != 2 {
+		t.Fatalf("expected 2 groups, got %d", len(groups))
+	}
+	if groups[0].ID != g2.ID || groups[0].SortOrder != 0 {
+		t.Fatalf("expected g2 first with sortOrder 0, got %+v", groups[0])
+	}
+	if groups[1].ID != g1.ID || groups[1].SortOrder != 1 || groups[1].Name != "Alpha Renamed" || groups[1].Color != "#3fb950" || !groups[1].Collapsed {
+		t.Fatalf("expected g1 second with updated fields, got %+v", groups[1])
+	}
+
+	r1, err := st.CreateRepo(ctx, Repository{
+		Name: "r1", SourceType: "local", SourceLocation: "/tmp/rg1", CachePath: "/tmp/rg1", DefaultBranch: "main", OwnerName: "OrgA",
+	})
+	if err != nil {
+		t.Fatalf("CreateRepo r1 failed: %v", err)
+	}
+	r2, err := st.CreateRepo(ctx, Repository{
+		Name: "r2", SourceType: "local", SourceLocation: "/tmp/rg2", CachePath: "/tmp/rg2", DefaultBranch: "main", OwnerName: "OrgB",
+	})
+	if err != nil {
+		t.Fatalf("CreateRepo r2 failed: %v", err)
+	}
+
+	// MoveRepos with non-existent groupID should fail
+	missingID := int64(999999)
+	if err := st.MoveRepos(ctx, &missingID, []int64{r1.ID}); err == nil {
+		t.Fatal("expected error when moving repos to non-existent group")
+	}
+
+	if err := st.MoveRepos(ctx, &g1.ID, []int64{r2.ID, r1.ID}); err != nil {
+		t.Fatalf("MoveRepos failed: %v", err)
+	}
+
+	repos, err := st.ListRepos(ctx)
+	if err != nil {
+		t.Fatalf("ListRepos failed: %v", err)
+	}
+	if len(repos) != 2 {
+		t.Fatalf("expected 2 repos, got %d", len(repos))
+	}
+	if repos[0].ID != r2.ID || repos[0].SortOrder != 0 || repos[0].GroupID == nil || *repos[0].GroupID != g1.ID {
+		t.Fatalf("expected r2 first in g1 with sortOrder 0, got %+v", repos[0])
+	}
+	if repos[1].ID != r1.ID || repos[1].SortOrder != 1 || repos[1].GroupID == nil || *repos[1].GroupID != g1.ID {
+		t.Fatalf("expected r1 second in g1 with sortOrder 1, got %+v", repos[1])
+	}
+
+	// Delete group -> repos remain with nil GroupID
+	if err := st.DeleteRepoGroup(ctx, g1.ID); err != nil {
+		t.Fatalf("DeleteRepoGroup failed: %v", err)
+	}
+	reposAfter, err := st.ListRepos(ctx)
+	if err != nil {
+		t.Fatalf("ListRepos after delete failed: %v", err)
+	}
+	if len(reposAfter) != 2 {
+		t.Fatalf("expected 2 repos remaining after group delete, got %d", len(reposAfter))
+	}
+	for _, r := range reposAfter {
+		if r.GroupID != nil {
+			t.Fatalf("expected nil GroupID after group delete for repo %d, got %d", r.ID, *r.GroupID)
+		}
+	}
+}
+
+func TestAutoGroupReposByOwner(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t)
+
+	a, err := st.CreateRepo(ctx, Repository{
+		Name: "a", SourceType: "local", SourceLocation: "/tmp/ag1", CachePath: "/tmp/ag1", DefaultBranch: "main", OwnerName: "TeamX",
+	})
+	if err != nil {
+		t.Fatalf("CreateRepo a failed: %v", err)
+	}
+	b, err := st.CreateRepo(ctx, Repository{
+		Name: "b", SourceType: "local", SourceLocation: "/tmp/ag2", CachePath: "/tmp/ag2", DefaultBranch: "main", OwnerName: "teamx",
+	})
+	if err != nil {
+		t.Fatalf("CreateRepo b failed: %v", err)
+	}
+	c, err := st.CreateRepo(ctx, Repository{
+		Name: "c", SourceType: "local", SourceLocation: "/tmp/ag3", CachePath: "/tmp/ag3", DefaultBranch: "main", OwnerName: "",
+	})
+	if err != nil {
+		t.Fatalf("CreateRepo c failed: %v", err)
+	}
+
+	moved, err := st.AutoGroupReposByOwner(ctx)
+	if err != nil {
+		t.Fatalf("AutoGroupReposByOwner failed: %v", err)
+	}
+	if moved != 2 {
+		t.Fatalf("expected moved=2, got %d", moved)
+	}
+
+	groups, err := st.ListRepoGroups(ctx)
+	if err != nil {
+		t.Fatalf("ListRepoGroups failed: %v", err)
+	}
+	if len(groups) != 1 || groups[0].Name != "TeamX" {
+		t.Fatalf("expected 1 group named TeamX, got %+v", groups)
+	}
+
+	gotA, err := st.GetRepo(ctx, a.ID)
+	if err != nil || gotA.GroupID == nil || *gotA.GroupID != groups[0].ID {
+		t.Fatalf("expected repo a in TeamX, got %+v err=%v", gotA, err)
+	}
+	gotB, err := st.GetRepo(ctx, b.ID)
+	if err != nil || gotB.GroupID == nil || *gotB.GroupID != groups[0].ID {
+		t.Fatalf("expected repo b in TeamX, got %+v err=%v", gotB, err)
+	}
+	gotC, err := st.GetRepo(ctx, c.ID)
+	if err != nil || gotC.GroupID != nil {
+		t.Fatalf("expected repo c ungrouped, got %+v err=%v", gotC, err)
+	}
+}
+
+func TestMigrateLegacyRepositoriesAddsGroupColumns(t *testing.T) {
+	ctx := context.Background()
+	dbPath := t.TempDir() + "/legacy.db"
+
+	// Create a legacy DB with repositories missing group_id and sort_order.
+	st1, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("initial Open failed: %v", err)
+	}
+	if _, err := st1.db.ExecContext(ctx, `
+		DROP TABLE IF EXISTS repositories;
+		CREATE TABLE repositories (
+			id               INTEGER PRIMARY KEY AUTOINCREMENT,
+			name             TEXT NOT NULL,
+			source_type      TEXT NOT NULL CHECK (source_type IN ('local', 'remote')),
+			source_location  TEXT NOT NULL UNIQUE,
+			cache_path       TEXT NOT NULL,
+			default_branch   TEXT NOT NULL DEFAULT '',
+			owner_name       TEXT NOT NULL DEFAULT '',
+			owner_avatar_url TEXT NOT NULL DEFAULT '',
+			has_token        INTEGER NOT NULL DEFAULT 0,
+			last_synced_at   INTEGER,
+			last_error       TEXT NOT NULL DEFAULT '',
+			created_at       INTEGER NOT NULL
+		);
+		INSERT INTO repositories(name, source_type, source_location, cache_path, created_at)
+		VALUES ('legacy-repo', 'local', '/tmp/legacy', '/tmp/legacy', 1700000000);
+	`); err != nil {
+		_ = st1.Close()
+		t.Fatalf("seed legacy table failed: %v", err)
+	}
+	if err := st1.Close(); err != nil {
+		t.Fatalf("close legacy db failed: %v", err)
+	}
+
+	// Re-open should migrate and add group_id + sort_order seamlessly.
+	st2, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("re-Open after legacy schema failed: %v", err)
+	}
+	defer st2.Close()
+
+	repos, err := st2.ListRepos(ctx)
+	if err != nil || len(repos) != 1 {
+		t.Fatalf("expected 1 migrated repo, got %+v err=%v", repos, err)
+	}
+	if repos[0].GroupID != nil || repos[0].SortOrder != 0 {
+		t.Fatalf("expected nil GroupID and SortOrder 0 on migrated repo, got %+v", repos[0])
+	}
+}
