@@ -12,6 +12,7 @@ import { ContributorDrawer } from "./components/drilldown/ContributorDrawer";
 import { ProfileView } from "./components/profiles/ProfileView";
 import { ProfileCompareView } from "./components/profiles/ProfileCompareView";
 import { AddRemoteModal } from "./components/modals/AddRemoteModal";
+import { AddProfileModal } from "./components/modals/AddProfileModal";
 import { AliasManagerModal } from "./components/modals/AliasManagerModal";
 import { NoiseFilterModal } from "./components/modals/NoiseFilterModal";
 import { ExportModal } from "./components/modals/ExportModal";
@@ -38,6 +39,7 @@ export function App() {
     dismissUpdate,
   } = useAppStore();
   const [addRemoteOpen, setAddRemoteOpen] = useState(false);
+  const [addProfileOpen, setAddProfileOpen] = useState(false);
   const [aliasesOpen, setAliasesOpen] = useState(false);
   const [noiseOpen, setNoiseOpen] = useState(false);
   const [exportOpen, setExportOpen] = useState(false);
@@ -95,6 +97,7 @@ export function App() {
     <div className="h-screen flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <Sidebar
         onOpenAddRemote={() => setAddRemoteOpen(true)}
+        onOpenAddProfile={() => setAddProfileOpen(true)}
         onOpenAliases={() => setAliasesOpen(true)}
         onOpenNoise={() => setNoiseOpen(true)}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -174,6 +177,7 @@ export function App() {
 
       <ContributorDrawer />
       <AddRemoteModal open={addRemoteOpen} onClose={() => setAddRemoteOpen(false)} />
+      <AddProfileModal open={addProfileOpen} onClose={() => setAddProfileOpen(false)} />
       <AliasManagerModal open={aliasesOpen} onClose={() => setAliasesOpen(false)} />
       <NoiseFilterModal open={noiseOpen} onClose={() => setNoiseOpen(false)} />
       <ExportModal

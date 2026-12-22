@@ -18,7 +18,6 @@ import {
   Wand2,
   UserPlus,
   Star,
-  Github,
 } from "lucide-react";
 import { api } from "../../api/client";
 import type { RepoGroup, Repository } from "../../api/types";
@@ -26,7 +25,6 @@ import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { formatRelativeSync, getInitials } from "../../utils/format";
 import { RepoOwnerIcon } from "../common/AuthorAvatar";
-import { DeviceFlowCard } from "../profiles/DeviceFlowCard";
 
 const MIME_REPO = "application/x-gcc-repo";
 const MIME_GROUP = "application/x-gcc-group";
@@ -54,13 +52,21 @@ function insertRelative(ids: number[], draggedId: number, targetId: number, edge
 
 interface SidebarProps {
   onOpenAddRemote: () => void;
+  onOpenAddProfile?: () => void;
   onOpenAliases: () => void;
   onOpenNoise: () => void;
   onOpenSettings: () => void;
   onOpenSupport?: () => void;
 }
 
-export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSettings, onOpenSupport }: SidebarProps) {
+export function Sidebar({
+  onOpenAddRemote,
+  onOpenAddProfile,
+  onOpenAliases,
+  onOpenNoise,
+  onOpenSettings,
+  onOpenSupport,
+}: SidebarProps) {
   const t = useT();
   const [collapsed, setCollapsed] = useState(false);
   const [wsName, setWsName] = useState("");
@@ -76,13 +82,6 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
   // Rename group inline state
   const [renamingGroupId, setRenamingGroupId] = useState<number | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
-
-  // Add GitHub profile inline form state
-  const [addingProfile, setAddingProfile] = useState(false);
-  const [profileLoginDraft, setProfileLoginDraft] = useState("");
-  const [profileTokenDraft, setProfileTokenDraft] = useState("");
-  const [profileIsSelf, setProfileIsSelf] = useState(false);
-  const [savingProfile, setSavingProfile] = useState(false);
 
   // Drag & drop state
   const dragRef = useRef<DragPayload | null>(null);
@@ -103,8 +102,6 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
     profiles,
     selectedProfileIds,
     syncingProfileIds,
-    deviceFlow,
-    deviceFlowBusy,
     workspaces,
     aliases,
     settings,
@@ -119,11 +116,9 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
     reorderRepoGroups,
     moveRepos,
     autoGroupReposByOwner,
-    addGitHubProfile,
     syncGitHubProfile,
     removeGitHubProfile,
     setSelfGitHubProfile,
-    startGitHubDeviceFlow,
     selectOnlyProfile,
     toggleProfileSelection,
     refreshRepos,
@@ -218,24 +213,6 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
       setNewGroupName("");
       setIncludeSelectedInGroup(false);
       setCreatingGroup(false);
-    }
-  };
-
-  const handleAddProfile = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const trimmed = profileLoginDraft.trim();
-    if (!trimmed) return;
-    setSavingProfile(true);
-    try {
-      const created = await addGitHubProfile(trimmed, profileTokenDraft.trim(), profileIsSelf);
-      if (created) {
-        setProfileLoginDraft("");
-        setProfileTokenDraft("");
-        setProfileIsSelf(false);
-        setAddingProfile(false);
-      }
-    } finally {
-      setSavingProfile(false);
     }
   };
 
@@ -955,98 +932,25 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
               )}
               <button
                 type="button"
-                onClick={() => {
-                  setAddingProfile((v) => !v);
-                  setProfileLoginDraft("");
-                  setProfileTokenDraft("");
-                  setProfileIsSelf(false);
-                }}
+                onClick={() => onOpenAddProfile?.()}
                 aria-label="Add GitHub profile"
                 title="Add GitHub profile"
-                className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
               >
                 <UserPlus className="w-3 h-3" />
               </button>
             </div>
           </div>
 
-          {addingProfile && (
-            <form
-              onSubmit={(e) => void handleAddProfile(e)}
-              className="px-1.5 py-1.5 space-y-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)]/60"
+          {profiles.length === 0 && (
+            <button
+              type="button"
+              onClick={() => onOpenAddProfile?.()}
+              className="w-full flex items-center justify-center gap-1.5 px-2 py-2 rounded-md border border-dashed border-[var(--border-default)] text-xs text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[#58a6ff] hover:bg-[var(--bg-elevated)]/40 transition-colors cursor-pointer"
             >
-              <button
-                type="button"
-                disabled={deviceFlowBusy}
-                onClick={() => void startGitHubDeviceFlow()}
-                className="w-full flex items-center justify-center gap-1.5 text-xs font-medium py-1.5 px-2 rounded-md bg-[#238636] text-white hover:bg-[#238636]/90 disabled:opacity-50 cursor-pointer"
-              >
-                <Github className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{t("signInWithGitHub")}</span>
-              </button>
-              <div className="h-px bg-[var(--border-default)]" />
-              <input
-                type="text"
-                value={profileLoginDraft}
-                onChange={(e) => setProfileLoginDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Escape") {
-                    setAddingProfile(false);
-                    setProfileLoginDraft("");
-                    setProfileTokenDraft("");
-                    setProfileIsSelf(false);
-                  }
-                }}
-                placeholder="GitHub username or URL"
-                aria-label="GitHub username or URL"
-                autoFocus
-                className="w-full text-xs px-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
-              />
-              <input
-                type="password"
-                value={profileTokenDraft}
-                onChange={(e) => setProfileTokenDraft(e.target.value)}
-                placeholder="PAT (optional)"
-                aria-label="PAT (optional)"
-                className="w-full text-xs px-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
-              />
-              <label className="flex items-center gap-1.5 text-[10px] text-[var(--text-muted)] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={profileIsSelf}
-                  onChange={(e) => setProfileIsSelf(e.target.checked)}
-                  className="accent-[#1f6feb] rounded"
-                />
-                My profile
-              </label>
-              <div className="flex items-center justify-end gap-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAddingProfile(false);
-                    setProfileLoginDraft("");
-                    setProfileTokenDraft("");
-                    setProfileIsSelf(false);
-                  }}
-                  className="text-[10px] px-2 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={!profileLoginDraft.trim() || savingProfile}
-                  className="text-[10px] px-2 py-0.5 rounded bg-[#238636] text-white disabled:opacity-50"
-                >
-                  Add
-                </button>
-              </div>
-            </form>
-          )}
-
-          {deviceFlow && (
-            <div className="px-0.5 py-1">
-              <DeviceFlowCard />
-            </div>
+              <UserPlus className="w-3.5 h-3.5 shrink-0" />
+              <span>{t("emptyProfileHint")}</span>
+            </button>
           )}
 
           <div className="space-y-0.5">

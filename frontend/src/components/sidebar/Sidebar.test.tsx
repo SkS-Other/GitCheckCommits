@@ -434,33 +434,12 @@ describe("Sidebar", () => {
     expect(api.reorderRepoGroups).toHaveBeenCalledWith([20, 10]);
   });
 
-  it("adds a GitHub profile from the inline sidebar form", async () => {
-    const created: GitHubProfile = {
-      id: 5,
-      login: "torvalds",
-      displayName: "Linus Torvalds",
-      avatarUrl: "",
-      bio: "",
-      company: "",
-      location: "",
-      blog: "",
-      htmlUrl: "https://github.com/torvalds",
-      publicRepos: 10,
-      followers: 1000,
-      following: 0,
-      githubCreatedAt: 1300000000,
-      isSelf: true,
-      hasToken: true,
-      lastSyncedAt: null,
-      lastError: "",
-      createdAt: 1700000000,
-    };
-    vi.mocked(api.addGitHubProfile).mockResolvedValue(created);
-    vi.mocked(api.listGitHubProfiles).mockResolvedValue([created]);
-
+  it("calls onOpenAddProfile from the header UserPlus button and empty-state button", () => {
+    const onOpenAddProfile = vi.fn();
     render(
       <Sidebar
         onOpenAddRemote={vi.fn()}
+        onOpenAddProfile={onOpenAddProfile}
         onOpenAliases={vi.fn()}
         onOpenNoise={vi.fn()}
         onOpenSettings={vi.fn()}
@@ -468,23 +447,10 @@ describe("Sidebar", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Add GitHub profile" }));
-    fireEvent.change(screen.getByLabelText("GitHub username or URL"), {
-      target: { value: "  torvalds  " },
-    });
-    fireEvent.change(screen.getByLabelText("PAT (optional)"), {
-      target: { value: "  ghp_secret  " },
-    });
-    fireEvent.click(screen.getByLabelText("My profile"));
+    expect(onOpenAddProfile).toHaveBeenCalledTimes(1);
 
-    await act(async () => {
-      fireEvent.click(screen.getByRole("button", { name: "Add" }));
-      await Promise.resolve();
-      await Promise.resolve();
-    });
-
-    expect(api.addGitHubProfile).toHaveBeenCalledWith("torvalds", "ghp_secret", true);
-    expect(useAppStore.getState().viewMode).toBe("profile");
-    expect(useAppStore.getState().selectedProfileIds).toEqual([5]);
+    fireEvent.click(screen.getByRole("button", { name: "Add profile" }));
+    expect(onOpenAddProfile).toHaveBeenCalledTimes(2);
   });
 
   it("sets viewMode to compare-profiles when 2 profiles are checked", () => {

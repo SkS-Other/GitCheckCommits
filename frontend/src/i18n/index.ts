@@ -108,6 +108,12 @@ const en = {
   copyCode: "Copy code",
   openGitHub: "Open GitHub",
   signedInAs: "Signed in as",
+  addProfileTitle: "Add GitHub Profile",
+  orAddManually: "or add by username",
+  usernameOrUrlPlaceholder: "GitHub username or URL",
+  patOptionalPlaceholder: "PAT (optional — for private repos)",
+  addBtn: "Add",
+  emptyProfileHint: "Add profile",
 
   // FilterHeader
   contributors: "Contributors",
@@ -337,6 +343,12 @@ const ru: Record<TranslationKey, string> = {
   copyCode: "Копировать код",
   openGitHub: "Открыть GitHub",
   signedInAs: "Вход выполнен как",
+  addProfileTitle: "Добавить профиль GitHub",
+  orAddManually: "или добавить по нику",
+  usernameOrUrlPlaceholder: "Ник или URL профиля GitHub",
+  patOptionalPlaceholder: "PAT (необязательно — для приватных репо)",
+  addBtn: "Добавить",
+  emptyProfileHint: "Добавить профиль",
 
   // FilterHeader
   contributors: "Контрибьюторы",
@@ -564,6 +576,12 @@ const es: Record<TranslationKey, string> = {
   copyCode: "Copiar código",
   openGitHub: "Abrir GitHub",
   signedInAs: "Sesión iniciada como",
+  addProfileTitle: "Añadir perfil de GitHub",
+  orAddManually: "o añadir por usuario",
+  usernameOrUrlPlaceholder: "Usuario o URL de GitHub",
+  patOptionalPlaceholder: "PAT (opcional — para repos privados)",
+  addBtn: "Añadir",
+  emptyProfileHint: "Añadir perfil",
 
   // FilterHeader
   contributors: "Colaboradores",
@@ -791,6 +809,12 @@ const zh: Record<TranslationKey, string> = {
   copyCode: "复制验证码",
   openGitHub: "打开 GitHub",
   signedInAs: "已登录为",
+  addProfileTitle: "添加 GitHub 主页",
+  orAddManually: "或通过用户名添加",
+  usernameOrUrlPlaceholder: "GitHub 用户名或 URL",
+  patOptionalPlaceholder: "PAT（可选 — 用于私有仓库）",
+  addBtn: "添加",
+  emptyProfileHint: "添加主页",
 
   // FilterHeader
   contributors: "贡献者",
