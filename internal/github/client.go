@@ -1,0 +1,336 @@
+package github
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
+
+const (
+	defaultBaseURL   = "https://api.github.com"
+	defaultTimeout   = 15 * time.Second
+	defaultUserAgent = "GitCheckCommits"
+	acceptHeader     = "application/vnd.github+json"
+)
+
+var loginRegex = regexp.MustCompile(`^[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,37}[a-zA-Z0-9])?$`)
+
+// Client fetches profile, repository, and public activity data from the GitHub REST API.
+type Client struct {
+	BaseURL    string
+	HTTPClient *http.Client
+}
+
+// ProfileData holds normalized GitHub user profile metadata.
+type ProfileData struct {
+	Login       string
+	DisplayName string
+	AvatarURL   string
+	Bio         string
+	Company     string
+	Location    string
+	Blog        string
+	HTMLURL     string
+	PublicRepos int
+	Followers   int
+	Following   int
+	CreatedAt   *int64
+}
+
+// RepoData holds normalized GitHub repository metadata.
+type RepoData struct {
+	RepoName    string
+	FullName    string
+	Description string
+	Language    string
+	Stars       int
+	Forks       int
+	OpenIssues  int
+	IsPrivate   bool
+	IsFork      bool
+	CloneURL    string
+	HTMLURL     string
+	PushedAt    *int64
+}
+
+// ActivityDay aggregates public GitHub activity counts for a UTC calendar day.
+type ActivityDay struct {
+	DayBucket string
+	Commits   int
+	PRs       int
+	Issues    int
+}
+
+// ProfilePayload bundles a user's profile, repositories, and aggregated activity.
+type ProfilePayload struct {
+	Profile  ProfileData
+	Repos    []RepoData
+	Activity []ActivityDay
+}
+
+// ParseProfileLogin extracts and validates a GitHub login from a username, @handle, or profile URL.
+func ParseProfileLogin(input string) (string, error) {
+	s := strings.TrimSpace(input)
+	if s == "" {
+		return "", fmt.Errorf("GitHub username cannot be empty")
+	}
+	s = strings.TrimPrefix(s, "@")
+	if s == "" {
+		return "", fmt.Errorf("GitHub username cannot be empty")
+	}
+
+	candidate := s
+	lower := strings.ToLower(s)
+	if strings.HasPrefix(lower, "http://") ||
+		strings.HasPrefix(lower, "https://") ||
+		strings.HasPrefix(lower, "github.com/") ||
+		strings.HasPrefix(lower, "www.github.com/") {
+		rawURL := s
+		if !strings.HasPrefix(lower, "http://") && !strings.HasPrefix(lower, "https://") {
+			rawURL = "https://" + s
+		}
+		u, err := url.Parse(rawURL)
+		if err != nil {
+			return "", fmt.Errorf("invalid GitHub profile URL %q: %w", input, err)
+		}
+		host := strings.ToLower(strings.TrimPrefix(u.Hostname(), "www."))
+		if host != "github.com" {
+			return "", fmt.Errorf("URL host %q is not github.com", u.Hostname())
+		}
+		path := strings.Trim(u.Path, "/")
+		if path == "" {
+			return "", fmt.Errorf("GitHub profile URL %q is missing a username", input)
+		}
+		parts := strings.Split(path, "/")
+		candidate = parts[0]
+	}
+
+	if !loginRegex.MatchString(candidate) {
+		return "", fmt.Errorf("invalid GitHub username %q", candidate)
+	}
+	return candidate, nil
+}
+
+// FetchProfile loads a GitHub user's profile, repositories, and public activity.
+func (c *Client) FetchProfile(ctx context.Context, login, token string) (ProfilePayload, error) {
+	var out ProfilePayload
+
+	userPath := "/users/" + url.PathEscape(login)
+	var rawUser ghUser
+	if status, err := c.getJSON(ctx, userPath, token, &rawUser); err != nil {
+		if status == http.StatusNotFound {
+			return out, fmt.Errorf("GitHub user %q not found", login)
+		}
+		return out, err
+	}
+
+	out.Profile = ProfileData{
+		Login:       rawUser.Login,
+		DisplayName: rawUser.Name,
+		AvatarURL:   rawUser.AvatarURL,
+		Bio:         rawUser.Bio,
+		Company:     rawUser.Company,
+		Location:    rawUser.Location,
+		Blog:        rawUser.Blog,
+		HTMLURL:     rawUser.HTMLURL,
+		PublicRepos: rawUser.PublicRepos,
+		Followers:   rawUser.Followers,
+		Following:   rawUser.Following,
+		CreatedAt:   parseTimestamp(rawUser.CreatedAt),
+	}
+
+	reposPath := userPath + "/repos?per_page=100&sort=updated"
+	var rawRepos []ghRepo
+	if _, err := c.getJSON(ctx, reposPath, token, &rawRepos); err != nil {
+		return out, err
+	}
+
+	out.Repos = make([]RepoData, 0, len(rawRepos))
+	for _, r := range rawRepos {
+		out.Repos = append(out.Repos, RepoData{
+			RepoName:    r.Name,
+			FullName:    r.FullName,
+			Description: r.Description,
+			Language:    r.Language,
+			Stars:       r.StargazersCount,
+			Forks:       r.ForksCount,
+			OpenIssues:  r.OpenIssuesCount,
+			IsPrivate:   r.Private,
+			IsFork:      r.Fork,
+			CloneURL:    r.CloneURL,
+			HTMLURL:     r.HTMLURL,
+			PushedAt:    parseTimestamp(r.PushedAt),
+		})
+	}
+
+	eventsPath := userPath + "/events/public?per_page=100"
+	var rawEvents []ghEvent
+	status, err := c.getJSON(ctx, eventsPath, token, &rawEvents)
+	if err != nil {
+		if status == http.StatusNotFound {
+			out.Activity = []ActivityDay{}
+			return out, nil
+		}
+		return out, err
+	}
+
+	out.Activity = aggregateEvents(rawEvents)
+	return out, nil
+}
+
+func (c *Client) baseURL() string {
+	if c != nil && strings.TrimSpace(c.BaseURL) != "" {
+		return strings.TrimRight(c.BaseURL, "/")
+	}
+	return defaultBaseURL
+}
+
+func (c *Client) httpClient() *http.Client {
+	if c != nil && c.HTTPClient != nil {
+		return c.HTTPClient
+	}
+	return &http.Client{Timeout: defaultTimeout}
+}
+
+func (c *Client) getJSON(ctx context.Context, pathWithQuery, token string, dst any) (int, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL()+pathWithQuery, nil)
+	if err != nil {
+		return 0, fmt.Errorf("build GitHub request for %s: %w", pathWithQuery, err)
+	}
+	req.Header.Set("Accept", acceptHeader)
+	req.Header.Set("User-Agent", defaultUserAgent)
+	if tok := strings.TrimSpace(token); tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
+
+	resp, err := c.httpClient().Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("GitHub API request failed for %s: %w", pathWithQuery, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		switch resp.StatusCode {
+		case http.StatusUnauthorized:
+			return resp.StatusCode, fmt.Errorf("GitHub authentication failed: invalid or expired token")
+		case http.StatusForbidden, http.StatusTooManyRequests:
+			return resp.StatusCode, fmt.Errorf("GitHub API rate limit exceeded (add a Personal Access Token for higher limits)")
+		default:
+			return resp.StatusCode, fmt.Errorf("GitHub API error %d for %s", resp.StatusCode, pathWithQuery)
+		}
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(dst); err != nil {
+		return resp.StatusCode, fmt.Errorf("decode GitHub response for %s: %w", pathWithQuery, err)
+	}
+	return resp.StatusCode, nil
+}
+
+func aggregateEvents(events []ghEvent) []ActivityDay {
+	buckets := make(map[string]*ActivityDay)
+	for _, ev := range events {
+		t, err := time.Parse(time.RFC3339, ev.CreatedAt)
+		if err != nil {
+			continue
+		}
+		day := t.UTC().Format("2006-01-02")
+
+		switch ev.Type {
+		case "PushEvent":
+			commits := len(ev.Payload.Commits)
+			if commits == 0 && ev.Payload.Size > 0 {
+				commits = ev.Payload.Size
+			}
+			b := ensureBucket(buckets, day)
+			b.Commits += commits
+		case "PullRequestEvent":
+			b := ensureBucket(buckets, day)
+			b.PRs++
+		case "IssuesEvent":
+			b := ensureBucket(buckets, day)
+			b.Issues++
+		}
+	}
+
+	keys := make([]string, 0, len(buckets))
+	for k := range buckets {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	out := make([]ActivityDay, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, *buckets[k])
+	}
+	return out
+}
+
+func ensureBucket(buckets map[string]*ActivityDay, day string) *ActivityDay {
+	b, ok := buckets[day]
+	if !ok {
+		b = &ActivityDay{DayBucket: day}
+		buckets[day] = b
+	}
+	return b
+}
+
+func parseTimestamp(raw string) *int64 {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	t, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		return nil
+	}
+	unix := t.Unix()
+	return &unix
+}
+
+type ghUser struct {
+	Login       string `json:"login"`
+	Name        string `json:"name"`
+	AvatarURL   string `json:"avatar_url"`
+	Bio         string `json:"bio"`
+	Company     string `json:"company"`
+	Location    string `json:"location"`
+	Blog        string `json:"blog"`
+	HTMLURL     string `json:"html_url"`
+	PublicRepos int    `json:"public_repos"`
+	Followers   int    `json:"followers"`
+	Following   int    `json:"following"`
+	CreatedAt   string `json:"created_at"`
+}
+
+type ghRepo struct {
+	Name            string `json:"name"`
+	FullName        string `json:"full_name"`
+	Description     string `json:"description"`
+	Language        string `json:"language"`
+	StargazersCount int    `json:"stargazers_count"`
+	ForksCount      int    `json:"forks_count"`
+	OpenIssuesCount int    `json:"open_issues_count"`
+	Private         bool   `json:"private"`
+	Fork            bool   `json:"fork"`
+	CloneURL        string `json:"clone_url"`
+	HTMLURL         string `json:"html_url"`
+	PushedAt        string `json:"pushed_at"`
+}
+
+type ghEvent struct {
+	Type      string         `json:"type"`
+	CreatedAt string         `json:"created_at"`
+	Payload   ghEventPayload `json:"payload"`
+}
+
+type ghEventPayload struct {
+	Size    int               `json:"size"`
+	Commits []json.RawMessage `json:"commits"`
+}

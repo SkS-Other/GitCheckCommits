@@ -1,0 +1,272 @@
+package github
+
+import (
+	"context"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+)
+
+func TestParseProfileLogin(t *testing.T) {
+	tests := []struct {
+		name    string
+		input   string
+		want    string
+		wantErr bool
+	}{
+		{name: "raw login", input: "krl76", want: "krl76"},
+		{name: "trimmed whitespace", input: "  krl76  ", want: "krl76"},
+		{name: "leading at sign", input: "@krl76", want: "krl76"},
+		{name: "trimmed with at sign", input: "  @octocat\t", want: "octocat"},
+		{name: "single char", input: "a", want: "a"},
+		{name: "hyphenated", input: "my-org-123", want: "my-org-123"},
+		{name: "max length 39", input: strings.Repeat("a", 39), want: strings.Repeat("a", 39)},
+		{name: "https url", input: "https://github.com/krl76", want: "krl76"},
+		{name: "https url with trailing slash", input: "https://github.com/krl76/", want: "krl76"},
+		{name: "http url with repo", input: "http://github.com/krl76/repo", want: "krl76"},
+		{name: "schemeless url", input: "github.com/krl76", want: "krl76"},
+		{name: "www schemeless url", input: "www.github.com/krl76/some-repo", want: "krl76"},
+		{name: "url with query string", input: "https://github.com/krl76?tab=repositories", want: "krl76"},
+		{name: "empty", input: "", wantErr: true},
+		{name: "whitespace only", input: "   ", wantErr: true},
+		{name: "at only", input: "@", wantErr: true},
+		{name: "leading hyphen", input: "-krl76", wantErr: true},
+		{name: "trailing hyphen", input: "krl76-", wantErr: true},
+		{name: "underscore invalid", input: "krl_76", wantErr: true},
+		{name: "too long 40", input: strings.Repeat("a", 40), wantErr: true},
+		{name: "non github host", input: "https://gitlab.com/krl76", wantErr: true},
+		{name: "github root url", input: "https://github.com/", wantErr: true},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := ParseProfileLogin(tc.input)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("ParseProfileLogin(%q) expected error, got %q", tc.input, got)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ParseProfileLogin(%q) unexpected error: %v", tc.input, err)
+			}
+			if got != tc.want {
+				t.Fatalf("ParseProfileLogin(%q) = %q, want %q", tc.input, got, tc.want)
+			}
+		})
+	}
+}
+
+func TestFetchProfileSuccess(t *testing.T) {
+	createdAt := time.Date(2020, 5, 10, 12, 0, 0, 0, time.UTC)
+	pushedAt := time.Date(2026, 12, 20, 8, 30, 0, 0, time.UTC)
+
+	var gotPaths []string
+	var gotAuths []string
+	var gotAccepts []string
+	var gotAgents []string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPaths = append(gotPaths, r.URL.RequestURI())
+		gotAuths = append(gotAuths, r.Header.Get("Authorization"))
+		gotAccepts = append(gotAccepts, r.Header.Get("Accept"))
+		gotAgents = append(gotAgents, r.Header.Get("User-Agent"))
+
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/users/krl76":
+			_, _ = w.Write([]byte(`{
+				"login": "krl76",
+				"name": "Kirill",
+				"avatar_url": "https://avatars.githubusercontent.com/u/1",
+				"bio": "Go developer",
+				"company": "Acme",
+				"location": "Earth",
+				"blog": "https://example.com",
+				"html_url": "https://github.com/krl76",
+				"public_repos": 42,
+				"followers": 10,
+				"following": 5,
+				"created_at": "2020-05-10T12:00:00Z"
+			}`))
+		case "/users/krl76/repos":
+			if r.URL.Query().Get("per_page") != "100" || r.URL.Query().Get("sort") != "updated" {
+				t.Errorf("unexpected repos query: %s", r.URL.RawQuery)
+			}
+			_, _ = w.Write([]byte(`[
+				{
+					"name": "GitCheckCommits",
+					"full_name": "krl76/GitCheckCommits",
+					"description": "Commit analytics",
+					"language": "Go",
+					"stargazers_count": 7,
+					"forks_count": 2,
+					"open_issues_count": 1,
+					"private": false,
+					"fork": true,
+					"clone_url": "https://github.com/krl76/GitCheckCommits.git",
+					"html_url": "https://github.com/krl76/GitCheckCommits",
+					"pushed_at": "2026-12-20T08:30:00Z"
+				}
+			]`))
+		case "/users/krl76/events/public":
+			if r.URL.Query().Get("per_page") != "100" {
+				t.Errorf("unexpected events query: %s", r.URL.RawQuery)
+			}
+			_, _ = w.Write([]byte(`[
+				{
+					"type": "PushEvent",
+					"created_at": "2026-12-21T10:00:00Z",
+					"payload": {
+						"size": 5,
+						"commits": [{"sha": "1"}, {"sha": "2"}, {"sha": "3"}]
+					}
+				},
+				{
+					"type": "PushEvent",
+					"created_at": "2026-12-20T09:00:00Z",
+					"payload": {
+						"size": 2,
+						"commits": []
+					}
+				},
+				{
+					"type": "PullRequestEvent",
+					"created_at": "2026-12-20T11:00:00Z",
+					"payload": {}
+				},
+				{
+					"type": "IssuesEvent",
+					"created_at": "2026-12-21T12:00:00Z",
+					"payload": {}
+				},
+				{
+					"type": "WatchEvent",
+					"created_at": "2026-12-19T12:00:00Z",
+					"payload": {}
+				}
+			]`))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	client := &Client{BaseURL: srv.URL}
+	payload, err := client.FetchProfile(context.Background(), "krl76", "test-token")
+	if err != nil {
+		t.Fatalf("FetchProfile returned error: %v", err)
+	}
+
+	if len(gotPaths) != 3 {
+		t.Fatalf("expected 3 HTTP calls, got %d: %v", len(gotPaths), gotPaths)
+	}
+	for i := range gotPaths {
+		if gotAccepts[i] != "application/vnd.github+json" {
+			t.Errorf("request %d Accept = %q", i, gotAccepts[i])
+		}
+		if gotAgents[i] != "GitCheckCommits" {
+			t.Errorf("request %d User-Agent = %q", i, gotAgents[i])
+		}
+		if gotAuths[i] != "Bearer test-token" {
+			t.Errorf("request %d Authorization = %q", i, gotAuths[i])
+		}
+	}
+
+	if payload.Profile.Login != "krl76" || payload.Profile.DisplayName != "Kirill" {
+		t.Fatalf("unexpected profile: %+v", payload.Profile)
+	}
+	if payload.Profile.PublicRepos != 42 || payload.Profile.Followers != 10 || payload.Profile.Following != 5 {
+		t.Fatalf("unexpected profile counts: %+v", payload.Profile)
+	}
+	if payload.Profile.CreatedAt == nil || *payload.Profile.CreatedAt != createdAt.Unix() {
+		t.Fatalf("unexpected createdAt: %v", payload.Profile.CreatedAt)
+	}
+
+	if len(payload.Repos) != 1 {
+		t.Fatalf("expected 1 repo, got %d", len(payload.Repos))
+	}
+	repo := payload.Repos[0]
+	if repo.RepoName != "GitCheckCommits" || repo.FullName != "krl76/GitCheckCommits" || repo.Stars != 7 || repo.Forks != 2 || repo.OpenIssues != 1 || !repo.IsFork || repo.IsPrivate {
+		t.Fatalf("unexpected repo: %+v", repo)
+	}
+	if repo.PushedAt == nil || *repo.PushedAt != pushedAt.Unix() {
+		t.Fatalf("unexpected repo PushedAt: %v", repo.PushedAt)
+	}
+
+	if len(payload.Activity) != 2 {
+		t.Fatalf("expected 2 activity days, got %d: %+v", len(payload.Activity), payload.Activity)
+	}
+	if payload.Activity[0] != (ActivityDay{DayBucket: "2026-12-20", Commits: 2, PRs: 1, Issues: 0}) {
+		t.Fatalf("unexpected activity[0]: %+v", payload.Activity[0])
+	}
+	if payload.Activity[1] != (ActivityDay{DayBucket: "2026-12-21", Commits: 3, PRs: 0, Issues: 1}) {
+		t.Fatalf("unexpected activity[1]: %+v", payload.Activity[1])
+	}
+}
+
+func TestFetchProfileNoTokenOmitsAuthAndHandlesEvents404(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if auth := r.Header.Get("Authorization"); auth != "" {
+			t.Errorf("expected empty Authorization header, got %q", auth)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/users/krl76":
+			_, _ = w.Write([]byte(`{"login": "krl76"}`))
+		case "/users/krl76/repos":
+			_, _ = w.Write([]byte(`[]`))
+		case "/users/krl76/events/public":
+			w.WriteHeader(http.StatusNotFound)
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	client := &Client{BaseURL: srv.URL}
+	payload, err := client.FetchProfile(context.Background(), "krl76", "")
+	if err != nil {
+		t.Fatalf("FetchProfile returned error: %v", err)
+	}
+	if payload.Profile.Login != "krl76" {
+		t.Fatalf("unexpected login: %q", payload.Profile.Login)
+	}
+	if len(payload.Activity) != 0 {
+		t.Fatalf("expected empty activity, got %+v", payload.Activity)
+	}
+}
+
+func TestFetchProfileErrors(t *testing.T) {
+	tests := []struct {
+		name       string
+		status     int
+		wantSubstr string
+	}{
+		{name: "not found", status: http.StatusNotFound, wantSubstr: `GitHub user "missing" not found`},
+		{name: "unauthorized", status: http.StatusUnauthorized, wantSubstr: "GitHub authentication failed: invalid or expired token"},
+		{name: "forbidden rate limit", status: http.StatusForbidden, wantSubstr: "GitHub API rate limit exceeded (add a Personal Access Token for higher limits)"},
+		{name: "too many requests", status: http.StatusTooManyRequests, wantSubstr: "GitHub API rate limit exceeded (add a Personal Access Token for higher limits)"},
+		{name: "server error", status: http.StatusInternalServerError, wantSubstr: "GitHub API error 500 for /users/missing"},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.WriteHeader(tc.status)
+			}))
+			defer srv.Close()
+
+			client := &Client{BaseURL: srv.URL}
+			_, err := client.FetchProfile(context.Background(), "missing", "")
+			if err == nil {
+				t.Fatalf("expected error containing %q, got nil", tc.wantSubstr)
+			}
+			if !strings.Contains(err.Error(), tc.wantSubstr) {
+				t.Fatalf("error = %q, want substring %q", err.Error(), tc.wantSubstr)
+			}
+		})
+	}
+}
