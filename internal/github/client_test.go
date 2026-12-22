@@ -2,6 +2,7 @@ package github
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -160,8 +161,8 @@ func TestFetchProfileSuccess(t *testing.T) {
 		t.Fatalf("FetchProfile returned error: %v", err)
 	}
 
-	if len(gotPaths) != 4 {
-		t.Fatalf("expected 4 HTTP calls (including /user fallback), got %d: %v", len(gotPaths), gotPaths)
+	if len(gotPaths) != 5 {
+		t.Fatalf("expected 5 HTTP calls (including /user and /graphql fallback), got %d: %v", len(gotPaths), gotPaths)
 	}
 	if gotPaths[0] != "/user" {
 		t.Errorf("expected first request to /user, got %q", gotPaths[0])
@@ -246,6 +247,8 @@ func TestFetchProfileAuthenticatedSelfIncludesPrivateReposAndEvents(t *testing.T
 					"html_url": "https://github.com/KRL76/private-app"
 				}
 			]`))
+		case "/graphql":
+			http.Error(w, "unavailable", http.StatusInternalServerError)
 		case "/users/krl76/events":
 			if r.URL.Query().Get("per_page") != "100" {
 				t.Errorf("unexpected events query: %s", r.URL.RawQuery)
@@ -274,10 +277,10 @@ func TestFetchProfileAuthenticatedSelfIncludesPrivateReposAndEvents(t *testing.T
 		t.Fatalf("FetchProfile returned error: %v", err)
 	}
 
-	if len(gotPaths) != 3 {
-		t.Fatalf("expected 3 HTTP calls, got %d: %v", len(gotPaths), gotPaths)
+	if len(gotPaths) != 4 {
+		t.Fatalf("expected 4 HTTP calls (including /graphql fallback), got %d: %v", len(gotPaths), gotPaths)
 	}
-	if gotPaths[0] != "/user" || gotPaths[1] != "/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member" || gotPaths[2] != "/users/krl76/events?per_page=100" {
+	if gotPaths[0] != "/user" || gotPaths[1] != "/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member" || gotPaths[2] != "/graphql" || gotPaths[3] != "/users/krl76/events?per_page=100" {
 		t.Fatalf("unexpected request paths: %v", gotPaths)
 	}
 	for i, auth := range gotAuths {
@@ -326,6 +329,169 @@ func TestFetchProfileNoTokenOmitsAuthAndHandlesEvents404(t *testing.T) {
 	}
 	if len(payload.Activity) != 0 {
 		t.Fatalf("expected empty activity, got %+v", payload.Activity)
+	}
+}
+
+func TestFetchProfileUsesGraphQLContributionsWhenTokenPresent(t *testing.T) {
+	graphqlCalled := false
+	eventsCalled := false
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/user":
+			_, _ = w.Write([]byte(`{"login": "krl76", "name": "Kirill"}`))
+		case "/user/repos":
+			_, _ = w.Write([]byte(`[]`))
+		case "/graphql":
+			graphqlCalled = true
+			if r.Method != http.MethodPost {
+				t.Errorf("expected POST /graphql, got %s", r.Method)
+			}
+			if got := r.Header.Get("Authorization"); got != "Bearer ghp_valid" {
+				t.Errorf("Authorization = %q, want Bearer ghp_valid", got)
+			}
+			if got := r.Header.Get("Accept"); got != "application/vnd.github+json" {
+				t.Errorf("Accept = %q, want application/vnd.github+json", got)
+			}
+			if got := r.Header.Get("User-Agent"); got != "GitCheckCommits" {
+				t.Errorf("User-Agent = %q, want GitCheckCommits", got)
+			}
+			var reqBody struct {
+				Query     string            `json:"query"`
+				Variables map[string]string `json:"variables"`
+			}
+			if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+				t.Fatalf("decode GraphQL request body: %v", err)
+			}
+			if !strings.Contains(reqBody.Query, "contributionsCollection") {
+				t.Errorf("expected contributionsCollection query, got %q", reqBody.Query)
+			}
+			if reqBody.Variables["login"] != "krl76" {
+				t.Errorf("variables.login = %q, want krl76", reqBody.Variables["login"])
+			}
+			_, _ = w.Write([]byte(`{
+				"data": {
+					"user": {
+						"contributionsCollection": {
+							"contributionCalendar": {
+								"weeks": [
+									{
+										"contributionDays": [
+											{"date": "2026-01-02", "contributionCount": 5},
+											{"date": "2025-12-23", "contributionCount": 2}
+										]
+									},
+									{
+										"contributionDays": [
+											{"date": "2026-12-22", "contributionCount": 9}
+										]
+									}
+								]
+							}
+						}
+					}
+				}
+			}`))
+		case "/users/krl76/events":
+			eventsCalled = true
+			http.Error(w, "should not be called when GraphQL succeeds", http.StatusInternalServerError)
+		default:
+			t.Errorf("unexpected request path: %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	client := &Client{BaseURL: srv.URL}
+	payload, err := client.FetchProfile(context.Background(), "krl76", "ghp_valid")
+	if err != nil {
+		t.Fatalf("FetchProfile returned error: %v", err)
+	}
+	if !graphqlCalled {
+		t.Fatalf("expected /graphql to be called")
+	}
+	if eventsCalled {
+		t.Fatalf("expected REST events endpoint to be skipped when GraphQL succeeds")
+	}
+	if len(payload.Activity) != 3 {
+		t.Fatalf("expected 3 activity days, got %d: %+v", len(payload.Activity), payload.Activity)
+	}
+	if payload.Activity[0] != (ActivityDay{DayBucket: "2025-12-23", Commits: 2}) {
+		t.Fatalf("unexpected activity[0]: %+v", payload.Activity[0])
+	}
+	if payload.Activity[1] != (ActivityDay{DayBucket: "2026-01-02", Commits: 5}) {
+		t.Fatalf("unexpected activity[1]: %+v", payload.Activity[1])
+	}
+	if payload.Activity[2] != (ActivityDay{DayBucket: "2026-12-22", Commits: 9}) {
+		t.Fatalf("unexpected activity[2]: %+v", payload.Activity[2])
+	}
+}
+
+func TestFetchProfileFallsBackToRESTWhenGraphQLFails(t *testing.T) {
+	tests := []struct {
+		name           string
+		graphqlHandler func(w http.ResponseWriter)
+	}{
+		{
+			name: "http 500",
+			graphqlHandler: func(w http.ResponseWriter) {
+				http.Error(w, "internal error", http.StatusInternalServerError)
+			},
+		},
+		{
+			name: "graphql errors",
+			graphqlHandler: func(w http.ResponseWriter) {
+				_, _ = w.Write([]byte(`{"errors": [{"message": "Bad credentials"}]}`))
+			},
+		},
+		{
+			name: "null user",
+			graphqlHandler: func(w http.ResponseWriter) {
+				_, _ = w.Write([]byte(`{"data": {"user": null}}`))
+			},
+		},
+	}
+
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			eventsCalled := false
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				switch r.URL.Path {
+				case "/user":
+					_, _ = w.Write([]byte(`{"login": "krl76"}`))
+				case "/user/repos":
+					_, _ = w.Write([]byte(`[]`))
+				case "/graphql":
+					tc.graphqlHandler(w)
+				case "/users/krl76/events":
+					eventsCalled = true
+					_, _ = w.Write([]byte(`[
+						{
+							"type": "PushEvent",
+							"created_at": "2026-12-22T12:00:00Z",
+							"payload": {"size": 3, "commits": []}
+						}
+					]`))
+				default:
+					http.NotFound(w, r)
+				}
+			}))
+			defer srv.Close()
+
+			client := &Client{BaseURL: srv.URL}
+			payload, err := client.FetchProfile(context.Background(), "krl76", "ghp_valid")
+			if err != nil {
+				t.Fatalf("FetchProfile returned error: %v", err)
+			}
+			if !eventsCalled {
+				t.Fatalf("expected fallback to REST events endpoint")
+			}
+			if len(payload.Activity) != 1 || payload.Activity[0] != (ActivityDay{DayBucket: "2026-12-22", Commits: 3}) {
+				t.Fatalf("unexpected fallback activity: %+v", payload.Activity)
+			}
+		})
 	}
 }
 

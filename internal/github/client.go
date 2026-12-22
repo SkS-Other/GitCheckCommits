@@ -1,6 +1,7 @@
 package github
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -189,6 +190,13 @@ func (c *Client) FetchProfile(ctx context.Context, login, token string) (Profile
 		})
 	}
 
+	if strings.TrimSpace(token) != "" {
+		if days, err := c.fetchContributionsGraphQL(ctx, out.Profile.Login, token); err == nil && len(days) > 0 {
+			out.Activity = days
+			return out, nil
+		}
+	}
+
 	var rawEvents []ghEvent
 	status, err := c.getJSON(ctx, eventsPath, token, &rawEvents)
 	if err != nil {
@@ -250,6 +258,102 @@ func (c *Client) getJSON(ctx context.Context, pathWithQuery, token string, dst a
 		return resp.StatusCode, fmt.Errorf("decode GitHub response for %s: %w", pathWithQuery, err)
 	}
 	return resp.StatusCode, nil
+}
+
+const contributionsGraphQLQuery = `query($login: String!) {
+  user(login: $login) {
+    contributionsCollection {
+      contributionCalendar {
+        weeks {
+          contributionDays {
+            date
+            contributionCount
+          }
+        }
+      }
+    }
+  }
+}`
+
+func (c *Client) fetchContributionsGraphQL(ctx context.Context, login, token string) ([]ActivityDay, error) {
+	payload, err := json.Marshal(struct {
+		Query     string            `json:"query"`
+		Variables map[string]string `json:"variables"`
+	}{
+		Query:     contributionsGraphQLQuery,
+		Variables: map[string]string{"login": login},
+	})
+	if err != nil {
+		return nil, fmt.Errorf("encode GitHub GraphQL request: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL()+"/graphql", bytes.NewReader(payload))
+	if err != nil {
+		return nil, fmt.Errorf("build GitHub GraphQL request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", acceptHeader)
+	req.Header.Set("User-Agent", defaultUserAgent)
+	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(token))
+
+	resp, err := c.httpClient().Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("GitHub GraphQL request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		return nil, fmt.Errorf("GitHub GraphQL error %d", resp.StatusCode)
+	}
+
+	var gqlResp struct {
+		Data struct {
+			User *struct {
+				ContributionsCollection struct {
+					ContributionCalendar struct {
+						Weeks []struct {
+							ContributionDays []struct {
+								Date              string `json:"date"`
+								ContributionCount int    `json:"contributionCount"`
+							} `json:"contributionDays"`
+						} `json:"weeks"`
+					} `json:"contributionCalendar"`
+				} `json:"contributionsCollection"`
+			} `json:"user"`
+		} `json:"data"`
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&gqlResp); err != nil {
+		return nil, fmt.Errorf("decode GitHub GraphQL response: %w", err)
+	}
+	if len(gqlResp.Errors) > 0 {
+		return nil, fmt.Errorf("GitHub GraphQL error: %s", gqlResp.Errors[0].Message)
+	}
+	if gqlResp.Data.User == nil {
+		return nil, fmt.Errorf("GitHub GraphQL user %q not found", login)
+	}
+
+	var days []ActivityDay
+	for _, week := range gqlResp.Data.User.ContributionsCollection.ContributionCalendar.Weeks {
+		for _, d := range week.ContributionDays {
+			if strings.TrimSpace(d.Date) == "" {
+				continue
+			}
+			days = append(days, ActivityDay{
+				DayBucket: d.Date,
+				Commits:   d.ContributionCount,
+			})
+		}
+	}
+
+	sort.Slice(days, func(i, j int) bool {
+		return days[i].DayBucket < days[j].DayBucket
+	})
+	return days, nil
 }
 
 func aggregateEvents(events []ghEvent) []ActivityDay {
