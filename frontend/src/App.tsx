@@ -8,6 +8,8 @@ import { FilterHeader } from "./components/dashboard/FilterHeader";
 import { OverviewCard } from "./components/dashboard/OverviewCard";
 import { ContributorGrid } from "./components/dashboard/ContributorGrid";
 import { ContributorDrawer } from "./components/drilldown/ContributorDrawer";
+import { ProfileView } from "./components/profiles/ProfileView";
+import { ProfileCompareView } from "./components/profiles/ProfileCompareView";
 import { AddRemoteModal } from "./components/modals/AddRemoteModal";
 import { AliasManagerModal } from "./components/modals/AliasManagerModal";
 import { NoiseFilterModal } from "./components/modals/NoiseFilterModal";
@@ -15,7 +17,7 @@ import { ExportModal } from "./components/modals/ExportModal";
 import { SettingsModal } from "./components/modals/SettingsModal";
 
 export function App() {
-  const { gitStatus, repos, selectedRepoIds, toast, setToast, loadInitial, handleSyncProgress } = useAppStore();
+  const { gitStatus, repos, selectedRepoIds, viewMode, toast, setToast, loadInitial, handleSyncProgress } = useAppStore();
   const [addRemoteOpen, setAddRemoteOpen] = useState(false);
   const [aliasesOpen, setAliasesOpen] = useState(false);
   const [noiseOpen, setNoiseOpen] = useState(false);
@@ -60,7 +62,11 @@ export function App() {
           </div>
         )}
 
-        {repos.length === 0 || selectedRepoIds.length === 0 ? (
+        {viewMode === "profile" ? (
+          <ProfileView />
+        ) : viewMode === "compare-profiles" ? (
+          <ProfileCompareView />
+        ) : repos.length === 0 || selectedRepoIds.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto space-y-3">
             <FolderGit2 className="w-12 h-12 text-[var(--text-muted)]" />
             <h1 className="text-lg font-semibold">GitCheckCommits</h1>

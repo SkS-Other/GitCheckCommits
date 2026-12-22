@@ -17,6 +17,11 @@ vi.mock("../../api/client", () => ({
     listAliases: vi.fn().mockResolvedValue({ groups: [], ungrouped: [], suggestions: [] }),
     listBranches: vi.fn().mockResolvedValue([]),
     listGitHubProfiles: vi.fn().mockResolvedValue([]),
+    addGitHubProfile: vi.fn(),
+    syncGitHubProfile: vi.fn(),
+    getGitHubProfileDetail: vi.fn().mockResolvedValue(null),
+    setSelfGitHubProfile: vi.fn().mockResolvedValue(undefined),
+    removeGitHubProfile: vi.fn().mockResolvedValue(undefined),
     getDashboard: vi.fn().mockResolvedValue(null),
     listRepoGroups: vi.fn().mockResolvedValue([]),
     createRepoGroup: vi.fn(),
@@ -29,7 +34,7 @@ vi.mock("../../api/client", () => ({
 }));
 
 import { api } from "../../api/client";
-import type { RepoGroup, Repository } from "../../api/types";
+import type { GitHubProfile, RepoGroup, Repository } from "../../api/types";
 import { useAppStore } from "../../store/useAppStore";
 import { Sidebar } from "./Sidebar";
 
@@ -94,9 +99,14 @@ describe("Sidebar", () => {
     vi.mocked(api.moveRepos).mockResolvedValue(undefined);
     vi.mocked(api.autoGroupReposByOwner).mockResolvedValue(0);
     useAppStore.setState({
+      viewMode: "dashboard",
       repos: [],
       repoGroups: [],
       selectedRepoIds: [],
+      profiles: [],
+      selectedProfileIds: [],
+      profileDetails: {},
+      syncingProfileIds: {},
       workspaces: [],
       aliases: null,
       syncProgress: {},
@@ -422,5 +432,110 @@ describe("Sidebar", () => {
     });
 
     expect(api.reorderRepoGroups).toHaveBeenCalledWith([20, 10]);
+  });
+
+  it("adds a GitHub profile from the inline sidebar form", async () => {
+    const created: GitHubProfile = {
+      id: 5,
+      login: "torvalds",
+      displayName: "Linus Torvalds",
+      avatarUrl: "",
+      bio: "",
+      company: "",
+      location: "",
+      blog: "",
+      htmlUrl: "https://github.com/torvalds",
+      publicRepos: 10,
+      followers: 1000,
+      following: 0,
+      githubCreatedAt: 1300000000,
+      isSelf: true,
+      hasToken: true,
+      lastSyncedAt: null,
+      lastError: "",
+      createdAt: 1700000000,
+    };
+    vi.mocked(api.addGitHubProfile).mockResolvedValue(created);
+    vi.mocked(api.listGitHubProfiles).mockResolvedValue([created]);
+
+    render(
+      <Sidebar
+        onOpenAddRemote={vi.fn()}
+        onOpenAliases={vi.fn()}
+        onOpenNoise={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Add GitHub profile" }));
+    fireEvent.change(screen.getByLabelText("GitHub username or URL"), {
+      target: { value: "  torvalds  " },
+    });
+    fireEvent.change(screen.getByLabelText("PAT (optional)"), {
+      target: { value: "  ghp_secret  " },
+    });
+    fireEvent.click(screen.getByLabelText("My profile"));
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Add" }));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(api.addGitHubProfile).toHaveBeenCalledWith("torvalds", "ghp_secret", true);
+    expect(useAppStore.getState().viewMode).toBe("profile");
+    expect(useAppStore.getState().selectedProfileIds).toEqual([5]);
+  });
+
+  it("sets viewMode to compare-profiles when 2 profiles are checked", () => {
+    const p1: GitHubProfile = {
+      id: 1,
+      login: "alice",
+      displayName: "Alice",
+      avatarUrl: "",
+      bio: "",
+      company: "",
+      location: "",
+      blog: "",
+      htmlUrl: "https://github.com/alice",
+      publicRepos: 5,
+      followers: 10,
+      following: 2,
+      githubCreatedAt: 1700000000,
+      isSelf: true,
+      hasToken: false,
+      lastSyncedAt: 1700000000,
+      lastError: "",
+      createdAt: 1700000000,
+    };
+    const p2: GitHubProfile = {
+      ...p1,
+      id: 2,
+      login: "bob",
+      displayName: "Bob",
+      isSelf: false,
+    };
+    useAppStore.setState({
+      profiles: [p1, p2],
+      selectedProfileIds: [],
+      viewMode: "dashboard",
+    });
+
+    render(
+      <Sidebar
+        onOpenAddRemote={vi.fn()}
+        onOpenAliases={vi.fn()}
+        onOpenNoise={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByLabelText("Select profile alice"));
+    expect(useAppStore.getState().viewMode).toBe("profile");
+
+    fireEvent.click(screen.getByLabelText("Select profile bob"));
+    expect(useAppStore.getState().viewMode).toBe("compare-profiles");
+    expect(useAppStore.getState().selectedProfileIds).toEqual([1, 2]);
+    expect(screen.getByText("Compare")).toBeTruthy();
   });
 });

@@ -15,11 +15,13 @@ import {
   Layers,
   Pencil,
   Wand2,
+  UserPlus,
+  Star,
 } from "lucide-react";
 import { api } from "../../api/client";
 import type { RepoGroup, Repository } from "../../api/types";
 import { useAppStore } from "../../store/useAppStore";
-import { formatRelativeSync } from "../../utils/format";
+import { formatRelativeSync, getInitials } from "../../utils/format";
 import { RepoOwnerIcon } from "../common/AuthorAvatar";
 
 const MIME_REPO = "application/x-gcc-repo";
@@ -69,6 +71,13 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
   const [renamingGroupId, setRenamingGroupId] = useState<number | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
 
+  // Add GitHub profile inline form state
+  const [addingProfile, setAddingProfile] = useState(false);
+  const [profileLoginDraft, setProfileLoginDraft] = useState("");
+  const [profileTokenDraft, setProfileTokenDraft] = useState("");
+  const [profileIsSelf, setProfileIsSelf] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+
   // Drag & drop state
   const dragRef = useRef<DragPayload | null>(null);
   const [draggingId, setDraggingId] = useState<DragPayload | null>(null);
@@ -81,6 +90,9 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
     repos,
     repoGroups,
     selectedRepoIds,
+    profiles,
+    selectedProfileIds,
+    syncingProfileIds,
     workspaces,
     aliases,
     settings,
@@ -94,6 +106,12 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
     reorderRepoGroups,
     moveRepos,
     autoGroupReposByOwner,
+    addGitHubProfile,
+    syncGitHubProfile,
+    removeGitHubProfile,
+    setSelfGitHubProfile,
+    selectOnlyProfile,
+    toggleProfileSelection,
     refreshRepos,
     refreshDashboard,
     setToast,
@@ -186,6 +204,24 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
       setNewGroupName("");
       setIncludeSelectedInGroup(false);
       setCreatingGroup(false);
+    }
+  };
+
+  const handleAddProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = profileLoginDraft.trim();
+    if (!trimmed) return;
+    setSavingProfile(true);
+    try {
+      const created = await addGitHubProfile(trimmed, profileTokenDraft.trim(), profileIsSelf);
+      if (created) {
+        setProfileLoginDraft("");
+        setProfileTokenDraft("");
+        setProfileIsSelf(false);
+        setAddingProfile(false);
+      }
+    } finally {
+      setSavingProfile(false);
     }
   };
 
@@ -810,6 +846,182 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
             </button>
           </div>
         )}
+
+        <div className="pt-3 mt-2 border-t border-[var(--border-default)] space-y-1">
+          <div className="px-1 text-[11px] uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-between gap-1">
+            <span className="truncate">Profiles ({profiles.length})</span>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {selectedProfileIds.length >= 2 && (
+                <span className="px-1.5 py-0.5 text-[9px] font-semibold rounded-full bg-[#1f6feb]/20 text-[#58a6ff] border border-[#1f6feb]/40">
+                  Compare
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setAddingProfile((v) => !v);
+                  setProfileLoginDraft("");
+                  setProfileTokenDraft("");
+                  setProfileIsSelf(false);
+                }}
+                aria-label="Add GitHub profile"
+                title="Add GitHub profile"
+                className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+              >
+                <UserPlus className="w-3 h-3" />
+              </button>
+            </div>
+          </div>
+
+          {addingProfile && (
+            <form
+              onSubmit={(e) => void handleAddProfile(e)}
+              className="px-1.5 py-1.5 space-y-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)]/60"
+            >
+              <input
+                type="text"
+                value={profileLoginDraft}
+                onChange={(e) => setProfileLoginDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setAddingProfile(false);
+                    setProfileLoginDraft("");
+                    setProfileTokenDraft("");
+                    setProfileIsSelf(false);
+                  }
+                }}
+                placeholder="GitHub username or URL"
+                aria-label="GitHub username or URL"
+                autoFocus
+                className="w-full text-xs px-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+              />
+              <input
+                type="password"
+                value={profileTokenDraft}
+                onChange={(e) => setProfileTokenDraft(e.target.value)}
+                placeholder="PAT (optional)"
+                aria-label="PAT (optional)"
+                className="w-full text-xs px-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+              />
+              <label className="flex items-center gap-1.5 text-[10px] text-[var(--text-muted)] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={profileIsSelf}
+                  onChange={(e) => setProfileIsSelf(e.target.checked)}
+                  className="accent-[#1f6feb] rounded"
+                />
+                My profile
+              </label>
+              <div className="flex items-center justify-end gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAddingProfile(false);
+                    setProfileLoginDraft("");
+                    setProfileTokenDraft("");
+                    setProfileIsSelf(false);
+                  }}
+                  className="text-[10px] px-2 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={!profileLoginDraft.trim() || savingProfile}
+                  className="text-[10px] px-2 py-0.5 rounded bg-[#238636] text-white disabled:opacity-50"
+                >
+                  Add
+                </button>
+              </div>
+            </form>
+          )}
+
+          <div className="space-y-0.5">
+            {profiles.map((p) => {
+              const checked = selectedProfileIds.includes(p.id);
+              const syncing = Boolean(syncingProfileIds[p.id]);
+              return (
+                <div
+                  key={p.id}
+                  data-testid={`profile-row-${p.id}`}
+                  className={`group rounded-md px-2 py-1.5 border ${
+                    checked ? "border-[#1f6feb]/70 bg-[#1f6feb]/10" : "border-transparent hover:bg-[var(--bg-elevated)]/60"
+                  }`}
+                >
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select profile ${p.login}`}
+                      checked={checked}
+                      onChange={() => toggleProfileSelection(p.id)}
+                      className="accent-[#1f6feb] rounded shrink-0"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => selectOnlyProfile(p.id)}
+                      className="min-w-0 flex-1 flex items-center gap-2 text-left"
+                    >
+                      {p.avatarUrl ? (
+                        <img
+                          src={p.avatarUrl}
+                          alt={p.login}
+                          className="w-5 h-5 rounded-full object-cover border border-[var(--border-default)] shrink-0"
+                        />
+                      ) : (
+                        <div className="w-5 h-5 rounded-full bg-[#1f6feb]/20 text-[#58a6ff] flex items-center justify-center text-[9px] font-semibold shrink-0">
+                          {getInitials(p.displayName || p.login)}
+                        </div>
+                      )}
+                      <span className="text-xs font-medium truncate">{p.login}</span>
+                      {p.isSelf && (
+                        <span className="px-1 py-0.2 text-[9px] font-semibold uppercase rounded bg-[#238636]/20 text-[#3fb950] border border-[#238636]/50 shrink-0">
+                          ME
+                        </span>
+                      )}
+                    </button>
+                    <div
+                      className={`flex items-center gap-1 shrink-0 ${
+                        syncing ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => void syncGitHubProfile(p.id)}
+                        title="Sync profile"
+                        className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      >
+                        <RefreshCw className={`w-3 h-3 ${syncing ? "animate-spin" : ""}`} />
+                      </button>
+                      {!p.isSelf && (
+                        <button
+                          type="button"
+                          onClick={() => void setSelfGitHubProfile(p.id)}
+                          title="Set as my profile"
+                          className="text-[var(--text-muted)] hover:text-[#e3b341]"
+                        >
+                          <Star className="w-3 h-3" />
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => void removeGitHubProfile(p.id)}
+                        title="Remove profile"
+                        className="text-[var(--text-muted)] hover:text-[#f85149]"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                  {p.lastError && (
+                    <div className="mt-1 text-[10px] text-[#f85149] truncate" title={p.lastError}>
+                      {p.lastError}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
       </div>
 
       <div className="p-2 border-t border-[var(--border-default)] space-y-1 text-xs">
