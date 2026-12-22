@@ -10,6 +10,7 @@ import type {
   MetricType,
   NoiseRule,
   PeriodPreset,
+  RepoGroup,
   Repository,
   SyncProgress,
   Workspace,
@@ -20,6 +21,7 @@ interface AppStoreState {
   gitStatus: GitStatus | null;
   settings: AppSettings;
   repos: Repository[];
+  repoGroups: RepoGroup[];
   selectedRepoIds: number[];
   workspaces: Workspace[];
   branches: string[];
@@ -49,8 +51,15 @@ interface AppStoreState {
   refreshRepos: () => Promise<void>;
   refreshDashboard: () => Promise<void>;
   toggleRepoSelection: (repoId: number) => void;
+  toggleGroupSelection: (groupId: number) => void;
   selectOnlyRepo: (repoId: number) => void;
   selectWorkspace: (ws: Workspace) => void;
+  createRepoGroup: (name: string, color?: string, memberRepoIds?: number[]) => Promise<RepoGroup | null>;
+  updateRepoGroup: (id: number, patch: { name?: string; color?: string; collapsed?: boolean }) => Promise<void>;
+  deleteRepoGroup: (id: number) => Promise<void>;
+  reorderRepoGroups: (groupIds: number[]) => Promise<void>;
+  moveRepos: (groupId: number | null, orderedRepoIds: number[]) => Promise<void>;
+  autoGroupReposByOwner: () => Promise<void>;
   setBranchFilter: (mode: BranchMode, name?: string) => void;
   setPeriodPreset: (preset: PeriodPreset) => void;
   setBrushRange: (fromUnix: number | null, toUnix: number | null) => void;
@@ -93,6 +102,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
   gitStatus: null,
   settings: { theme: "dark", avatarsOnlineEnabled: true, gitBinaryPath: "" },
   repos: [],
+  repoGroups: [],
   selectedRepoIds: [],
   workspaces: [],
   branches: [],
@@ -142,10 +152,11 @@ export const useAppStore = create<AppStoreState>((set, get) => {
 
   loadInitial: async () => {
     try {
-      const [gitStatus, settings, repos, workspaces, aliases, noiseRules] = await Promise.all([
+      const [gitStatus, settings, repos, repoGroups, workspaces, aliases, noiseRules] = await Promise.all([
         api.checkGitAvailable(),
         api.getSettings(),
         api.listRepos(),
+        api.listRepoGroups(),
         api.listWorkspaces(),
         api.listAliases(),
         api.listNoiseRules(),
@@ -153,7 +164,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
       get().applyTheme(settings.theme);
       const selected = repos.length > 0 ? [repos[0].id] : [];
       const branches = selected.length > 0 ? await api.listBranches(selected) : [];
-      set({ gitStatus, settings, repos, selectedRepoIds: selected, workspaces, branches, aliases, noiseRules });
+      set({ gitStatus, settings, repos, repoGroups, selectedRepoIds: selected, workspaces, branches, aliases, noiseRules });
       if (selected.length > 0) {
         await get().refreshDashboard();
       }
@@ -164,8 +175,9 @@ export const useAppStore = create<AppStoreState>((set, get) => {
 
   refreshRepos: async () => {
     try {
-      const [repos, workspaces, aliases] = await Promise.all([
+      const [repos, repoGroups, workspaces, aliases] = await Promise.all([
         api.listRepos(),
+        api.listRepoGroups(),
         api.listWorkspaces(),
         api.listAliases(),
       ]);
@@ -175,7 +187,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
         selected = [repos[0].id];
       }
       const branches = selected.length > 0 ? await api.listBranches(selected) : [];
-      set({ repos, workspaces, aliases, selectedRepoIds: selected, branches });
+      set({ repos, repoGroups, workspaces, aliases, selectedRepoIds: selected, branches });
     } catch (err) {
       set({ toast: String(err) });
     }
@@ -208,6 +220,134 @@ export const useAppStore = create<AppStoreState>((set, get) => {
       set({ dashboard: null });
     }
     void get().refreshDashboard();
+  },
+
+  toggleGroupSelection: (groupId) => {
+    const memberIds = get()
+      .repos.filter((r) => (r.groupId ?? null) === groupId)
+      .map((r) => r.id);
+    if (memberIds.length === 0) return;
+    const cur = get().selectedRepoIds;
+    const curSet = new Set(cur);
+    const allSelected = memberIds.every((id) => curSet.has(id));
+    const memberSet = new Set(memberIds);
+    const next = allSelected
+      ? cur.filter((id) => !memberSet.has(id))
+      : [...cur, ...memberIds.filter((id) => !curSet.has(id))];
+    set({ selectedRepoIds: next, branchMode: "default", branchName: "", fromUnix: null, toUnix: null, periodPreset: "all" });
+    fetchBranches(next);
+    if (next.length === 0) {
+      set({ dashboard: null });
+    }
+    void get().refreshDashboard();
+  },
+
+  createRepoGroup: async (name, color = "", memberRepoIds = []) => {
+    const trimmed = name.trim();
+    if (!trimmed) return null;
+    try {
+      const created = await api.createRepoGroup(trimmed, color);
+      if (memberRepoIds.length > 0) {
+        await api.moveRepos(created.id, memberRepoIds);
+      }
+      await get().refreshRepos();
+      return created;
+    } catch (err) {
+      set({ toast: String(err) });
+      return null;
+    }
+  },
+
+  updateRepoGroup: async (id, patch) => {
+    const snapshot = get().repoGroups;
+    const existing = snapshot.find((g) => g.id === id);
+    if (!existing) return;
+    const nextName = patch.name !== undefined ? patch.name.trim() : existing.name;
+    if (!nextName) return;
+    const next: RepoGroup = {
+      ...existing,
+      ...patch,
+      name: nextName,
+    };
+    set({ repoGroups: snapshot.map((g) => (g.id === id ? next : g)) });
+    try {
+      await api.updateRepoGroup(id, next.name, next.color, next.collapsed);
+    } catch (err) {
+      set({ repoGroups: snapshot, toast: String(err) });
+    }
+  },
+
+  deleteRepoGroup: async (id) => {
+    try {
+      await api.deleteRepoGroup(id);
+      set((state) => ({
+        repoGroups: state.repoGroups.filter((g) => g.id !== id),
+        repos: state.repos.map((r) => (r.groupId === id ? { ...r, groupId: null } : r)),
+      }));
+      await get().refreshRepos();
+    } catch (err) {
+      set({ toast: String(err) });
+    }
+  },
+
+  reorderRepoGroups: async (groupIds) => {
+    const snapshot = get().repoGroups;
+    const byId = new Map(snapshot.map((g) => [g.id, g]));
+    const seen = new Set<number>();
+    const reordered: RepoGroup[] = [];
+    for (const id of groupIds) {
+      const g = byId.get(id);
+      if (g && !seen.has(id)) {
+        seen.add(id);
+        reordered.push(g);
+      }
+    }
+    for (const g of snapshot) {
+      if (!seen.has(g.id)) {
+        reordered.push(g);
+      }
+    }
+    const next = reordered.map((g, idx) => ({ ...g, sortOrder: idx }));
+    set({ repoGroups: next });
+    try {
+      await api.reorderRepoGroups(groupIds);
+    } catch (err) {
+      set({ repoGroups: snapshot, toast: String(err) });
+    }
+  },
+
+  moveRepos: async (groupId, orderedRepoIds) => {
+    const snapshot = get().repos;
+    const orderById = new Map<number, number>();
+    orderedRepoIds.forEach((id, idx) => {
+      if (!orderById.has(id)) {
+        orderById.set(id, idx);
+      }
+    });
+    const updated = snapshot.map((r) => {
+      const order = orderById.get(r.id);
+      if (order === undefined) return r;
+      return { ...r, groupId, sortOrder: order };
+    });
+    updated.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0));
+    set({ repos: updated });
+    try {
+      await api.moveRepos(groupId, orderedRepoIds);
+    } catch (err) {
+      set({ repos: snapshot, toast: String(err) });
+    }
+  },
+
+  autoGroupReposByOwner: async () => {
+    try {
+      const count = await api.autoGroupReposByOwner();
+      await get().refreshRepos();
+      if (count > 0) {
+        set({ toast: `Grouped ${count} repositories by owner` });
+      }
+    } catch (err) {
+      set({ toast: String(err) });
+    }
   },
 
   selectOnlyRepo: (repoId) => {
