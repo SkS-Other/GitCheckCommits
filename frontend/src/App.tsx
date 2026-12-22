@@ -17,6 +17,7 @@ import { NoiseFilterModal } from "./components/modals/NoiseFilterModal";
 import { ExportModal } from "./components/modals/ExportModal";
 import { SettingsModal } from "./components/modals/SettingsModal";
 import { SupportModal } from "./components/modals/SupportModal";
+import { QuickSwitcherModal } from "./components/modals/QuickSwitcherModal";
 
 export function App() {
   const t = useT();
@@ -41,6 +42,7 @@ export function App() {
   const [exportOpen, setExportOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
+  const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
   const dashboardRef = useRef<HTMLDivElement>(null);
   const overviewChartRef = useRef<echarts.ECharts | null>(null);
 
@@ -57,6 +59,22 @@ export function App() {
     const t = window.setTimeout(() => setToast(null), 4000);
     return () => window.clearTimeout(t);
   }, [toast, setToast]);
+
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      const key = e.key.toLowerCase();
+      if (key === "k") {
+        e.preventDefault();
+        setQuickSwitcherOpen((prev) => !prev);
+      } else if (e.key === ",") {
+        e.preventDefault();
+        setSettingsOpen(true);
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, []);
 
   return (
     <div className="h-screen flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
@@ -151,6 +169,7 @@ export function App() {
       />
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <SupportModal open={supportOpen} onClose={() => setSupportOpen(false)} />
+      <QuickSwitcherModal open={quickSwitcherOpen} onClose={() => setQuickSwitcherOpen(false)} />
 
       {toast && (
         <div className="fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)] text-xs shadow-lg">

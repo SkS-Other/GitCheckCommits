@@ -5,6 +5,7 @@ import {
   FolderPlus,
   Globe,
   RefreshCw,
+  Search,
   Trash2,
   Users,
   Filter,
@@ -88,6 +89,10 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
   const [groupDropHighlightId, setGroupDropHighlightId] = useState<number | null>(null);
   const [groupReorderTarget, setGroupReorderTarget] = useState<{ groupId: number; edge: DropEdge } | null>(null);
   const [ungroupedHighlight, setUngroupedHighlight] = useState(false);
+
+  // Sidebar repo search & quick filter state
+  const [repoSearch, setRepoSearch] = useState("");
+  const [repoQuickFilter, setRepoQuickFilter] = useState<"all" | "local" | "remote" | "errors">("all");
 
   const {
     repos,
@@ -238,14 +243,39 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
     await updateRepoGroup(group.id, { name: trimmed });
   };
 
+  const showRepoSearch = repos.length >= 4;
+  const trimmedRepoSearch = repoSearch.trim().toLowerCase();
+  const visibleRepos = showRepoSearch
+    ? repos.filter((r) => {
+        if (repoQuickFilter === "local" && r.sourceType !== "local") return false;
+        if (repoQuickFilter === "remote" && r.sourceType !== "remote") return false;
+        if (repoQuickFilter === "errors" && !r.lastError) return false;
+        if (trimmedRepoSearch) {
+          const hay = `${r.name} ${r.ownerName ?? ""} ${r.sourceLocation}`.toLowerCase();
+          if (!hay.includes(trimmedRepoSearch)) return false;
+        }
+        return true;
+      })
+    : repos;
+
   const sortedGroups = [...repoGroups].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
   const groupIdSet = new Set(sortedGroups.map((g) => g.id));
+  const rawGroupCounts = new Map<number, number>();
+  for (const g of sortedGroups) {
+    rawGroupCounts.set(g.id, 0);
+  }
+  for (const r of repos) {
+    const gid = r.groupId ?? null;
+    if (gid !== null && groupIdSet.has(gid)) {
+      rawGroupCounts.set(gid, (rawGroupCounts.get(gid) ?? 0) + 1);
+    }
+  }
   const reposByGroup = new Map<number, Repository[]>();
   for (const g of sortedGroups) {
     reposByGroup.set(g.id, []);
   }
   const ungroupedRepos: Repository[] = [];
-  for (const r of repos) {
+  for (const r of visibleRepos) {
     const gid = r.groupId ?? null;
     if (gid !== null && groupIdSet.has(gid)) {
       reposByGroup.get(gid)!.push(r);
@@ -567,6 +597,43 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
           </div>
         </div>
 
+        {showRepoSearch && (
+          <div className="px-1 py-1 space-y-1.5">
+            <div className="relative">
+              <Search className="w-3 h-3 text-[var(--text-muted)] absolute left-2 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={repoSearch}
+                onChange={(e) => setRepoSearch(e.target.value)}
+                placeholder="Search repos..."
+                aria-label="Search repos"
+                className="w-full text-[11px] pl-6 pr-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+              />
+            </div>
+            <div className="flex flex-wrap gap-1">
+              {(["all", "local", "remote", "errors"] as const).map((chip) => {
+                const active = repoQuickFilter === chip;
+                const label =
+                  chip === "all" ? "All" : chip === "local" ? "Local" : chip === "remote" ? "Remote" : "Errors";
+                return (
+                  <button
+                    key={chip}
+                    type="button"
+                    onClick={() => setRepoQuickFilter(chip)}
+                    className={`text-[10px] px-1.5 py-0.5 rounded-full border cursor-pointer ${
+                      active
+                        ? "border-[#1f6feb] bg-[#1f6feb]/20 text-[#58a6ff]"
+                        : "border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        )}
+
         {creatingGroup && (
           <form onSubmit={(e) => void handleCreateGroup(e)} className="px-1 py-1.5 space-y-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)]/60">
             <input
@@ -814,6 +881,11 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
               {!g.collapsed && memberRepos.length > 0 && (
                 <div className="pl-2 space-y-0.5">
                   {memberRepos.map((r) => renderRepoRow(r, g.id, memberRepos))}
+                </div>
+              )}
+              {!g.collapsed && (rawGroupCounts.get(g.id) ?? 0) === 0 && (
+                <div className="mx-2 my-1 px-2 py-2 rounded border border-dashed border-[var(--border-default)] text-[10px] text-center text-[var(--text-muted)]">
+                  Drop a repository here
                 </div>
               )}
             </div>

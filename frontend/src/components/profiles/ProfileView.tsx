@@ -15,13 +15,125 @@ import {
   Trash2,
 } from "lucide-react";
 import { api } from "../../api/client";
-import type { GitHubProfileRepo } from "../../api/types";
+import type { GitHubProfileActivity, GitHubProfileRepo } from "../../api/types";
 import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { formatCount, formatRelativeSync, formatShortDate, getInitials } from "../../utils/format";
 import { EChartBox } from "../charts/EChartBox";
 
 type RepoFilter = "all" | "sources" | "forks" | "tracked";
+
+const DAY_MS = 86_400_000;
+
+function parseDayUTC(dayBucket: string): number {
+  const [y, m, d] = dayBucket.split("-").map(Number);
+  return Date.UTC(y, (m || 1) - 1, d || 1);
+}
+
+function formatDayUTC(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+interface ContributionStats {
+  currentStreak: number;
+  longestStreak: number;
+  maxCommits: number;
+  weeks: Array<Array<{ date: string; commits: number } | null>>;
+}
+
+function computeContributionStats(activity: GitHubProfileActivity[]): ContributionStats {
+  if (activity.length === 0) {
+    return { currentStreak: 0, longestStreak: 0, maxCommits: 0, weeks: [] };
+  }
+
+  const byDay = new Map<string, number>();
+  let maxCommits = 0;
+  for (const item of activity) {
+    const next = (byDay.get(item.dayBucket) ?? 0) + item.commits;
+    byDay.set(item.dayBucket, next);
+    if (next > maxCommits) maxCommits = next;
+  }
+
+  const sortedDays = Array.from(byDay.keys()).sort((a, b) => a.localeCompare(b));
+  const firstMs = parseDayUTC(sortedDays[0]);
+  const lastMs = parseDayUTC(sortedDays[sortedDays.length - 1]);
+
+  let longestStreak = 0;
+  let running = 0;
+  let prevActiveMs: number | null = null;
+  for (const day of sortedDays) {
+    const commits = byDay.get(day) ?? 0;
+    const ms = parseDayUTC(day);
+    if (commits > 0) {
+      if (prevActiveMs !== null && ms - prevActiveMs === DAY_MS) {
+        running += 1;
+      } else {
+        running = 1;
+      }
+      if (running > longestStreak) longestStreak = running;
+      prevActiveMs = ms;
+    } else {
+      running = 0;
+      prevActiveMs = null;
+    }
+  }
+
+  let currentStreak = 0;
+  let cursorMs = lastMs;
+  if ((byDay.get(formatDayUTC(cursorMs)) ?? 0) === 0) {
+    cursorMs -= DAY_MS;
+  }
+  while (cursorMs >= firstMs) {
+    if ((byDay.get(formatDayUTC(cursorMs)) ?? 0) > 0) {
+      currentStreak += 1;
+      cursorMs -= DAY_MS;
+    } else {
+      break;
+    }
+  }
+
+  // Build Sunday-aligned weeks grid
+  const startDow = new Date(firstMs).getUTCDay();
+  const gridStartMs = firstMs - startDow * DAY_MS;
+  const endDow = new Date(lastMs).getUTCDay();
+  const gridEndMs = lastMs + (6 - endDow) * DAY_MS;
+
+  const weeks: Array<Array<{ date: string; commits: number } | null>> = [];
+  let currentWeek: Array<{ date: string; commits: number } | null> = [];
+  for (let ms = gridStartMs; ms <= gridEndMs; ms += DAY_MS) {
+    if (ms < firstMs || ms > lastMs) {
+      currentWeek.push(null);
+    } else {
+      const date = formatDayUTC(ms);
+      currentWeek.push({ date, commits: byDay.get(date) ?? 0 });
+    }
+    if (currentWeek.length === 7) {
+      weeks.push(currentWeek);
+      currentWeek = [];
+    }
+  }
+  if (currentWeek.length > 0) {
+    while (currentWeek.length < 7) currentWeek.push(null);
+    weeks.push(currentWeek);
+  }
+
+  return { currentStreak, longestStreak, maxCommits, weeks };
+}
+
+function heatmapCellColor(commits: number, maxCommits: number): string {
+  if (commits <= 0) return "var(--bg-elevated)";
+  if (maxCommits <= 4) {
+    if (commits === 1) return "#0e4429";
+    if (commits === 2) return "#006d32";
+    if (commits === 3) return "#26a641";
+    return "#39d353";
+  }
+  const ratio = commits / maxCommits;
+  if (ratio <= 0.25) return "#0e4429";
+  if (ratio <= 0.5) return "#006d32";
+  if (ratio <= 0.75) return "#26a641";
+  return "#39d353";
+}
 
 const LANG_COLORS = ["#58a6ff", "#3fb950", "#d2a8ff", "#f0883e", "#f85149", "#79c0ff", "#e3b341", "#8b949e"];
 
@@ -123,6 +235,11 @@ export function ProfileView() {
   }, [detail?.activity, settings.theme]);
 
   const languages = useMemo(() => computeLanguageStats(detail?.repos ?? []), [detail?.repos]);
+
+  const contributionStats = useMemo(
+    () => computeContributionStats(detail?.activity ?? []),
+    [detail?.activity]
+  );
 
   const filteredRepos = useMemo(() => {
     const q = searchText.trim().toLowerCase();
@@ -373,8 +490,46 @@ export function ProfileView() {
 
       {/* Activity Chart & Languages */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        <section className="lg:col-span-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-2">
-          <h2 className="text-sm font-semibold">{t("recentActivity")}</h2>
+        <section className="lg:col-span-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">{t("recentActivity")}</h2>
+            {detail && detail.activity.length > 0 && (
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span className="px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]">
+                  Current streak:{" "}
+                  <strong className="text-[var(--text-primary)]">{contributionStats.currentStreak}d</strong>
+                </span>
+                <span className="px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]">
+                  Longest streak:{" "}
+                  <strong className="text-[var(--text-primary)]">{contributionStats.longestStreak}d</strong>
+                </span>
+              </div>
+            )}
+          </div>
+          {detail && detail.activity.length > 14 && (
+            <div className="overflow-x-auto pb-1">
+              <div
+                data-testid="contribution-heatmap"
+                className="inline-grid grid-flow-col gap-1"
+                style={{ gridTemplateRows: "repeat(7, minmax(0, 1fr))" }}
+              >
+                {contributionStats.weeks.map((week, wIdx) =>
+                  week.map((cell, dIdx) =>
+                    cell ? (
+                      <div
+                        key={`${wIdx}-${dIdx}`}
+                        title={`${cell.date}: ${cell.commits} contributions`}
+                        className="w-2.5 h-2.5 rounded-[2px]"
+                        style={{ backgroundColor: heatmapCellColor(cell.commits, contributionStats.maxCommits) }}
+                      />
+                    ) : (
+                      <div key={`${wIdx}-${dIdx}`} className="w-2.5 h-2.5" />
+                    )
+                  )
+                )}
+              </div>
+            </div>
+          )}
           {detail && detail.activity.length > 0 ? (
             <EChartBox option={activityOption} className="w-full h-56" />
           ) : (

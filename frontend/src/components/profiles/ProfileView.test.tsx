@@ -201,4 +201,28 @@ describe("ProfileView", () => {
 
     expect(api.setSelfGitHubProfile).toHaveBeenCalledWith(1);
   });
+
+  it("renders contribution heatmap and streak pills when activity exceeds 14 days", () => {
+    const profile = makeProfile();
+    const activity = Array.from({ length: 20 }, (_, i) => {
+      const day = String(i + 1).padStart(2, "0");
+      // Active on days 1..5 (streak 5), gap on day 6, active on days 7..9 (streak 3), gap on day 10..17, active on 18..20 (streak 3)
+      const commits = i < 5 ? i + 1 : i >= 6 && i <= 8 ? 2 : i >= 17 ? 4 : 0;
+      return { profileId: profile.id, dayBucket: `2026-11-${day}`, commits, prs: 0, issues: 0 };
+    });
+    useAppStore.setState({
+      profileDetails: {
+        [profile.id]: {
+          ...makeDetail(profile),
+          activity,
+        },
+      },
+    });
+
+    render(<ProfileView />);
+
+    expect(screen.getByTestId("contribution-heatmap")).toBeTruthy();
+    expect(screen.getByText(/Current streak:/i).textContent).toContain("3d");
+    expect(screen.getByText(/Longest streak:/i).textContent).toContain("5d");
+  });
 });
