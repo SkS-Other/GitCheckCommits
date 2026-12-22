@@ -41,6 +41,8 @@ type AppSettings struct {
 	AvatarsOnlineEnabled bool   `json:"avatarsOnlineEnabled"`
 	GitBinaryPath        string `json:"gitBinaryPath"`
 	AutoCheckUpdates     bool   `json:"autoCheckUpdates"`
+	Language             string `json:"language"`
+	CustomTheme          string `json:"customTheme"`
 }
 
 type App struct {
@@ -474,11 +476,18 @@ func (a *App) GetSettings() (AppSettings, error) {
 	avatars, _ := a.store.GetSetting(a.ctx, "avatars_online_enabled")
 	gitBin, _ := a.store.GetSetting(a.ctx, "git_binary_path")
 	autoCheck, _ := a.store.GetSetting(a.ctx, "auto_check_updates")
+	lang, _ := a.store.GetSetting(a.ctx, "language")
+	if lang == "" {
+		lang = "en"
+	}
+	customTheme, _ := a.store.GetSetting(a.ctx, "custom_theme")
 	return AppSettings{
 		Theme:                theme,
 		AvatarsOnlineEnabled: avatars != "false",
 		GitBinaryPath:        gitBin,
 		AutoCheckUpdates:     autoCheck != "false",
+		Language:             lang,
+		CustomTheme:          customTheme,
 	}, nil
 }
 
@@ -501,6 +510,16 @@ func (a *App) SaveSettings(s AppSettings) error {
 		ac = "true"
 	}
 	if err := a.store.SetSetting(a.ctx, "auto_check_updates", ac); err != nil {
+		return err
+	}
+	lang := s.Language
+	if lang == "" {
+		lang = "en"
+	}
+	if err := a.store.SetSetting(a.ctx, "language", lang); err != nil {
+		return err
+	}
+	if err := a.store.SetSetting(a.ctx, "custom_theme", s.CustomTheme); err != nil {
 		return err
 	}
 	a.runner.SetBinary(s.GitBinaryPath)

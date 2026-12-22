@@ -196,10 +196,12 @@ export interface NoiseRule {
 }
 
 export interface AppSettings {
-  theme: "dark" | "light";
+  theme: string;
   avatarsOnlineEnabled: boolean;
   gitBinaryPath: string;
   autoCheckUpdates?: boolean;
+  language?: string;
+  customTheme?: string;
 }
 
 export interface UpdateInfo {

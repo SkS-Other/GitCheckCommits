@@ -20,6 +20,7 @@ import type {
   Workspace,
 } from "../api/types";
 import { computePeriodBounds } from "../utils/format";
+import { applyThemeToDocument } from "../utils/themes";
 
 interface AppStoreState {
   gitStatus: GitStatus | null;
@@ -93,7 +94,7 @@ interface AppStoreState {
   setActiveAuthorKey: (key: string | null) => void;
   setToast: (msg: string | null) => void;
   handleSyncProgress: (p: SyncProgress) => void;
-  applyTheme: (theme: "dark" | "light") => void;
+  applyTheme: (theme: string, customTheme?: string) => void;
   checkForUpdate: (silent?: boolean) => Promise<void>;
   installUpdate: () => Promise<void>;
   dismissUpdate: () => void;
@@ -125,7 +126,14 @@ export const useAppStore = create<AppStoreState>((set, get) => {
 
   return {
   gitStatus: null,
-  settings: { theme: "dark", avatarsOnlineEnabled: true, gitBinaryPath: "", autoCheckUpdates: true },
+  settings: {
+    theme: "dark",
+    avatarsOnlineEnabled: true,
+    gitBinaryPath: "",
+    autoCheckUpdates: true,
+    language: "en",
+    customTheme: "",
+  },
   viewMode: "dashboard",
   repos: [],
   repoGroups: [],
@@ -180,10 +188,8 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     };
   },
 
-  applyTheme: (theme) => {
-    const root = document.documentElement;
-    root.classList.remove("dark", "light");
-    root.classList.add(theme);
+  applyTheme: (theme, customTheme) => {
+    applyThemeToDocument(theme, customTheme ?? get().settings.customTheme);
   },
 
   loadInitial: async () => {
@@ -199,7 +205,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
         api.listGitHubProfiles(),
         api.getAppVersion().catch(() => "dev"),
       ]);
-      get().applyTheme(settings.theme);
+      get().applyTheme(settings.theme, settings.customTheme);
       const selected = repos.length > 0 ? [repos[0].id] : [];
       const branches = selected.length > 0 ? await api.listBranches(selected) : [];
       set({
