@@ -108,6 +108,53 @@ CREATE TABLE IF NOT EXISTS settings (
     key              TEXT PRIMARY KEY,
     value            TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS github_profiles (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    login             TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    display_name      TEXT NOT NULL DEFAULT '',
+    avatar_url        TEXT NOT NULL DEFAULT '',
+    bio               TEXT NOT NULL DEFAULT '',
+    company           TEXT NOT NULL DEFAULT '',
+    location          TEXT NOT NULL DEFAULT '',
+    blog              TEXT NOT NULL DEFAULT '',
+    html_url          TEXT NOT NULL DEFAULT '',
+    public_repos      INTEGER NOT NULL DEFAULT 0,
+    followers         INTEGER NOT NULL DEFAULT 0,
+    following         INTEGER NOT NULL DEFAULT 0,
+    github_created_at INTEGER,
+    is_self           INTEGER NOT NULL DEFAULT 0,
+    has_token         INTEGER NOT NULL DEFAULT 0,
+    last_synced_at    INTEGER,
+    last_error        TEXT NOT NULL DEFAULT '',
+    created_at        INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS github_profile_repos (
+    profile_id        INTEGER NOT NULL REFERENCES github_profiles(id) ON DELETE CASCADE,
+    repo_name         TEXT NOT NULL,
+    full_name         TEXT NOT NULL,
+    description       TEXT NOT NULL DEFAULT '',
+    language          TEXT NOT NULL DEFAULT '',
+    stars             INTEGER NOT NULL DEFAULT 0,
+    forks             INTEGER NOT NULL DEFAULT 0,
+    open_issues       INTEGER NOT NULL DEFAULT 0,
+    is_private        INTEGER NOT NULL DEFAULT 0,
+    is_fork           INTEGER NOT NULL DEFAULT 0,
+    clone_url         TEXT NOT NULL DEFAULT '',
+    html_url          TEXT NOT NULL DEFAULT '',
+    pushed_at         INTEGER,
+    PRIMARY KEY (profile_id, full_name)
+);
+
+CREATE TABLE IF NOT EXISTS github_profile_activity (
+    profile_id        INTEGER NOT NULL REFERENCES github_profiles(id) ON DELETE CASCADE,
+    day_bucket        TEXT NOT NULL,
+    commits           INTEGER NOT NULL DEFAULT 0,
+    prs               INTEGER NOT NULL DEFAULT 0,
+    issues            INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (profile_id, day_bucket)
+);
 `
 
 var DefaultNoisePresets = []NoiseRule{
