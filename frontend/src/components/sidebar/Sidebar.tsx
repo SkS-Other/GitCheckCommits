@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import {
+  ChevronDown,
+  ChevronRight,
   FolderPlus,
   Globe,
   RefreshCw,
@@ -11,11 +13,38 @@ import {
   PanelLeftOpen,
   XCircle,
   Layers,
+  Pencil,
+  Wand2,
 } from "lucide-react";
 import { api } from "../../api/client";
+import type { RepoGroup, Repository } from "../../api/types";
 import { useAppStore } from "../../store/useAppStore";
 import { formatRelativeSync } from "../../utils/format";
 import { RepoOwnerIcon } from "../common/AuthorAvatar";
+
+const MIME_REPO = "application/x-gcc-repo";
+const MIME_GROUP = "application/x-gcc-group";
+
+type DragPayload =
+  | { kind: "repo"; id: number }
+  | { kind: "group"; id: number };
+
+type DropEdge = "before" | "after";
+
+function computeDropEdge(clientY: number, el: HTMLElement): DropEdge {
+  const rect = el.getBoundingClientRect();
+  if (rect.height <= 0) return "after";
+  return clientY < rect.top + rect.height / 2 ? "before" : "after";
+}
+
+function insertRelative(ids: number[], draggedId: number, targetId: number, edge: DropEdge): number[] {
+  const without = ids.filter((id) => id !== draggedId);
+  const idx = without.indexOf(targetId);
+  if (idx === -1) return [...without, draggedId];
+  const insertAt = edge === "before" ? idx : idx + 1;
+  without.splice(insertAt, 0, draggedId);
+  return without;
+}
 
 interface SidebarProps {
   onOpenAddRemote: () => void;
@@ -30,19 +59,70 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
   const [editingTokenRepoId, setEditingTokenRepoId] = useState<number | null>(null);
   const [tokenDraft, setTokenDraft] = useState("");
   const [savingToken, setSavingToken] = useState(false);
+
+  // Create group inline form state
+  const [creatingGroup, setCreatingGroup] = useState(false);
+  const [newGroupName, setNewGroupName] = useState("");
+  const [includeSelectedInGroup, setIncludeSelectedInGroup] = useState(false);
+
+  // Rename group inline state
+  const [renamingGroupId, setRenamingGroupId] = useState<number | null>(null);
+  const [renameDraft, setRenameDraft] = useState("");
+
+  // Drag & drop state
+  const dragRef = useRef<DragPayload | null>(null);
+  const [draggingId, setDraggingId] = useState<DragPayload | null>(null);
+  const [repoDropTarget, setRepoDropTarget] = useState<{ repoId: number; edge: DropEdge } | null>(null);
+  const [groupDropHighlightId, setGroupDropHighlightId] = useState<number | null>(null);
+  const [groupReorderTarget, setGroupReorderTarget] = useState<{ groupId: number; edge: DropEdge } | null>(null);
+  const [ungroupedHighlight, setUngroupedHighlight] = useState(false);
+
   const {
     repos,
+    repoGroups,
     selectedRepoIds,
     workspaces,
     aliases,
     settings,
     syncProgress,
     toggleRepoSelection,
+    toggleGroupSelection,
     selectWorkspace,
+    createRepoGroup,
+    updateRepoGroup,
+    deleteRepoGroup,
+    reorderRepoGroups,
+    moveRepos,
+    autoGroupReposByOwner,
     refreshRepos,
     refreshDashboard,
     setToast,
   } = useAppStore();
+
+  const clearDragState = () => {
+    dragRef.current = null;
+    setDraggingId(null);
+    setRepoDropTarget(null);
+    setGroupDropHighlightId(null);
+    setGroupReorderTarget(null);
+    setUngroupedHighlight(false);
+  };
+
+  const readDragPayload = (dt: DataTransfer | null): DragPayload | null => {
+    if (dragRef.current) return dragRef.current;
+    if (!dt) return null;
+    const rawGroup = dt.getData(MIME_GROUP);
+    if (rawGroup) {
+      const id = Number(rawGroup);
+      if (!Number.isNaN(id)) return { kind: "group", id };
+    }
+    const rawRepo = dt.getData(MIME_REPO);
+    if (rawRepo) {
+      const id = Number(rawRepo);
+      if (!Number.isNaN(id)) return { kind: "repo", id };
+    }
+    return null;
+  };
 
   const handleAddLocal = async () => {
     try {
@@ -94,6 +174,223 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
     } finally {
       setSavingToken(false);
     }
+  };
+
+  const handleCreateGroup = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newGroupName.trim();
+    if (!trimmed) return;
+    const memberIds = includeSelectedInGroup ? selectedRepoIds : [];
+    const created = await createRepoGroup(trimmed, "", memberIds);
+    if (created) {
+      setNewGroupName("");
+      setIncludeSelectedInGroup(false);
+      setCreatingGroup(false);
+    }
+  };
+
+  const handleCommitRename = async (group: RepoGroup) => {
+    const trimmed = renameDraft.trim();
+    setRenamingGroupId(null);
+    setRenameDraft("");
+    if (!trimmed || trimmed === group.name) return;
+    await updateRepoGroup(group.id, { name: trimmed });
+  };
+
+  const sortedGroups = [...repoGroups].sort((a, b) => a.sortOrder - b.sortOrder || a.id - b.id);
+  const groupIdSet = new Set(sortedGroups.map((g) => g.id));
+  const reposByGroup = new Map<number, Repository[]>();
+  for (const g of sortedGroups) {
+    reposByGroup.set(g.id, []);
+  }
+  const ungroupedRepos: Repository[] = [];
+  for (const r of repos) {
+    const gid = r.groupId ?? null;
+    if (gid !== null && groupIdSet.has(gid)) {
+      reposByGroup.get(gid)!.push(r);
+    } else {
+      ungroupedRepos.push(r);
+    }
+  }
+  for (const list of reposByGroup.values()) {
+    list.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
+  }
+  ungroupedRepos.sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.id - b.id);
+
+  const canAutoGroup = ungroupedRepos.some((r) => Boolean(r.ownerName && r.ownerName.trim()));
+
+  const renderRepoRow = (r: Repository, containerGroupId: number | null, containerRepos: Repository[]) => {
+    const checked = selectedRepoIds.includes(r.id);
+    const prog = syncProgress[r.id];
+    const busy = prog && ["cloning", "fetching", "indexing"].includes(prog.stage);
+    const isDragging = draggingId?.kind === "repo" && draggingId.id === r.id;
+    const dropEdge = repoDropTarget?.repoId === r.id ? repoDropTarget.edge : null;
+
+    return (
+      <div
+        key={r.id}
+        data-testid={`repo-row-${r.id}`}
+        draggable
+        onDragStart={(e) => {
+          e.stopPropagation();
+          dragRef.current = { kind: "repo", id: r.id };
+          setDraggingId({ kind: "repo", id: r.id });
+          e.dataTransfer?.setData(MIME_REPO, String(r.id));
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = "move";
+          }
+        }}
+        onDragEnd={clearDragState}
+        onDragOver={(e) => {
+          const payload = readDragPayload(e.dataTransfer);
+          if (!payload || payload.kind !== "repo" || payload.id === r.id) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const edge = computeDropEdge(e.clientY, e.currentTarget);
+          setRepoDropTarget({ repoId: r.id, edge });
+          setGroupDropHighlightId(null);
+          setUngroupedHighlight(false);
+        }}
+        onDragLeave={() => {
+          if (repoDropTarget?.repoId === r.id) {
+            setRepoDropTarget(null);
+          }
+        }}
+        onDrop={(e) => {
+          const payload = readDragPayload(e.dataTransfer);
+          if (!payload || payload.kind !== "repo" || payload.id === r.id) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const edge = computeDropEdge(e.clientY, e.currentTarget);
+          const nextOrder = insertRelative(
+            containerRepos.map((item) => item.id),
+            payload.id,
+            r.id,
+            edge
+          );
+          clearDragState();
+          void moveRepos(containerGroupId, nextOrder);
+        }}
+        className={`relative group rounded-md px-2 py-1.5 border ${
+          checked ? "border-[#1f6feb]/70 bg-[#1f6feb]/10" : "border-transparent hover:bg-[var(--bg-elevated)]/60"
+        } ${isDragging ? "opacity-50" : ""}`}
+      >
+        {dropEdge === "before" && (
+          <div className="pointer-events-none absolute -top-0.5 left-1 right-1 h-0.5 bg-[#58a6ff] rounded-full" />
+        )}
+        {dropEdge === "after" && (
+          <div className="pointer-events-none absolute -bottom-0.5 left-1 right-1 h-0.5 bg-[#58a6ff] rounded-full" />
+        )}
+        <div className="flex items-center gap-2">
+          <input
+            type="checkbox"
+            checked={checked}
+            onChange={() => toggleRepoSelection(r.id)}
+            className="accent-[#1f6feb] rounded"
+          />
+          <RepoOwnerIcon
+            ownerName={r.ownerName}
+            ownerAvatarUrl={r.ownerAvatarUrl}
+            onlineEnabled={settings.avatarsOnlineEnabled}
+          />
+          <div className="min-w-0 flex-1">
+            <div className="text-xs font-medium truncate" title={r.ownerName ? `${r.ownerName}/${r.name}` : r.name}>
+              {r.name}
+            </div>
+            <div className="text-[10px] text-[var(--text-muted)] truncate">
+              {r.ownerName ? `${r.ownerName} • ` : ""}
+              {r.sourceType === "remote" ? "Remote" : "Local"} • {formatRelativeSync(r.lastSyncedAt)}
+            </div>
+          </div>
+          <div className={`flex items-center gap-1 ${busy ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`}>
+            {busy ? (
+              <button
+                onClick={() => void api.cancelSync(r.id).catch((err) => setToast(String(err)))}
+                title="Cancel sync"
+                className="text-[#f85149]"
+              >
+                <XCircle className="w-3.5 h-3.5" />
+              </button>
+            ) : (
+              <button
+                onClick={() => void api.syncRepo(r.id).catch((err) => setToast(String(err)))}
+                title="Sync"
+                className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+              </button>
+            )}
+            <button onClick={() => void handleRemoveRepo(r.id)} title="Remove" className="text-[var(--text-muted)] hover:text-[#f85149]">
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
+        {busy && (
+          <div className="mt-1 text-[10px] text-[#58a6ff] truncate">{prog.message}</div>
+        )}
+        {r.lastError && !busy && (
+          <div className="mt-1 space-y-1">
+            <div className="flex items-center justify-between gap-1 text-[10px] text-[#f85149]">
+              <span className="truncate" title={r.lastError}>{r.lastError}</span>
+              {r.sourceType === "remote" && editingTokenRepoId !== r.id && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingTokenRepoId(r.id);
+                    setTokenDraft("");
+                  }}
+                  className="shrink-0 underline text-[#58a6ff]"
+                >
+                  Token
+                </button>
+              )}
+            </div>
+            {r.sourceType === "remote" && editingTokenRepoId === r.id && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  void handleSaveToken(r.id);
+                }}
+                className="flex items-center gap-1"
+              >
+                <input
+                  type="password"
+                  value={tokenDraft}
+                  onChange={(e) => setTokenDraft(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === "Escape") {
+                      setEditingTokenRepoId(null);
+                      setTokenDraft("");
+                    }
+                  }}
+                  placeholder="PAT (blank to clear)"
+                  aria-label={`Personal Access Token for ${r.name}`}
+                  autoFocus
+                  className="min-w-0 flex-1 text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+                />
+                <button
+                  type="submit"
+                  disabled={savingToken}
+                  className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-[#238636] text-white disabled:opacity-50"
+                >
+                  Save
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setEditingTokenRepoId(null);
+                    setTokenDraft("");
+                  }}
+                  className="shrink-0 text-[10px] px-1.5 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  Cancel
+                </button>
+              </form>
+            )}
+          </div>
+        )}
+      </div>
+    );
   };
 
   if (collapsed) {
@@ -174,140 +471,325 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
       )}
 
       <div className="flex-1 overflow-y-auto px-2 py-2 space-y-1">
-        <div className="px-1 text-[11px] uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-between">
-          <span>Repositories ({repos.length})</span>
-          {selectedRepoIds.length > 0 && (
+        <div className="px-1 text-[11px] uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-between gap-1">
+          <span className="truncate">Repositories ({repos.length})</span>
+          <div className="flex items-center gap-1 shrink-0">
+            {canAutoGroup && (
+              <button
+                type="button"
+                onClick={() => void autoGroupReposByOwner()}
+                title="Auto-group by owner"
+                aria-label="Auto-group by owner"
+                className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+              >
+                <Wand2 className="w-3 h-3" />
+              </button>
+            )}
             <button
-              onClick={() => void api.syncRepos(selectedRepoIds).catch((err) => setToast(String(err)))}
-              className="text-[11px] text-[#58a6ff] hover:underline flex items-center gap-1"
+              type="button"
+              onClick={() => {
+                setCreatingGroup((v) => !v);
+                setNewGroupName("");
+                setIncludeSelectedInGroup(false);
+              }}
+              title="New group"
+              aria-label="New group"
+              className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
             >
-              <RefreshCw className="w-3 h-3" /> Sync
+              <FolderPlus className="w-3 h-3" />
             </button>
-          )}
+            {selectedRepoIds.length > 0 && (
+              <button
+                onClick={() => void api.syncRepos(selectedRepoIds).catch((err) => setToast(String(err)))}
+                className="text-[11px] text-[#58a6ff] hover:underline flex items-center gap-1"
+              >
+                <RefreshCw className="w-3 h-3" /> Sync
+              </button>
+            )}
+          </div>
         </div>
 
-        {repos.map((r) => {
-          const checked = selectedRepoIds.includes(r.id);
-          const prog = syncProgress[r.id];
-          const busy = prog && ["cloning", "fetching", "indexing"].includes(prog.stage);
-          return (
-            <div
-              key={r.id}
-              className={`group rounded-md px-2 py-1.5 border ${
-                checked ? "border-[#1f6feb]/70 bg-[#1f6feb]/10" : "border-transparent hover:bg-[var(--bg-elevated)]/60"
-              }`}
-            >
-              <div className="flex items-center gap-2">
+        {creatingGroup && (
+          <form onSubmit={(e) => void handleCreateGroup(e)} className="px-1 py-1.5 space-y-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)]/60">
+            <input
+              type="text"
+              value={newGroupName}
+              onChange={(e) => setNewGroupName(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Escape") {
+                  setCreatingGroup(false);
+                  setNewGroupName("");
+                }
+              }}
+              placeholder="Group name"
+              autoFocus
+              className="w-full text-xs px-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+            />
+            {selectedRepoIds.length > 0 && (
+              <label className="flex items-center gap-1.5 text-[10px] text-[var(--text-muted)] cursor-pointer">
                 <input
                   type="checkbox"
-                  checked={checked}
-                  onChange={() => toggleRepoSelection(r.id)}
+                  checked={includeSelectedInGroup}
+                  onChange={(e) => setIncludeSelectedInGroup(e.target.checked)}
                   className="accent-[#1f6feb] rounded"
                 />
-                <RepoOwnerIcon
-                  ownerName={r.ownerName}
-                  ownerAvatarUrl={r.ownerAvatarUrl}
-                  onlineEnabled={settings.avatarsOnlineEnabled}
+                Include selected ({selectedRepoIds.length})
+              </label>
+            )}
+            <div className="flex items-center justify-end gap-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setCreatingGroup(false);
+                  setNewGroupName("");
+                }}
+                className="text-[10px] px-2 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={!newGroupName.trim()}
+                className="text-[10px] px-2 py-0.5 rounded bg-[#238636] text-white disabled:opacity-50"
+              >
+                Create
+              </button>
+            </div>
+          </form>
+        )}
+
+        {sortedGroups.map((g) => {
+          const memberRepos = reposByGroup.get(g.id) ?? [];
+          const memberIds = memberRepos.map((r) => r.id);
+          const selectedCount = memberIds.filter((id) => selectedRepoIds.includes(id)).length;
+          const allSelected = memberIds.length > 0 && selectedCount === memberIds.length;
+          const someSelected = selectedCount > 0 && !allSelected;
+          const isGroupDropHighlighted = groupDropHighlightId === g.id;
+          const reorderEdge = groupReorderTarget?.groupId === g.id ? groupReorderTarget.edge : null;
+
+          return (
+            <div
+              key={g.id}
+              data-testid={`group-body-${g.id}`}
+              onDragOver={(e) => {
+                const payload = readDragPayload(e.dataTransfer);
+                if (!payload || payload.kind !== "repo") return;
+                e.preventDefault();
+                setGroupDropHighlightId(g.id);
+                setUngroupedHighlight(false);
+              }}
+              onDragLeave={(e) => {
+                if (!e.currentTarget.contains(e.relatedTarget as Node | null) && groupDropHighlightId === g.id) {
+                  setGroupDropHighlightId(null);
+                }
+              }}
+              onDrop={(e) => {
+                const payload = readDragPayload(e.dataTransfer);
+                if (!payload || payload.kind !== "repo") return;
+                e.preventDefault();
+                e.stopPropagation();
+                const nextOrder = [...memberIds.filter((id) => id !== payload.id), payload.id];
+                clearDragState();
+                void moveRepos(g.id, nextOrder);
+              }}
+              className={`rounded-md border ${
+                isGroupDropHighlighted ? "border-[#58a6ff]" : "border-transparent"
+              }`}
+            >
+              <div
+                data-testid={`group-header-${g.id}`}
+                draggable={renamingGroupId !== g.id}
+                onDragStart={(e) => {
+                  dragRef.current = { kind: "group", id: g.id };
+                  setDraggingId({ kind: "group", id: g.id });
+                  e.dataTransfer?.setData(MIME_GROUP, String(g.id));
+                  if (e.dataTransfer) {
+                    e.dataTransfer.effectAllowed = "move";
+                  }
+                }}
+                onDragEnd={clearDragState}
+                onDragOver={(e) => {
+                  const payload = readDragPayload(e.dataTransfer);
+                  if (!payload) return;
+                  if (payload.kind === "repo") {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setGroupDropHighlightId(g.id);
+                    setGroupReorderTarget(null);
+                    setRepoDropTarget(null);
+                  } else if (payload.kind === "group" && payload.id !== g.id) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    const edge = computeDropEdge(e.clientY, e.currentTarget);
+                    setGroupReorderTarget({ groupId: g.id, edge });
+                    setGroupDropHighlightId(null);
+                  }
+                }}
+                onDragLeave={() => {
+                  if (groupReorderTarget?.groupId === g.id) {
+                    setGroupReorderTarget(null);
+                  }
+                }}
+                onDrop={(e) => {
+                  const payload = readDragPayload(e.dataTransfer);
+                  if (!payload) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (payload.kind === "repo") {
+                    const nextOrder = [...memberIds.filter((id) => id !== payload.id), payload.id];
+                    clearDragState();
+                    void moveRepos(g.id, nextOrder);
+                  } else if (payload.kind === "group" && payload.id !== g.id) {
+                    const edge = computeDropEdge(e.clientY, e.currentTarget);
+                    const nextGroupIds = insertRelative(
+                      sortedGroups.map((item) => item.id),
+                      payload.id,
+                      g.id,
+                      edge
+                    );
+                    clearDragState();
+                    void reorderRepoGroups(nextGroupIds);
+                  }
+                }}
+                className={`relative group flex items-center gap-1.5 px-1 py-1 rounded-md border ${
+                  isGroupDropHighlighted
+                    ? "border-[#58a6ff] bg-[#58a6ff]/10"
+                    : "border-transparent hover:bg-[var(--bg-elevated)]/60"
+                } ${draggingId?.kind === "group" && draggingId.id === g.id ? "opacity-50" : ""}`}
+              >
+                {reorderEdge === "before" && (
+                  <div className="pointer-events-none absolute -top-0.5 left-1 right-1 h-0.5 bg-[#58a6ff] rounded-full" />
+                )}
+                {reorderEdge === "after" && (
+                  <div className="pointer-events-none absolute -bottom-0.5 left-1 right-1 h-0.5 bg-[#58a6ff] rounded-full" />
+                )}
+                <button
+                  type="button"
+                  onClick={() => void updateRepoGroup(g.id, { collapsed: !g.collapsed })}
+                  aria-label={g.collapsed ? `Expand ${g.name}` : `Collapse ${g.name}`}
+                  className="text-[var(--text-muted)] hover:text-[var(--text-primary)] shrink-0"
+                >
+                  {g.collapsed ? <ChevronRight className="w-3.5 h-3.5" /> : <ChevronDown className="w-3.5 h-3.5" />}
+                </button>
+                <input
+                  type="checkbox"
+                  aria-label={`Select group ${g.name}`}
+                  checked={allSelected}
+                  ref={(el) => {
+                    if (el) {
+                      el.indeterminate = someSelected;
+                    }
+                  }}
+                  onChange={() => toggleGroupSelection(g.id)}
+                  className="accent-[#1f6feb] rounded shrink-0"
                 />
-                <div className="min-w-0 flex-1">
-                  <div className="text-xs font-medium truncate" title={r.ownerName ? `${r.ownerName}/${r.name}` : r.name}>
-                    {r.name}
+                {g.color && (
+                  <span
+                    className="w-2 h-2 rounded-full shrink-0"
+                    style={{ backgroundColor: g.color }}
+                  />
+                )}
+                {renamingGroupId === g.id ? (
+                  <input
+                    type="text"
+                    value={renameDraft}
+                    onChange={(e) => setRenameDraft(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        void handleCommitRename(g);
+                      } else if (e.key === "Escape") {
+                        setRenamingGroupId(null);
+                        setRenameDraft("");
+                      }
+                    }}
+                    onBlur={() => void handleCommitRename(g)}
+                    autoFocus
+                    className="min-w-0 flex-1 text-xs px-1 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+                  />
+                ) : (
+                  <div className="min-w-0 flex-1 flex items-center gap-1 text-xs font-medium">
+                    <span className="truncate">{g.name}</span>
+                    <span className="text-[10px] text-[var(--text-muted)] shrink-0">({memberRepos.length})</span>
                   </div>
-                  <div className="text-[10px] text-[var(--text-muted)] truncate">
-                    {r.ownerName ? `${r.ownerName} • ` : ""}
-                    {r.sourceType === "remote" ? "Remote" : "Local"} • {formatRelativeSync(r.lastSyncedAt)}
-                  </div>
-                </div>
-                <div className={`flex items-center gap-1 ${busy ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`}>
-                  {busy ? (
+                )}
+                {renamingGroupId !== g.id && (
+                  <div className="flex items-center gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 shrink-0">
                     <button
-                      onClick={() => void api.cancelSync(r.id).catch((err) => setToast(String(err)))}
-                      title="Cancel sync"
-                      className="text-[#f85149]"
-                    >
-                      <XCircle className="w-3.5 h-3.5" />
-                    </button>
-                  ) : (
-                    <button
-                      onClick={() => void api.syncRepo(r.id).catch((err) => setToast(String(err)))}
-                      title="Sync"
+                      type="button"
+                      onClick={() => {
+                        if (memberIds.length > 0) {
+                          void api.syncRepos(memberIds).catch((err) => setToast(String(err)));
+                        }
+                      }}
+                      title="Sync group"
                       className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     >
-                      <RefreshCw className="w-3.5 h-3.5" />
+                      <RefreshCw className="w-3 h-3" />
                     </button>
-                  )}
-                  <button onClick={() => void handleRemoveRepo(r.id)} title="Remove" className="text-[var(--text-muted)] hover:text-[#f85149]">
-                    <Trash2 className="w-3.5 h-3.5" />
-                  </button>
-                </div>
-              </div>
-              {busy && (
-                <div className="mt-1 text-[10px] text-[#58a6ff] truncate">{prog.message}</div>
-              )}
-              {r.lastError && !busy && (
-                <div className="mt-1 space-y-1">
-                  <div className="flex items-center justify-between gap-1 text-[10px] text-[#f85149]">
-                    <span className="truncate" title={r.lastError}>{r.lastError}</span>
-                    {r.sourceType === "remote" && editingTokenRepoId !== r.id && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingTokenRepoId(r.id);
-                          setTokenDraft("");
-                        }}
-                        className="shrink-0 underline text-[#58a6ff]"
-                      >
-                        Token
-                      </button>
-                    )}
-                  </div>
-                  {r.sourceType === "remote" && editingTokenRepoId === r.id && (
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        void handleSaveToken(r.id);
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRenamingGroupId(g.id);
+                        setRenameDraft(g.name);
                       }}
-                      className="flex items-center gap-1"
+                      title="Rename group"
+                      className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     >
-                      <input
-                        type="password"
-                        value={tokenDraft}
-                        onChange={(e) => setTokenDraft(e.target.value)}
-                        onKeyDown={(e) => {
-                          if (e.key === "Escape") {
-                            setEditingTokenRepoId(null);
-                            setTokenDraft("");
-                          }
-                        }}
-                        placeholder="PAT (blank to clear)"
-                        aria-label={`Personal Access Token for ${r.name}`}
-                        autoFocus
-                        className="min-w-0 flex-1 text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
-                      />
-                      <button
-                        type="submit"
-                        disabled={savingToken}
-                        className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-[#238636] text-white disabled:opacity-50"
-                      >
-                        Save
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setEditingTokenRepoId(null);
-                          setTokenDraft("");
-                        }}
-                        className="shrink-0 text-[10px] px-1.5 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
-                      >
-                        Cancel
-                      </button>
-                    </form>
-                  )}
+                      <Pencil className="w-3 h-3" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void deleteRepoGroup(g.id)}
+                      title="Delete group"
+                      className="text-[var(--text-muted)] hover:text-[#f85149]"
+                    >
+                      <Trash2 className="w-3 h-3" />
+                    </button>
+                  </div>
+                )}
+              </div>
+
+              {!g.collapsed && memberRepos.length > 0 && (
+                <div className="pl-2 space-y-0.5">
+                  {memberRepos.map((r) => renderRepoRow(r, g.id, memberRepos))}
                 </div>
               )}
             </div>
           );
         })}
+
+        {sortedGroups.length > 0 && (
+          <div
+            data-testid="ungrouped-drop-zone"
+            onDragOver={(e) => {
+              const payload = readDragPayload(e.dataTransfer);
+              if (!payload || payload.kind !== "repo") return;
+              e.preventDefault();
+              setUngroupedHighlight(true);
+              setGroupDropHighlightId(null);
+            }}
+            onDragLeave={() => setUngroupedHighlight(false)}
+            onDrop={(e) => {
+              const payload = readDragPayload(e.dataTransfer);
+              if (!payload || payload.kind !== "repo") return;
+              e.preventDefault();
+              e.stopPropagation();
+              const nextOrder = [...ungroupedRepos.map((r) => r.id).filter((id) => id !== payload.id), payload.id];
+              clearDragState();
+              void moveRepos(null, nextOrder);
+            }}
+            className={`px-1 pt-2 pb-0.5 text-[10px] uppercase tracking-wider text-[var(--text-muted)] rounded border ${
+              ungroupedHighlight ? "border-[#58a6ff] bg-[#58a6ff]/10" : "border-transparent"
+            }`}
+          >
+            Ungrouped ({ungroupedRepos.length})
+          </div>
+        )}
+
+        <div className="space-y-0.5">
+          {ungroupedRepos.map((r) => renderRepoRow(r, null, ungroupedRepos))}
+        </div>
 
         {selectedRepoIds.length > 1 && (
           <div className="pt-2 px-1 flex gap-1">
