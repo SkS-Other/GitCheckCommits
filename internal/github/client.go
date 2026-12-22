@@ -118,17 +118,30 @@ func ParseProfileLogin(input string) (string, error) {
 	return candidate, nil
 }
 
-// FetchProfile loads a GitHub user's profile, repositories, and public activity.
+// FetchProfile loads a GitHub user's profile, repositories, and activity.
+// When token is provided and belongs to login, private repositories and events are included.
 func (c *Client) FetchProfile(ctx context.Context, login, token string) (ProfilePayload, error) {
 	var out ProfilePayload
 
 	userPath := "/users/" + url.PathEscape(login)
 	var rawUser ghUser
-	if status, err := c.getJSON(ctx, userPath, token, &rawUser); err != nil {
-		if status == http.StatusNotFound {
-			return out, fmt.Errorf("GitHub user %q not found", login)
+	isAuthedSelf := false
+
+	if strings.TrimSpace(token) != "" {
+		var authedUser ghUser
+		if _, err := c.getJSON(ctx, "/user", token, &authedUser); err == nil && strings.EqualFold(authedUser.Login, login) {
+			rawUser = authedUser
+			isAuthedSelf = true
 		}
-		return out, err
+	}
+
+	if !isAuthedSelf {
+		if status, err := c.getJSON(ctx, userPath, token, &rawUser); err != nil {
+			if status == http.StatusNotFound {
+				return out, fmt.Errorf("GitHub user %q not found", login)
+			}
+			return out, err
+		}
 	}
 
 	out.Profile = ProfileData{
@@ -147,6 +160,12 @@ func (c *Client) FetchProfile(ctx context.Context, login, token string) (Profile
 	}
 
 	reposPath := userPath + "/repos?per_page=100&sort=updated"
+	eventsPath := userPath + "/events/public?per_page=100"
+	if isAuthedSelf {
+		reposPath = "/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member"
+		eventsPath = userPath + "/events?per_page=100"
+	}
+
 	var rawRepos []ghRepo
 	if _, err := c.getJSON(ctx, reposPath, token, &rawRepos); err != nil {
 		return out, err
@@ -170,7 +189,6 @@ func (c *Client) FetchProfile(ctx context.Context, login, token string) (Profile
 		})
 	}
 
-	eventsPath := userPath + "/events/public?per_page=100"
 	var rawEvents []ghEvent
 	status, err := c.getJSON(ctx, eventsPath, token, &rawEvents)
 	if err != nil {
@@ -248,6 +266,9 @@ func aggregateEvents(events []ghEvent) []ActivityDay {
 			commits := len(ev.Payload.Commits)
 			if commits == 0 && ev.Payload.Size > 0 {
 				commits = ev.Payload.Size
+			}
+			if commits == 0 && ev.Payload.DistinctSize > 0 {
+				commits = ev.Payload.DistinctSize
 			}
 			b := ensureBucket(buckets, day)
 			b.Commits += commits
@@ -331,6 +352,7 @@ type ghEvent struct {
 }
 
 type ghEventPayload struct {
-	Size    int               `json:"size"`
-	Commits []json.RawMessage `json:"commits"`
+	Size         int               `json:"size"`
+	DistinctSize int               `json:"distinct_size"`
+	Commits      []json.RawMessage `json:"commits"`
 }

@@ -380,6 +380,30 @@ func (a *App) SetSelfGitHubProfile(profileID int64) error {
 	return a.store.SetSelfGitHubProfile(a.ctx, profileID)
 }
 
+func (a *App) UpdateGitHubProfileToken(profileID int64, token string) (store.GitHubProfileDetail, error) {
+	tok := strings.TrimSpace(token)
+	if tok == "" {
+		a.deleteGitHubProfileToken(profileID)
+		if err := a.store.UpdateGitHubProfileHasToken(a.ctx, profileID, false); err != nil {
+			return store.GitHubProfileDetail{}, err
+		}
+	} else {
+		if err := a.setGitHubProfileToken(profileID, tok); err != nil {
+			return store.GitHubProfileDetail{}, fmt.Errorf("failed to store GitHub token in OS keyring: %w", err)
+		}
+		if err := a.store.UpdateGitHubProfileHasToken(a.ctx, profileID, true); err != nil {
+			return store.GitHubProfileDetail{}, err
+		}
+	}
+	return a.SyncGitHubProfile(profileID)
+}
+
+func (a *App) TrackGitHubProfileRepo(profileID int64, cloneURL, repoName string) (store.Repository, error) {
+	token := a.getGitHubProfileToken(profileID)
+	r, err := a.repoMgr.AddRemote(a.ctx, cloneURL, repoName, token)
+	return r, friendlyRepoError(err)
+}
+
 func (a *App) RemoveGitHubProfile(profileID int64) error {
 	if err := a.store.DeleteGitHubProfile(a.ctx, profileID); err != nil {
 		return err

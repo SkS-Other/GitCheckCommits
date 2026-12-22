@@ -237,6 +237,11 @@ func (s *Store) UpdateGitHubProfileError(ctx context.Context, profileID int64, e
 	return err
 }
 
+func (s *Store) UpdateGitHubProfileHasToken(ctx context.Context, profileID int64, hasToken bool) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE github_profiles SET has_token = ? WHERE id = ?`, boolToInt(hasToken), profileID)
+	return err
+}
+
 func (s *Store) GetGitHubProfileDetail(ctx context.Context, profileID int64) (GitHubProfileDetail, error) {
 	prof, err := s.GetGitHubProfile(ctx, profileID)
 	if err != nil {

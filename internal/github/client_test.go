@@ -160,8 +160,11 @@ func TestFetchProfileSuccess(t *testing.T) {
 		t.Fatalf("FetchProfile returned error: %v", err)
 	}
 
-	if len(gotPaths) != 3 {
-		t.Fatalf("expected 3 HTTP calls, got %d: %v", len(gotPaths), gotPaths)
+	if len(gotPaths) != 4 {
+		t.Fatalf("expected 4 HTTP calls (including /user fallback), got %d: %v", len(gotPaths), gotPaths)
+	}
+	if gotPaths[0] != "/user" {
+		t.Errorf("expected first request to /user, got %q", gotPaths[0])
 	}
 	for i := range gotPaths {
 		if gotAccepts[i] != "application/vnd.github+json" {
@@ -204,6 +207,93 @@ func TestFetchProfileSuccess(t *testing.T) {
 	}
 	if payload.Activity[1] != (ActivityDay{DayBucket: "2026-12-21", Commits: 3, PRs: 0, Issues: 1}) {
 		t.Fatalf("unexpected activity[1]: %+v", payload.Activity[1])
+	}
+}
+
+func TestFetchProfileAuthenticatedSelfIncludesPrivateReposAndEvents(t *testing.T) {
+	var gotPaths []string
+	var gotAuths []string
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotPaths = append(gotPaths, r.URL.RequestURI())
+		gotAuths = append(gotAuths, r.Header.Get("Authorization"))
+
+		w.Header().Set("Content-Type", "application/json")
+		switch r.URL.Path {
+		case "/user":
+			_, _ = w.Write([]byte(`{
+				"login": "KRL76",
+				"name": "Kirill",
+				"public_repos": 10,
+				"followers": 3,
+				"following": 2
+			}`))
+		case "/user/repos":
+			q := r.URL.Query()
+			if q.Get("per_page") != "100" || q.Get("sort") != "updated" || q.Get("affiliation") != "owner,collaborator,organization_member" {
+				t.Errorf("unexpected /user/repos query: %s", r.URL.RawQuery)
+			}
+			_, _ = w.Write([]byte(`[
+				{
+					"name": "private-app",
+					"full_name": "KRL76/private-app",
+					"description": "Secret project",
+					"language": "Go",
+					"stargazers_count": 1,
+					"private": true,
+					"fork": false,
+					"clone_url": "https://github.com/KRL76/private-app.git",
+					"html_url": "https://github.com/KRL76/private-app"
+				}
+			]`))
+		case "/users/krl76/events":
+			if r.URL.Query().Get("per_page") != "100" {
+				t.Errorf("unexpected events query: %s", r.URL.RawQuery)
+			}
+			_, _ = w.Write([]byte(`[
+				{
+					"type": "PushEvent",
+					"created_at": "2026-12-22T12:00:00Z",
+					"payload": {
+						"size": 0,
+						"distinct_size": 4,
+						"commits": []
+					}
+				}
+			]`))
+		default:
+			t.Errorf("unexpected request path: %s", r.URL.Path)
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	client := &Client{BaseURL: srv.URL}
+	payload, err := client.FetchProfile(context.Background(), "krl76", "ghp_secret")
+	if err != nil {
+		t.Fatalf("FetchProfile returned error: %v", err)
+	}
+
+	if len(gotPaths) != 3 {
+		t.Fatalf("expected 3 HTTP calls, got %d: %v", len(gotPaths), gotPaths)
+	}
+	if gotPaths[0] != "/user" || gotPaths[1] != "/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member" || gotPaths[2] != "/users/krl76/events?per_page=100" {
+		t.Fatalf("unexpected request paths: %v", gotPaths)
+	}
+	for i, auth := range gotAuths {
+		if auth != "Bearer ghp_secret" {
+			t.Errorf("request %d Authorization = %q, want Bearer ghp_secret", i, auth)
+		}
+	}
+
+	if payload.Profile.Login != "KRL76" || payload.Profile.DisplayName != "Kirill" {
+		t.Fatalf("unexpected profile: %+v", payload.Profile)
+	}
+	if len(payload.Repos) != 1 || !payload.Repos[0].IsPrivate || payload.Repos[0].RepoName != "private-app" {
+		t.Fatalf("expected 1 private repo, got: %+v", payload.Repos)
+	}
+	if len(payload.Activity) != 1 || payload.Activity[0] != (ActivityDay{DayBucket: "2026-12-22", Commits: 4}) {
+		t.Fatalf("expected distinct_size commits=4, got: %+v", payload.Activity)
 	}
 }
 
