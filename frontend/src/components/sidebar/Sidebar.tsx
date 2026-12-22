@@ -190,6 +190,7 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
   };
 
   const handleCommitRename = async (group: RepoGroup) => {
+    if (renamingGroupId !== group.id) return;
     const trimmed = renameDraft.trim();
     setRenamingGroupId(null);
     setRenameDraft("");
@@ -246,13 +247,14 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
           if (!payload || payload.kind !== "repo" || payload.id === r.id) return;
           e.preventDefault();
           e.stopPropagation();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
           const edge = computeDropEdge(e.clientY, e.currentTarget);
           setRepoDropTarget({ repoId: r.id, edge });
           setGroupDropHighlightId(null);
           setUngroupedHighlight(false);
         }}
-        onDragLeave={() => {
-          if (repoDropTarget?.repoId === r.id) {
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null) && repoDropTarget?.repoId === r.id) {
             setRepoDropTarget(null);
           }
         }}
@@ -575,6 +577,7 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
                 const payload = readDragPayload(e.dataTransfer);
                 if (!payload || payload.kind !== "repo") return;
                 e.preventDefault();
+                if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
                 setGroupDropHighlightId(g.id);
                 setUngroupedHighlight(false);
               }}
@@ -614,19 +617,21 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
                   if (payload.kind === "repo") {
                     e.preventDefault();
                     e.stopPropagation();
+                    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
                     setGroupDropHighlightId(g.id);
                     setGroupReorderTarget(null);
                     setRepoDropTarget(null);
                   } else if (payload.kind === "group" && payload.id !== g.id) {
                     e.preventDefault();
                     e.stopPropagation();
+                    if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
                     const edge = computeDropEdge(e.clientY, e.currentTarget);
                     setGroupReorderTarget({ groupId: g.id, edge });
                     setGroupDropHighlightId(null);
                   }
                 }}
-                onDragLeave={() => {
-                  if (groupReorderTarget?.groupId === g.id) {
+                onDragLeave={(e) => {
+                  if (!e.currentTarget.contains(e.relatedTarget as Node | null) && groupReorderTarget?.groupId === g.id) {
                     setGroupReorderTarget(null);
                   }
                 }}
@@ -766,6 +771,7 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
               const payload = readDragPayload(e.dataTransfer);
               if (!payload || payload.kind !== "repo") return;
               e.preventDefault();
+              if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
               setUngroupedHighlight(true);
               setGroupDropHighlightId(null);
             }}

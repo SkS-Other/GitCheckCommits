@@ -245,14 +245,18 @@ export const useAppStore = create<AppStoreState>((set, get) => {
   createRepoGroup: async (name, color = "", memberRepoIds = []) => {
     const trimmed = name.trim();
     if (!trimmed) return null;
+    let created: RepoGroup | null = null;
     try {
-      const created = await api.createRepoGroup(trimmed, color);
+      created = await api.createRepoGroup(trimmed, color);
       if (memberRepoIds.length > 0) {
         await api.moveRepos(created.id, memberRepoIds);
       }
       await get().refreshRepos();
       return created;
     } catch (err) {
+      if (created) {
+        await get().refreshRepos();
+      }
       set({ toast: String(err) });
       return null;
     }
@@ -265,9 +269,12 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     const nextName = patch.name !== undefined ? patch.name.trim() : existing.name;
     if (!nextName) return;
     const next: RepoGroup = {
-      ...existing,
-      ...patch,
+      id: existing.id,
       name: nextName,
+      color: patch.color ?? existing.color,
+      collapsed: patch.collapsed ?? existing.collapsed,
+      sortOrder: existing.sortOrder,
+      createdAt: existing.createdAt,
     };
     set({ repoGroups: snapshot.map((g) => (g.id === id ? next : g)) });
     try {

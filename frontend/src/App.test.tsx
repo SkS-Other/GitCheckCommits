@@ -6,6 +6,7 @@ vi.mock("./api/client", () => ({
     checkGitAvailable: vi.fn().mockResolvedValue({ available: true, version: "git 2.50", binaryPath: "git" }),
     getSettings: vi.fn().mockResolvedValue({ theme: "dark", avatarsOnlineEnabled: false, gitBinaryPath: "" }),
     listRepos: vi.fn().mockResolvedValue([]),
+    listRepoGroups: vi.fn().mockResolvedValue([]),
     listWorkspaces: vi.fn().mockResolvedValue([]),
     listAliases: vi.fn().mockResolvedValue({ groups: [], ungrouped: [], suggestions: [] }),
     listNoiseRules: vi.fn().mockResolvedValue([]),
@@ -42,6 +43,7 @@ describe("App empty state and banners", () => {
     vi.mocked(api.checkGitAvailable).mockResolvedValue({ available: true, version: "git 2.50", binaryPath: "git" });
     vi.mocked(api.getSettings).mockResolvedValue({ theme: "dark", avatarsOnlineEnabled: false, gitBinaryPath: "" });
     vi.mocked(api.listRepos).mockResolvedValue([]);
+    vi.mocked(api.listRepoGroups).mockResolvedValue([]);
     vi.mocked(api.listWorkspaces).mockResolvedValue([]);
     vi.mocked(api.listAliases).mockResolvedValue({ groups: [], ungrouped: [], suggestions: [] });
     vi.mocked(api.listNoiseRules).mockResolvedValue([]);
@@ -51,6 +53,7 @@ describe("App empty state and banners", () => {
       gitStatus: null,
       settings: { theme: "dark", avatarsOnlineEnabled: false, gitBinaryPath: "" },
       repos: [],
+      repoGroups: [],
       selectedRepoIds: [],
       workspaces: [],
       branches: [],
