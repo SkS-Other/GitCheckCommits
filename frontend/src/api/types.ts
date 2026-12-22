@@ -16,6 +16,17 @@ export interface Repository {
   hasToken: boolean;
   lastSyncedAt: number | null;
   lastError: string;
+  groupId?: number | null;
+  sortOrder?: number;
+  createdAt: number;
+}
+
+export interface RepoGroup {
+  id: number;
+  name: string;
+  color: string;
+  collapsed: boolean;
+  sortOrder: number;
   createdAt: number;
 }
 

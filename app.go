@@ -188,6 +188,34 @@ func (a *App) DeleteWorkspace(id int64) error {
 	return a.store.DeleteWorkspace(a.ctx, id)
 }
 
+func (a *App) ListRepoGroups() ([]store.RepoGroup, error) {
+	return a.store.ListRepoGroups(a.ctx)
+}
+
+func (a *App) CreateRepoGroup(name string, color string) (store.RepoGroup, error) {
+	return a.store.CreateRepoGroup(a.ctx, name, color)
+}
+
+func (a *App) UpdateRepoGroup(id int64, name string, color string, collapsed bool) error {
+	return a.store.UpdateRepoGroup(a.ctx, id, name, color, collapsed)
+}
+
+func (a *App) DeleteRepoGroup(id int64) error {
+	return a.store.DeleteRepoGroup(a.ctx, id)
+}
+
+func (a *App) ReorderRepoGroups(groupIDs []int64) error {
+	return a.store.ReorderRepoGroups(a.ctx, groupIDs)
+}
+
+func (a *App) MoveRepos(groupID *int64, orderedRepoIDs []int64) error {
+	return a.store.MoveRepos(a.ctx, groupID, orderedRepoIDs)
+}
+
+func (a *App) AutoGroupReposByOwner() (int, error) {
+	return a.store.AutoGroupReposByOwner(a.ctx)
+}
+
 func (a *App) GetDashboard(q analytics.AnalyticsQuery) (analytics.DashboardResponse, error) {
 	return a.analytics.GetDashboard(a.ctx, q)
 }

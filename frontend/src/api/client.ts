@@ -9,6 +9,7 @@ import type {
   DashboardResponse,
   GitStatus,
   NoiseRule,
+  RepoGroup,
   Repository,
   SyncProgress,
   Workspace,
@@ -33,6 +34,15 @@ export const api = {
   listWorkspaces: () => b.ListWorkspaces() as Promise<Workspace[]>,
   saveWorkspace: (ws: Omit<Workspace, "createdAt">) => b.SaveWorkspace(ws) as Promise<Workspace>,
   deleteWorkspace: (id: number) => b.DeleteWorkspace(id) as Promise<void>,
+  listRepoGroups: () => b.ListRepoGroups() as Promise<RepoGroup[]>,
+  createRepoGroup: (name: string, color: string) => b.CreateRepoGroup(name, color) as Promise<RepoGroup>,
+  updateRepoGroup: (id: number, name: string, color: string, collapsed: boolean) =>
+    b.UpdateRepoGroup(id, name, color, collapsed) as Promise<void>,
+  deleteRepoGroup: (id: number) => b.DeleteRepoGroup(id) as Promise<void>,
+  reorderRepoGroups: (groupIds: number[]) => b.ReorderRepoGroups(groupIds) as Promise<void>,
+  moveRepos: (groupId: number | null, orderedRepoIds: number[]) =>
+    b.MoveRepos(groupId, orderedRepoIds) as Promise<void>,
+  autoGroupReposByOwner: () => b.AutoGroupReposByOwner() as Promise<number>,
   getDashboard: (q: AnalyticsQuery) => b.GetDashboard(q) as Promise<DashboardResponse>,
   getContributorDetail: (q: AnalyticsQuery & { authorKey: string; searchText: string }) =>
     b.GetContributorDetail(q) as Promise<ContributorDetailResponse>,
