@@ -5,7 +5,9 @@ import (
 	"encoding/base64"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"time"
@@ -18,7 +20,8 @@ import (
 	"github.com/krl76/GitCheckCommits/internal/keyring"
 	"github.com/krl76/GitCheckCommits/internal/repo"
 	"github.com/krl76/GitCheckCommits/internal/store"
-	"github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/krl76/GitCheckCommits/internal/updater"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 type AddRemoteRepoRequest struct {
@@ -37,6 +40,7 @@ type AppSettings struct {
 	Theme                string `json:"theme"`
 	AvatarsOnlineEnabled bool   `json:"avatarsOnlineEnabled"`
 	GitBinaryPath        string `json:"gitBinaryPath"`
+	AutoCheckUpdates     bool   `json:"autoCheckUpdates"`
 }
 
 type App struct {
@@ -93,16 +97,16 @@ func (a *App) startup(ctx context.Context) {
 	a.tokens = tokens
 	a.analytics = analytics.NewEngine(st)
 	a.emitEvent = func(name string, data any) {
-		runtime.EventsEmit(a.ctx, name, data)
+		wailsruntime.EventsEmit(a.ctx, name, data)
 	}
 	a.openDialog = func() (string, error) {
-		return runtime.OpenDirectoryDialog(a.ctx, runtime.OpenDialogOptions{Title: "Select Git Repository Folder"})
+		return wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{Title: "Select Git Repository Folder"})
 	}
 	a.saveDialog = func(defaultName, pattern string) (string, error) {
-		return runtime.SaveFileDialog(a.ctx, runtime.SaveDialogOptions{
+		return wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
 			Title:           "Export Report",
 			DefaultFilename: defaultName,
-			Filters:         []runtime.FileFilter{{DisplayName: pattern, Pattern: pattern}},
+			Filters:         []wailsruntime.FileFilter{{DisplayName: pattern, Pattern: pattern}},
 		})
 	}
 	a.repoMgr = repo.NewManager(st, runner, tokens, filepath.Join(appDir, "repos"), func(p repo.SyncProgress) {
@@ -469,10 +473,12 @@ func (a *App) GetSettings() (AppSettings, error) {
 	}
 	avatars, _ := a.store.GetSetting(a.ctx, "avatars_online_enabled")
 	gitBin, _ := a.store.GetSetting(a.ctx, "git_binary_path")
+	autoCheck, _ := a.store.GetSetting(a.ctx, "auto_check_updates")
 	return AppSettings{
 		Theme:                theme,
 		AvatarsOnlineEnabled: avatars != "false",
 		GitBinaryPath:        gitBin,
+		AutoCheckUpdates:     autoCheck != "false",
 	}, nil
 }
 
@@ -490,7 +496,80 @@ func (a *App) SaveSettings(s AppSettings) error {
 	if err := a.store.SetSetting(a.ctx, "git_binary_path", s.GitBinaryPath); err != nil {
 		return err
 	}
+	ac := "false"
+	if s.AutoCheckUpdates {
+		ac = "true"
+	}
+	if err := a.store.SetSetting(a.ctx, "auto_check_updates", ac); err != nil {
+		return err
+	}
 	a.runner.SetBinary(s.GitBinaryPath)
+	return nil
+}
+
+func (a *App) GetAppVersion() string {
+	return updater.AppVersion
+}
+
+func (a *App) CheckForUpdate() (updater.UpdateInfo, error) {
+	client := &updater.Client{}
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	return client.CheckForUpdate(ctx, updater.AppVersion)
+}
+
+func (a *App) InstallUpdate(info updater.UpdateInfo) error {
+	if info.AssetURL == "" {
+		if a.ctx != nil && info.ReleaseURL != "" {
+			wailsruntime.BrowserOpenURL(a.ctx, info.ReleaseURL)
+		}
+		return nil
+	}
+
+	tmpDir, err := os.MkdirTemp("", "gitcheckcommits-update-*")
+	if err != nil {
+		return fmt.Errorf("failed to create temp directory: %w", err)
+	}
+	assetName := info.AssetName
+	if assetName == "" {
+		assetName = updater.ExpectedAssetName(runtime.GOOS, runtime.GOARCH)
+	}
+	if assetName == "" {
+		assetName = "update-asset"
+	}
+	tmpPath := filepath.Join(tmpDir, assetName)
+
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	client := &updater.Client{}
+	if err := client.DownloadAndVerify(ctx, info.AssetURL, info.ChecksumsURL, assetName, tmpPath); err != nil {
+		return err
+	}
+
+	if runtime.GOOS == "windows" {
+		currentExe, err := os.Executable()
+		if err != nil {
+			return fmt.Errorf("failed to resolve current executable: %w", err)
+		}
+		if err := updater.ApplyWindowsUpdate(currentExe, tmpPath); err != nil {
+			return err
+		}
+		if err := exec.Command(currentExe).Start(); err != nil {
+			return fmt.Errorf("failed to relaunch updated application: %w", err)
+		}
+		if a.ctx != nil {
+			wailsruntime.Quit(a.ctx)
+		}
+		return nil
+	}
+
+	if a.ctx != nil && info.ReleaseURL != "" {
+		wailsruntime.BrowserOpenURL(a.ctx, info.ReleaseURL)
+	}
 	return nil
 }
 

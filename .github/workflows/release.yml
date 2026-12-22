@@ -95,11 +95,11 @@ jobs:
 
       - name: Build Wails binary (Linux)
         if: runner.os == 'Linux'
-        run: wails build -s -platform ${{ matrix.platform }} -tags webkit2_41
+        run: wails build -s -platform ${{ matrix.platform }} -tags webkit2_41 -ldflags "-X github.com/krl76/GitCheckCommits/internal/updater.AppVersion=${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}"
 
       - name: Build Wails binary (Windows / macOS)
         if: runner.os != 'Linux'
-        run: wails build -s -platform ${{ matrix.platform }}
+        run: wails build -s -platform ${{ matrix.platform }} -ldflags "-X github.com/krl76/GitCheckCommits/internal/updater.AppVersion=${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}"
 
       - name: Package release asset (Windows)
         if: runner.os == 'Windows'
