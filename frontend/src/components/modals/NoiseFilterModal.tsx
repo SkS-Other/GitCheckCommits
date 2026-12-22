@@ -3,10 +3,12 @@ import { X, Plus, Trash2, RotateCcw } from "lucide-react";
 import { api } from "../../api/client";
 import type { NoiseRule } from "../../api/types";
 import { useAppStore } from "../../store/useAppStore";
+import { useT } from "../../i18n";
 import { formatCount } from "../../utils/format";
 import { useEscapeKey } from "./useEscapeKey";
 
 export function NoiseFilterModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useT();
   const [rules, setRules] = useState<NoiseRule[]>([]);
   const [newPattern, setNewPattern] = useState("");
   const { dashboard, hideNoiseOnlyCommits, setHideNoiseOnlyCommits, refreshDashboard, setToast } = useAppStore();
@@ -67,15 +69,15 @@ export function NoiseFilterModal({ open, onClose }: { open: boolean; onClose: ()
         className="w-full max-w-xl max-h-[85vh] rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] flex flex-col"
       >
         <div className="p-4 border-b border-[var(--border-default)] flex items-center justify-between">
-          <h2 className="text-sm font-semibold">Noise Filter Rules</h2>
+          <h2 className="text-sm font-semibold">{t("noiseFilterRulesTitle")}</h2>
           <div className="flex items-center gap-2">
             <button
               onClick={() => void handleReset()}
               className="text-xs px-2 py-1 rounded border border-[var(--border-default)] flex items-center gap-1"
             >
-              <RotateCcw className="w-3 h-3" /> Reset presets
+              <RotateCcw className="w-3 h-3" /> {t("resetPresets")}
             </button>
-            <button onClick={onClose} aria-label="Close" className="p-1 rounded hover:bg-[var(--bg-elevated)]">
+            <button onClick={onClose} aria-label={t("close")} className="p-1 rounded hover:bg-[var(--bg-elevated)]">
               <X className="w-4 h-4" />
             </button>
           </div>
@@ -84,7 +86,7 @@ export function NoiseFilterModal({ open, onClose }: { open: boolean; onClose: ()
         <div className="p-4 space-y-4 overflow-y-auto text-xs">
           {dashboard && (
             <div className="p-2.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-muted)]">
-              Current window impact: <b>{formatCount(dashboard.noiseImpact.excludedFiles)}</b> file changes excluded (
+              {t("currentWindowImpact")} <b>{formatCount(dashboard.noiseImpact.excludedFiles)}</b> {t("fileChangesExcluded")} (
               <span className="text-[var(--stat-add)]">+{formatCount(dashboard.noiseImpact.excludedAdditions)}</span> /{" "}
               <span className="text-[var(--stat-del)]">-{formatCount(dashboard.noiseImpact.excludedDeletions)}</span>)
             </div>
@@ -97,7 +99,7 @@ export function NoiseFilterModal({ open, onClose }: { open: boolean; onClose: ()
               onChange={(e) => setHideNoiseOnlyCommits(e.target.checked)}
               className="accent-[#1f6feb]"
             />
-            <span>Hide commits that touch only noise-filtered files</span>
+            <span>{t("hideNoiseOnlyCommits")}</span>
           </label>
 
           <div className="flex gap-2">
@@ -105,11 +107,11 @@ export function NoiseFilterModal({ open, onClose }: { open: boolean; onClose: ()
               value={newPattern}
               onChange={(e) => setNewPattern(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && addPattern()}
-              placeholder="Add glob pattern (e.g. docs/generated/** or *.snap)"
+              placeholder={t("addGlobPatternPlaceholder")}
               className="flex-1 px-2.5 py-1.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] font-mono"
             />
             <button onClick={addPattern} className="px-3 py-1.5 rounded bg-[#238636] text-white flex items-center gap-1">
-              <Plus className="w-3.5 h-3.5" /> Add
+              <Plus className="w-3.5 h-3.5" /> {t("add")}
             </button>
           </div>
 

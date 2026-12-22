@@ -1,12 +1,14 @@
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { useAppStore } from "../../store/useAppStore";
+import { useT } from "../../i18n";
 import { formatCount } from "../../utils/format";
 import { ContributorCard } from "./ContributorCard";
 
 const PAGE_SIZE = 30;
 
 export function ContributorGrid({ onOpenAliases }: { onOpenAliases: () => void }) {
+  const t = useT();
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const {
     dashboard,
@@ -32,10 +34,10 @@ export function ContributorGrid({ onOpenAliases }: { onOpenAliases: () => void }
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="text-xs text-[var(--text-muted)] flex flex-wrap items-center gap-3">
           <span>
-            <b className="text-[var(--text-primary)]">{dashboard.contributors.length}</b> contributors
+            <b className="text-[var(--text-primary)]">{dashboard.contributors.length}</b> {t("contributorsLower")}
           </span>
           <span>
-            <b className="text-[var(--text-primary)]">{formatCount(dashboard.totalCommits)}</b> commits
+            <b className="text-[var(--text-primary)]">{formatCount(dashboard.totalCommits)}</b> {t("commitsLower")}
           </span>
           <span className="text-[var(--stat-add)] font-medium">{formatCount(dashboard.totalAdditions)} ++</span>
           <span className="text-[var(--stat-del)] font-medium">{formatCount(dashboard.totalDeletions)} --</span>
@@ -46,7 +48,7 @@ export function ContributorGrid({ onOpenAliases }: { onOpenAliases: () => void }
           <input
             value={searchAuthor}
             onChange={(e) => setSearchAuthor(e.target.value)}
-            placeholder="Filter contributors..."
+            placeholder={t("filterContributorsPlaceholder")}
             className="pl-8 pr-3 py-1 text-xs rounded-md bg-[var(--bg-surface)] border border-[var(--border-default)] w-56"
           />
         </div>
@@ -54,7 +56,7 @@ export function ContributorGrid({ onOpenAliases }: { onOpenAliases: () => void }
 
       {shown.length === 0 ? (
         <div className="rounded-lg border border-dashed border-[var(--border-default)] p-10 text-center text-sm text-[var(--text-muted)]">
-          No contributions found in the selected range or filters.
+          {t("noContributionsFound")}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
@@ -81,7 +83,7 @@ export function ContributorGrid({ onOpenAliases }: { onOpenAliases: () => void }
             onClick={() => setVisibleCount((v) => v + PAGE_SIZE)}
             className="px-4 py-1.5 text-xs rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)]"
           >
-            Show more ({remaining} remaining)
+            {t("showMore")} ({remaining} {t("remaining")})
           </button>
         </div>
       )}

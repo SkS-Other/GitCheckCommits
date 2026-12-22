@@ -2,9 +2,11 @@ import { useEffect, useState } from "react";
 import { X } from "lucide-react";
 import { api } from "../../api/client";
 import { useAppStore } from "../../store/useAppStore";
+import { useT } from "../../i18n";
 import { useEscapeKey } from "./useEscapeKey";
 
 export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () => void }) {
+  const t = useT();
   const [url, setUrl] = useState("");
   const [name, setName] = useState("");
   const [token, setToken] = useState("");
@@ -49,39 +51,39 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
         className="w-full max-w-md rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] p-5 space-y-4"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold">Add Remote Git Repository</h2>
-          <button type="button" onClick={onClose} aria-label="Close" className="p-1 rounded hover:bg-[var(--bg-elevated)]">
+          <h2 className="text-sm font-semibold">{t("addRemoteTitle")}</h2>
+          <button type="button" onClick={onClose} aria-label={t("close")} className="p-1 rounded hover:bg-[var(--bg-elevated)]">
             <X className="w-4 h-4" />
           </button>
         </div>
 
         <div className="space-y-3 text-xs">
           <div>
-            <label className="block mb-1 text-[var(--text-muted)]">Repository URL (HTTPS or SSH)</label>
+            <label className="block mb-1 text-[var(--text-muted)]">{t("repoUrlLabel")}</label>
             <input
               required
               value={url}
               onChange={(e) => setUrl(e.target.value)}
-              placeholder="https://github.com/owner/repo.git or git@github.com:owner/repo.git"
+              placeholder={t("repoUrlPlaceholder")}
               className="w-full px-3 py-2 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
             />
           </div>
           <div>
-            <label className="block mb-1 text-[var(--text-muted)]">Display Name (optional)</label>
+            <label className="block mb-1 text-[var(--text-muted)]">{t("displayNameOptional")}</label>
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="Auto-detected from URL"
+              placeholder={t("autoDetectedFromUrl")}
               className="w-full px-3 py-2 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
             />
           </div>
           <div>
-            <label className="block mb-1 text-[var(--text-muted)]">Personal Access Token (optional, stored in OS keyring)</label>
+            <label className="block mb-1 text-[var(--text-muted)]">{t("patOptionalLabel")}</label>
             <input
               type="password"
               value={token}
               onChange={(e) => setToken(e.target.value)}
-              placeholder="Leave empty to use SSH agent or Git Credential Manager"
+              placeholder={t("patPlaceholder")}
               className="w-full px-3 py-2 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
             />
           </div>
@@ -90,10 +92,10 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
 
         <div className="flex justify-end gap-2 text-xs">
           <button type="button" onClick={onClose} className="px-3 py-1.5 rounded border border-[var(--border-default)]">
-            Cancel
+            {t("cancel")}
           </button>
           <button type="submit" disabled={busy} className="px-3 py-1.5 rounded bg-[#238636] text-white font-medium disabled:opacity-50">
-            {busy ? "Adding..." : "Clone & Index"}
+            {busy ? t("adding") : t("cloneAndIndex")}
           </button>
         </div>
       </form>

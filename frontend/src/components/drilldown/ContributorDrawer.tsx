@@ -3,12 +3,14 @@ import { X, ChevronDown, ChevronRight, Search } from "lucide-react";
 import { api } from "../../api/client";
 import type { ContributorDetailResponse } from "../../api/types";
 import { useAppStore } from "../../store/useAppStore";
+import { useT } from "../../i18n";
 import { formatCount, formatShortDate } from "../../utils/format";
 import { AuthorAvatar } from "../common/AuthorAvatar";
 import { LanguageChart } from "../charts/LanguageChart";
 import { useEscapeKey } from "../modals/useEscapeKey";
 
 export function ContributorDrawer() {
+  const t = useT();
   const { activeAuthorKey, setActiveAuthorKey, buildQuery, settings, dashboard, setToast } = useAppStore();
   const [tab, setTab] = useState<"commits" | "files" | "languages">("commits");
   const [search, setSearch] = useState("");
@@ -95,7 +97,7 @@ export function ContributorDrawer() {
                 <h2 className="text-base font-semibold">{detail.summary.displayName}</h2>
                 <div className="text-xs text-[var(--text-muted)]">{detail.summary.primaryEmail}</div>
                 <div className="text-xs flex gap-3 mt-1">
-                  <span>{formatCount(detail.summary.commits)} commits</span>
+                  <span>{formatCount(detail.summary.commits)} {t("commitsLower")}</span>
                   <span className="text-[var(--stat-add)]">{formatCount(detail.summary.additions)} ++</span>
                   <span className="text-[var(--stat-del)]">{formatCount(detail.summary.deletions)} --</span>
                 </div>
@@ -106,7 +108,7 @@ export function ContributorDrawer() {
                         key={rb.repoId}
                         className="text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-default)] text-[var(--text-muted)]"
                       >
-                        {rb.repoName}: {rb.commits} commits (+{formatCount(rb.additions)} / -{formatCount(rb.deletions)})
+                        {rb.repoName}: {rb.commits} {t("commitsLower")} (+{formatCount(rb.additions)} / -{formatCount(rb.deletions)})
                       </span>
                     ))}
                   </div>
@@ -114,13 +116,13 @@ export function ContributorDrawer() {
               </div>
             </div>
           ) : error ? (
-            <div className="text-sm text-[#f85149]">Failed to load contributor</div>
+            <div className="text-sm text-[#f85149]">{t("failedToLoadContributor")}</div>
           ) : (
-            <div className="text-sm text-[var(--text-muted)]">Loading contributor...</div>
+            <div className="text-sm text-[var(--text-muted)]">{t("loadingContributor")}</div>
           )}
           <button
             onClick={() => setActiveAuthorKey(null)}
-            aria-label="Close"
+            aria-label={t("close")}
             className="p-1.5 rounded hover:bg-[var(--bg-elevated)]"
           >
             <X className="w-4 h-4" />
@@ -128,15 +130,15 @@ export function ContributorDrawer() {
         </div>
 
         <div className="px-4 border-b border-[var(--border-default)] flex gap-4 text-xs">
-          {(["commits", "files", "languages"] as const).map((t) => (
+          {(["commits", "files", "languages"] as const).map((tabKey) => (
             <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`py-2.5 border-b-2 capitalize font-medium ${
-                tab === t ? "border-[#1f6feb] text-[var(--text-primary)]" : "border-transparent text-[var(--text-muted)]"
+              key={tabKey}
+              onClick={() => setTab(tabKey)}
+              className={`py-2.5 border-b-2 font-medium ${
+                tab === tabKey ? "border-[#1f6feb] text-[var(--text-primary)]" : "border-transparent text-[var(--text-muted)]"
               }`}
             >
-              {t === "files" ? "Files & Directories" : t}
+              {tabKey === "commits" ? t("tabCommits") : tabKey === "files" ? t("tabFiles") : t("tabLanguages")}
             </button>
           ))}
         </div>
@@ -148,13 +150,13 @@ export function ContributorDrawer() {
               <input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search commit message or SHA..."
+                placeholder={t("searchCommitPlaceholder")}
                 className="w-full pl-8 pr-3 py-1.5 text-xs rounded-md bg-[var(--bg-surface)] border border-[var(--border-default)]"
               />
             </div>
           )}
 
-          {loading && <div className="text-xs text-[var(--text-muted)]">Loading...</div>}
+          {loading && <div className="text-xs text-[var(--text-muted)]">{t("loading")}</div>}
 
           {!loading && error && (
             <div className="p-3 rounded-md border border-[#f85149]/60 bg-[#f85149]/10 text-xs text-[#f85149]">
@@ -197,7 +199,7 @@ export function ContributorDrawer() {
                               <span className="font-mono truncate">{f.filePath}</span>
                               <span className="shrink-0 font-mono">
                                 {f.isBinary ? (
-                                  <span className="text-[var(--text-muted)]">binary</span>
+                                  <span className="text-[var(--text-muted)]">{t("binary")}</span>
                                 ) : (
                                   <>
                                     <span className="text-[var(--stat-add)] mr-1.5">+{f.additions}</span>
@@ -218,13 +220,13 @@ export function ContributorDrawer() {
           {!loading && detail && tab === "files" && (
             <div className="space-y-5 text-xs">
               <div>
-                <h3 className="font-semibold mb-2">Top Directories</h3>
+                <h3 className="font-semibold mb-2">{t("topDirectories")}</h3>
                 <div className="space-y-1.5">
                   {detail.topDirectories.map((d) => (
                     <div key={d.path} className="flex items-center justify-between px-2.5 py-1.5 rounded bg-[var(--bg-surface)] border border-[var(--border-default)]">
                       <span className="font-mono truncate">{d.path}</span>
                       <div className="flex gap-3 shrink-0">
-                        <span className="text-[var(--text-muted)]">{d.commits} commits</span>
+                        <span className="text-[var(--text-muted)]">{d.commits} {t("commitsLower")}</span>
                         <span className="text-[var(--stat-add)]">+{formatCount(d.additions)}</span>
                         <span className="text-[var(--stat-del)]">-{formatCount(d.deletions)}</span>
                       </div>
@@ -234,7 +236,7 @@ export function ContributorDrawer() {
               </div>
 
               <div>
-                <h3 className="font-semibold mb-2">Top Files</h3>
+                <h3 className="font-semibold mb-2">{t("topFiles")}</h3>
                 <div className="space-y-1">
                   {detail.topFiles.map((f) => (
                     <div key={f.path} className="flex items-center justify-between px-2.5 py-1.5 rounded border border-[var(--border-default)]">

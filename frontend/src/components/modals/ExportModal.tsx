@@ -3,6 +3,7 @@ import { toPng } from "html-to-image";
 import type * as echarts from "echarts";
 import { api } from "../../api/client";
 import { useAppStore } from "../../store/useAppStore";
+import { useT } from "../../i18n";
 import { useEscapeKey } from "./useEscapeKey";
 
 interface ExportModalProps {
@@ -13,6 +14,7 @@ interface ExportModalProps {
 }
 
 export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }: ExportModalProps) {
+  const t = useT();
   const { buildQuery, settings, setToast } = useAppStore();
 
   useEscapeKey(open, onClose);
@@ -22,7 +24,7 @@ export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }:
   const runExport = async (fn: () => Promise<string>) => {
     try {
       const path = await fn();
-      if (path) setToast(`Saved to ${path}`);
+      if (path) setToast(`${t("savedTo")} ${path}`);
       onClose();
     } catch (err) {
       setToast(String(err));
@@ -36,8 +38,8 @@ export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }:
         className="w-full max-w-md rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] p-5 space-y-4 text-xs"
       >
         <div className="flex items-center justify-between">
-          <h2 className="text-sm font-semibold">Export Report</h2>
-          <button onClick={onClose} aria-label="Close" className="p-1 rounded hover:bg-[var(--bg-elevated)]">
+          <h2 className="text-sm font-semibold">{t("exportReportTitle")}</h2>
+          <button onClick={onClose} aria-label={t("close")} className="p-1 rounded hover:bg-[var(--bg-elevated)]">
             <X className="w-4 h-4" />
           </button>
         </div>
@@ -49,8 +51,8 @@ export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }:
           >
             <FileSpreadsheet className="w-4 h-4 text-[#3fb950]" />
             <div>
-              <div className="font-medium">CSV — Contributors Summary</div>
-              <div className="text-[var(--text-muted)]">Rank, author, email, commits, additions, deletions</div>
+              <div className="font-medium">{t("csvSummaryTitle")}</div>
+              <div className="text-[var(--text-muted)]">{t("csvSummaryDesc")}</div>
             </div>
           </button>
 
@@ -60,8 +62,8 @@ export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }:
           >
             <FileSpreadsheet className="w-4 h-4 text-[#58a6ff]" />
             <div>
-              <div className="font-medium">CSV — Detailed Commit Log</div>
-              <div className="text-[var(--text-muted)]">Every commit in the active range with filtered diff stats</div>
+              <div className="font-medium">{t("csvCommitsTitle")}</div>
+              <div className="text-[var(--text-muted)]">{t("csvCommitsDesc")}</div>
             </div>
           </button>
 
@@ -71,8 +73,8 @@ export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }:
           >
             <FileJson className="w-4 h-4 text-[#d29922]" />
             <div>
-              <div className="font-medium">JSON — Full Analytics Report</div>
-              <div className="text-[var(--text-muted)]">Query filters, timelines, and contributor metrics</div>
+              <div className="font-medium">{t("jsonReportTitle")}</div>
+              <div className="text-[var(--text-muted)]">{t("jsonReportDesc")}</div>
             </div>
           </button>
 
@@ -95,8 +97,8 @@ export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }:
           >
             <Image className="w-4 h-4 text-[#8957e5]" />
             <div>
-              <div className="font-medium">PNG — Overview Chart</div>
-              <div className="text-[var(--text-muted)]">2x crisp snapshot of Commits over time</div>
+              <div className="font-medium">{t("pngOverviewTitle")}</div>
+              <div className="text-[var(--text-muted)]">{t("pngOverviewDesc")}</div>
             </div>
           </button>
 
@@ -116,8 +118,8 @@ export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }:
           >
             <Image className="w-4 h-4 text-[#db61a2]" />
             <div>
-              <div className="font-medium">PNG — Full Contributors Dashboard</div>
-              <div className="text-[var(--text-muted)]">Overview chart + visible contributor cards</div>
+              <div className="font-medium">{t("pngDashboardTitle")}</div>
+              <div className="text-[var(--text-muted)]">{t("pngDashboardDesc")}</div>
             </div>
           </button>
         </div>
