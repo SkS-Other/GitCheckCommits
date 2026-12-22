@@ -53,6 +53,10 @@ export const api = {
     b.SyncGitHubProfile(profileId) as Promise<GitHubProfileDetail>,
   getGitHubProfileDetail: (profileId: number) =>
     b.GetGitHubProfileDetail(profileId) as Promise<GitHubProfileDetail>,
+  updateGitHubProfileToken: (profileId: number, token: string) =>
+    b.UpdateGitHubProfileToken(profileId, token) as Promise<GitHubProfileDetail>,
+  trackGitHubProfileRepo: (profileId: number, cloneUrl: string, repoName: string) =>
+    b.TrackGitHubProfileRepo(profileId, cloneUrl, repoName) as Promise<Repository>,
   setSelfGitHubProfile: (profileId: number) =>
     b.SetSelfGitHubProfile(profileId) as Promise<void>,
   removeGitHubProfile: (profileId: number) =>

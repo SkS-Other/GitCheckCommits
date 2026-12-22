@@ -100,6 +100,7 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
     aliases,
     settings,
     syncProgress,
+    selectOnlyRepo,
     toggleRepoSelection,
     toggleGroupSelection,
     selectWorkspace,
@@ -329,20 +330,26 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
             onChange={() => toggleRepoSelection(r.id)}
             className="accent-[#1f6feb] rounded"
           />
-          <RepoOwnerIcon
-            ownerName={r.ownerName}
-            ownerAvatarUrl={r.ownerAvatarUrl}
-            onlineEnabled={settings.avatarsOnlineEnabled}
-          />
-          <div className="min-w-0 flex-1">
-            <div className="text-xs font-medium truncate" title={r.ownerName ? `${r.ownerName}/${r.name}` : r.name}>
-              {r.name}
+          <button
+            type="button"
+            onClick={() => selectOnlyRepo(r.id)}
+            className="min-w-0 flex-1 flex items-center gap-2 text-left cursor-pointer"
+          >
+            <RepoOwnerIcon
+              ownerName={r.ownerName}
+              ownerAvatarUrl={r.ownerAvatarUrl}
+              onlineEnabled={settings.avatarsOnlineEnabled}
+            />
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-medium truncate" title={r.ownerName ? `${r.ownerName}/${r.name}` : r.name}>
+                {r.name}
+              </div>
+              <div className="text-[10px] text-[var(--text-muted)] truncate">
+                {r.ownerName ? `${r.ownerName} • ` : ""}
+                {r.sourceType === "remote" ? "Remote" : "Local"} • {formatRelativeSync(r.lastSyncedAt)}
+              </div>
             </div>
-            <div className="text-[10px] text-[var(--text-muted)] truncate">
-              {r.ownerName ? `${r.ownerName} • ` : ""}
-              {r.sourceType === "remote" ? "Remote" : "Local"} • {formatRelativeSync(r.lastSyncedAt)}
-            </div>
-          </div>
+          </button>
           <div className={`flex items-center gap-1 ${busy ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`}>
             {busy ? (
               <button
@@ -972,7 +979,7 @@ export function Sidebar({ onOpenAddRemote, onOpenAliases, onOpenNoise, onOpenSet
                     <button
                       type="button"
                       onClick={() => selectOnlyProfile(p.id)}
-                      className="min-w-0 flex-1 flex items-center gap-2 text-left"
+                      className="min-w-0 flex-1 flex items-center gap-2 text-left cursor-pointer"
                     >
                       {p.avatarUrl ? (
                         <img

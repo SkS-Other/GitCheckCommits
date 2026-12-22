@@ -63,6 +63,39 @@ const en = {
   // Empty state
   emptySubtitle:
     "Add a local Git folder or paste a remote Git URL (GitHub, GitLab, Bitbucket, Gitea, self-hosted) in the sidebar to explore contributor statistics, timelines, and file-level activity.",
+
+  // Profiles
+  publicRepos: "Public Repos",
+  totalStars: "Total Stars",
+  followersFollowing: "Followers / Following",
+  recentCommitsGithub: "Recent Commits (GitHub)",
+  localTrackedCommits: "Local Tracked Commits",
+  recentActivity: "Recent Public Activity",
+  noRecentActivity: "No recent public commit events found.",
+  languages: "Languages",
+  noLanguages: "No language data available.",
+  all: "All",
+  sources: "Sources",
+  forks: "Forks",
+  tracked: "Tracked",
+  filterReposPlaceholder: "Filter repositories...",
+  track: "Track",
+  privateBadge: "Private",
+  forkBadge: "Fork",
+  refresh: "Refresh",
+  remove: "Remove",
+  setAsMyProfile: "Set as my profile",
+  syncedLabel: "Synced",
+  connectToken: "Connect Token",
+  updateToken: "Update Token",
+  tokenPlaceholder: "GitHub PAT (repo scope)",
+  tokenHint: "PAT (repo scope) unlocks private repos & activity",
+  tokenConnected: "Token connected",
+  viewProfile: "View Profile",
+  syncAll: "Sync all",
+  compareProfiles: "Daily Commits Comparison",
+  topLanguage: "Top Language",
+  noReposFound: "No repositories match the current filter.",
 };
 
 export type TranslationKey = keyof typeof en;
@@ -120,6 +153,39 @@ const ru: Record<TranslationKey, string> = {
 
   // Empty state
   emptySubtitle: "Добавьте локальный или удалённый Git-репозиторий для анализа активности авторов, изменений кода и истории коммитов.",
+
+  // Profiles
+  publicRepos: "Публичные репозитории",
+  totalStars: "Всего звёзд",
+  followersFollowing: "Подписчики / Подписки",
+  recentCommitsGithub: "Недавние коммиты (GitHub)",
+  localTrackedCommits: "Локальные коммиты",
+  recentActivity: "Недавняя активность",
+  noRecentActivity: "Недавних публичных событий коммитов не найдено.",
+  languages: "Языки",
+  noLanguages: "Нет данных по языкам.",
+  all: "Все",
+  sources: "Исходники",
+  forks: "Форки",
+  tracked: "Отслеживаемые",
+  filterReposPlaceholder: "Фильтр репозиториев...",
+  track: "Отслеживать",
+  privateBadge: "Приватный",
+  forkBadge: "Форк",
+  refresh: "Обновить",
+  remove: "Удалить",
+  setAsMyProfile: "Сделать моим профилем",
+  syncedLabel: "Синхронизировано",
+  connectToken: "Подключить токен",
+  updateToken: "Обновить токен",
+  tokenPlaceholder: "GitHub PAT (scope: repo)",
+  tokenHint: "PAT (repo scope) открывает приватные репозитории и активность",
+  tokenConnected: "Токен подключён",
+  viewProfile: "Открыть профиль",
+  syncAll: "Синхронизировать все",
+  compareProfiles: "Сравнение коммитов по дням",
+  topLanguage: "Основной язык",
+  noReposFound: "Нет репозиториев, соответствующих фильтру.",
 };
 
 const es: Record<TranslationKey, string> = {
@@ -175,6 +241,39 @@ const es: Record<TranslationKey, string> = {
 
   // Empty state
   emptySubtitle: "Agrega un repositorio Git local o remoto para inspeccionar la actividad de colaboradores, cambios de código e historial de commits.",
+
+  // Profiles
+  publicRepos: "Repos públicos",
+  totalStars: "Estrellas totales",
+  followersFollowing: "Seguidores / Siguiendo",
+  recentCommitsGithub: "Commits recientes (GitHub)",
+  localTrackedCommits: "Commits locales",
+  recentActivity: "Actividad pública reciente",
+  noRecentActivity: "No se encontraron eventos recientes de commits.",
+  languages: "Lenguajes",
+  noLanguages: "Sin datos de lenguajes.",
+  all: "Todos",
+  sources: "Fuentes",
+  forks: "Forks",
+  tracked: "Seguidos",
+  filterReposPlaceholder: "Filtrar repositorios...",
+  track: "Seguir",
+  privateBadge: "Privado",
+  forkBadge: "Fork",
+  refresh: "Actualizar",
+  remove: "Eliminar",
+  setAsMyProfile: "Establecer como mi perfil",
+  syncedLabel: "Sincronizado",
+  connectToken: "Conectar token",
+  updateToken: "Actualizar token",
+  tokenPlaceholder: "GitHub PAT (alcance repo)",
+  tokenHint: "PAT (alcance repo) desbloquea repos privados y actividad",
+  tokenConnected: "Token conectado",
+  viewProfile: "Ver perfil",
+  syncAll: "Sincronizar todo",
+  compareProfiles: "Comparación diaria de commits",
+  topLanguage: "Lenguaje principal",
+  noReposFound: "Ningún repositorio coincide con el filtro actual.",
 };
 
 const zh: Record<TranslationKey, string> = {
@@ -230,6 +329,39 @@ const zh: Record<TranslationKey, string> = {
 
   // Empty state
   emptySubtitle: "添加本地或远程 Git 仓库以查看贡献者活跃度、代码变更和提交历史。",
+
+  // Profiles
+  publicRepos: "公开仓库",
+  totalStars: "总星标",
+  followersFollowing: "粉丝 / 关注",
+  recentCommitsGithub: "近期提交 (GitHub)",
+  localTrackedCommits: "本地跟踪提交",
+  recentActivity: "近期公开活动",
+  noRecentActivity: "未找到近期的公开提交事件。",
+  languages: "编程语言",
+  noLanguages: "暂无语言数据。",
+  all: "全部",
+  sources: "源仓库",
+  forks: "Fork",
+  tracked: "已跟踪",
+  filterReposPlaceholder: "筛选仓库...",
+  track: "跟踪",
+  privateBadge: "私有",
+  forkBadge: "Fork",
+  refresh: "刷新",
+  remove: "移除",
+  setAsMyProfile: "设为我的资料",
+  syncedLabel: "同步于",
+  connectToken: "连接令牌",
+  updateToken: "更新令牌",
+  tokenPlaceholder: "GitHub PAT (repo 权限)",
+  tokenHint: "PAT (repo 权限) 可解锁私有仓库与活动记录",
+  tokenConnected: "已连接令牌",
+  viewProfile: "查看资料",
+  syncAll: "全部同步",
+  compareProfiles: "每日提交对比",
+  topLanguage: "主要语言",
+  noReposFound: "没有匹配当前筛选条件的仓库。",
 };
 
 const TRANSLATIONS: Record<Language, Record<TranslationKey, string>> = {

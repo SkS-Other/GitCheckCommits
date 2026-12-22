@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import type { EChartsOption } from "echarts";
 import { RefreshCw } from "lucide-react";
 import type { GitHubProfileRepo } from "../../api/types";
+import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { formatCount, getInitials } from "../../utils/format";
 import { EChartBox } from "../charts/EChartBox";
@@ -27,6 +28,7 @@ function getTopLanguage(repos: GitHubProfileRepo[]): string {
 }
 
 export function ProfileCompareView() {
+  const t = useT();
   const {
     profiles,
     selectedProfileIds,
@@ -135,14 +137,14 @@ export function ProfileCompareView() {
           type="button"
           onClick={handleSyncAll}
           disabled={anySyncing}
-          className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] disabled:opacity-60"
+          className="inline-flex items-center gap-1.5 text-xs px-3 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] disabled:opacity-60 cursor-pointer"
         >
-          <RefreshCw className={`w-3.5 h-3.5 ${anySyncing ? "animate-spin" : ""}`} /> Sync all
+          <RefreshCw className={`w-3.5 h-3.5 ${anySyncing ? "animate-spin" : ""}`} /> {t("syncAll")}
         </button>
       </section>
 
       <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-2">
-        <h2 className="text-sm font-semibold">Daily Commits Comparison</h2>
+        <h2 className="text-sm font-semibold">{t("compareProfiles")}</h2>
         <EChartBox option={chartOption} className="w-full h-64" />
       </section>
 
@@ -176,7 +178,7 @@ export function ProfileCompareView() {
                       <span className="text-sm font-semibold truncate">@{p.login}</span>
                       {p.isSelf && (
                         <span className="px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider rounded-full bg-[#238636]/20 text-[#3fb950] border border-[#238636]/50">
-                          ME
+                          {t("me")}
                         </span>
                       )}
                     </div>
@@ -188,29 +190,31 @@ export function ProfileCompareView() {
 
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   <div className="rounded border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 p-2">
-                    <div className="text-[10px] text-[var(--text-muted)]">Public Repos</div>
+                    <div className="text-[10px] text-[var(--text-muted)]">{t("publicRepos")}</div>
                     <div className="font-semibold text-sm">{formatCount(p.publicRepos)}</div>
                   </div>
                   <div className="rounded border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 p-2">
-                    <div className="text-[10px] text-[var(--text-muted)]">Total Stars</div>
+                    <div className="text-[10px] text-[var(--text-muted)]">{t("totalStars")}</div>
                     <div className="font-semibold text-sm">{formatCount(detail?.totalStars ?? 0)}</div>
                   </div>
                   <div className="rounded border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 p-2">
-                    <div className="text-[10px] text-[var(--text-muted)]">Total Forks</div>
+                    <div className="text-[10px] text-[var(--text-muted)]">{t("forks")}</div>
                     <div className="font-semibold text-sm">{formatCount(detail?.totalForks ?? 0)}</div>
                   </div>
                   <div className="rounded border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 p-2">
-                    <div className="text-[10px] text-[var(--text-muted)]">Followers</div>
-                    <div className="font-semibold text-sm">{formatCount(p.followers)}</div>
+                    <div className="text-[10px] text-[var(--text-muted)]">{t("followersFollowing")}</div>
+                    <div className="font-semibold text-sm">
+                      {formatCount(p.followers)} / {formatCount(p.following)}
+                    </div>
                   </div>
                   <div className="rounded border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 p-2">
-                    <div className="text-[10px] text-[var(--text-muted)]">Recent Commits</div>
+                    <div className="text-[10px] text-[var(--text-muted)]">{t("recentCommitsGithub")}</div>
                     <div className="font-semibold text-sm text-[#58a6ff]">
                       {formatCount(detail?.recentCommits ?? 0)}
                     </div>
                   </div>
                   <div className="rounded border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 p-2">
-                    <div className="text-[10px] text-[var(--text-muted)]">Local Commits</div>
+                    <div className="text-[10px] text-[var(--text-muted)]">{t("localTrackedCommits")}</div>
                     <div className="font-semibold text-sm text-[#3fb950]">
                       {formatCount(detail?.localCommits ?? 0)}
                     </div>
@@ -218,7 +222,7 @@ export function ProfileCompareView() {
                 </div>
 
                 <div className="flex items-center justify-between text-xs pt-1 border-t border-[var(--border-default)]">
-                  <span className="text-[var(--text-muted)]">Top Language</span>
+                  <span className="text-[var(--text-muted)]">{t("topLanguage")}</span>
                   <span className="font-medium">{topLang}</span>
                 </div>
               </div>
@@ -226,9 +230,9 @@ export function ProfileCompareView() {
               <button
                 type="button"
                 onClick={() => selectOnlyProfile(p.id)}
-                className="w-full text-xs font-medium py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff]"
+                className="w-full text-xs font-medium py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] cursor-pointer"
               >
-                View Profile
+                {t("viewProfile")}
               </button>
             </div>
           );

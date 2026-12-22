@@ -4,6 +4,8 @@ import { vi } from "vitest";
 vi.mock("../../api/client", () => ({
   api: {
     addRemoteRepo: vi.fn(),
+    trackGitHubProfileRepo: vi.fn(),
+    updateGitHubProfileToken: vi.fn(),
     syncRepo: vi.fn().mockResolvedValue(undefined),
     setSelfGitHubProfile: vi.fn().mockResolvedValue(undefined),
     syncGitHubProfile: vi.fn(),
@@ -110,7 +112,7 @@ describe("ProfileView", () => {
     const profile = makeProfile();
     const detail = makeDetail(profile);
     vi.mocked(api.listGitHubProfiles).mockResolvedValue([{ ...profile, isSelf: true }]);
-    vi.mocked(api.addRemoteRepo).mockResolvedValue({
+    vi.mocked(api.trackGitHubProfileRepo).mockResolvedValue({
       id: 55,
       name: "hello-world",
       sourceType: "remote",
@@ -122,6 +124,10 @@ describe("ProfileView", () => {
       lastError: "",
       createdAt: 1700000000,
     } satisfies Repository);
+    vi.mocked(api.updateGitHubProfileToken).mockResolvedValue({
+      ...detail,
+      profile: { ...profile, hasToken: true },
+    });
     useAppStore.setState({
       viewMode: "profile",
       profiles: [profile],
@@ -150,7 +156,7 @@ describe("ProfileView", () => {
     expect(screen.getByText("Tracked (12)")).toBeTruthy();
   });
 
-  it("tracks an untracked repository via api.addRemoteRepo and api.syncRepo", async () => {
+  it("tracks an untracked repository via api.trackGitHubProfileRepo and api.syncRepo", async () => {
     render(<ProfileView />);
 
     await act(async () => {
@@ -159,12 +165,30 @@ describe("ProfileView", () => {
       await Promise.resolve();
     });
 
-    expect(api.addRemoteRepo).toHaveBeenCalledWith(
+    expect(api.trackGitHubProfileRepo).toHaveBeenCalledWith(
+      1,
       "https://github.com/octocat/hello-world.git",
-      "hello-world",
-      ""
+      "hello-world"
     );
     expect(api.syncRepo).toHaveBeenCalledWith(55);
+  });
+
+  it("opens inline token form and saves PAT via api.updateGitHubProfileToken", async () => {
+    render(<ProfileView />);
+
+    fireEvent.click(screen.getByRole("button", { name: "Connect Token" }));
+    expect(screen.getByText("PAT (repo scope) unlocks private repos & activity")).toBeTruthy();
+
+    const input = screen.getByLabelText("GitHub PAT (repo scope)");
+    fireEvent.change(input, { target: { value: "ghp_secret123" } });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Save" }));
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(api.updateGitHubProfileToken).toHaveBeenCalledWith(1, "ghp_secret123");
   });
 
   it("sets profile as self via api.setSelfGitHubProfile", async () => {

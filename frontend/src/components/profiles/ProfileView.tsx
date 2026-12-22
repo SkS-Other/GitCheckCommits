@@ -5,6 +5,7 @@ import {
   Building2,
   ExternalLink,
   GitFork,
+  KeyRound,
   Link as LinkIcon,
   Lock,
   MapPin,
@@ -15,6 +16,7 @@ import {
 } from "lucide-react";
 import { api } from "../../api/client";
 import type { GitHubProfileRepo } from "../../api/types";
+import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { formatCount, formatRelativeSync, formatShortDate, getInitials } from "../../utils/format";
 import { EChartBox } from "../charts/EChartBox";
@@ -44,6 +46,7 @@ function computeLanguageStats(repos: GitHubProfileRepo[]) {
 }
 
 export function ProfileView() {
+  const t = useT();
   const {
     profiles,
     selectedProfileIds,
@@ -51,6 +54,7 @@ export function ProfileView() {
     syncingProfileIds,
     settings,
     syncGitHubProfile,
+    updateGitHubProfileToken,
     setSelfGitHubProfile,
     removeGitHubProfile,
     refreshRepos,
@@ -62,6 +66,9 @@ export function ProfileView() {
   const [searchText, setSearchText] = useState("");
   const [trackingRepoUrl, setTrackingRepoUrl] = useState<string | null>(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [editingToken, setEditingToken] = useState(false);
+  const [tokenDraft, setTokenDraft] = useState("");
+  const [savingToken, setSavingToken] = useState(false);
 
   const activeProfileId = selectedProfileIds[0];
   const profile = profiles.find((p) => p.id === activeProfileId);
@@ -132,9 +139,10 @@ export function ProfileView() {
   }, [detail?.repos, repoFilter, searchText]);
 
   const handleTrackRepo = async (repo: GitHubProfileRepo) => {
+    if (!profile) return;
     setTrackingRepoUrl(repo.cloneUrl);
     try {
-      const added = await api.addRemoteRepo(repo.cloneUrl, repo.repoName, "");
+      const added = await api.trackGitHubProfileRepo(profile.id, repo.cloneUrl, repo.repoName);
       await refreshRepos();
       setToast(`Tracking ${repo.repoName}`);
       void api.syncRepo(added.id).catch((err) => setToast(String(err)));
@@ -142,6 +150,19 @@ export function ProfileView() {
       setToast(String(err));
     } finally {
       setTrackingRepoUrl(null);
+    }
+  };
+
+  const handleSaveToken = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!profile) return;
+    setSavingToken(true);
+    try {
+      await updateGitHubProfileToken(profile.id, tokenDraft.trim());
+      setEditingToken(false);
+      setTokenDraft("");
+    } finally {
+      setSavingToken(false);
     }
   };
 
@@ -188,16 +209,21 @@ export function ProfileView() {
                 <span className="text-sm text-[var(--text-muted)]">@{profile.login}</span>
                 {profile.isSelf ? (
                   <span className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded-full bg-[#238636]/20 text-[#3fb950] border border-[#238636]/50">
-                    ME
+                    {t("me")}
                   </span>
                 ) : (
                   <button
                     type="button"
                     onClick={() => void setSelfGitHubProfile(profile.id)}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] rounded-full border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[#58a6ff]"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] rounded-full border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[#58a6ff] cursor-pointer"
                   >
-                    <Star className="w-3 h-3" /> Set as my profile
+                    <Star className="w-3 h-3" /> {t("setAsMyProfile")}
                   </button>
+                )}
+                {profile.hasToken && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-medium rounded-full bg-[#1f6feb]/15 text-[#58a6ff] border border-[#1f6feb]/40">
+                    <KeyRound className="w-2.5 h-2.5" /> {t("tokenConnected")}
+                  </span>
                 )}
               </div>
 
@@ -224,12 +250,12 @@ export function ProfileView() {
                     <LinkIcon className="w-3.5 h-3.5" /> {profile.blog}
                   </a>
                 )}
-                <span>Synced {formatRelativeSync(profile.lastSyncedAt)}</span>
+                <span>{t("syncedLabel")} {formatRelativeSync(profile.lastSyncedAt)}</span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
             {profile.htmlUrl && (
               <a
                 href={profile.htmlUrl}
@@ -242,21 +268,74 @@ export function ProfileView() {
             )}
             <button
               type="button"
+              onClick={() => {
+                setEditingToken((v) => !v);
+                setTokenDraft("");
+              }}
+              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] cursor-pointer"
+            >
+              <KeyRound className="w-3.5 h-3.5" /> {profile.hasToken ? t("updateToken") : t("connectToken")}
+            </button>
+            <button
+              type="button"
               onClick={() => void syncGitHubProfile(profile.id)}
               disabled={syncing}
-              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] disabled:opacity-60 cursor-pointer"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} /> Refresh
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} /> {t("refresh")}
             </button>
             <button
               type="button"
               onClick={() => void removeGitHubProfile(profile.id)}
-              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-[var(--border-default)] text-[#f85149] hover:border-[#f85149]/70 hover:bg-[#f85149]/10"
+              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-[var(--border-default)] text-[#f85149] hover:border-[#f85149]/70 hover:bg-[#f85149]/10 cursor-pointer"
             >
-              <Trash2 className="w-3.5 h-3.5" /> Remove
+              <Trash2 className="w-3.5 h-3.5" /> {t("remove")}
             </button>
           </div>
         </div>
+
+        {editingToken && (
+          <form
+            onSubmit={(e) => void handleSaveToken(e)}
+            className="mt-4 pt-3 border-t border-[var(--border-default)] space-y-1.5"
+          >
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="password"
+                value={tokenDraft}
+                onChange={(e) => setTokenDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setEditingToken(false);
+                    setTokenDraft("");
+                  }
+                }}
+                placeholder={t("tokenPlaceholder")}
+                aria-label={t("tokenPlaceholder")}
+                autoFocus
+                className="flex-1 min-w-[200px] text-xs px-2.5 py-1.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+              />
+              <button
+                type="submit"
+                disabled={savingToken}
+                className="text-xs font-medium px-3 py-1.5 rounded-md bg-[#238636] text-white hover:bg-[#238636]/90 disabled:opacity-50 cursor-pointer"
+              >
+                {t("save")}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setEditingToken(false);
+                  setTokenDraft("");
+                }}
+                className="text-xs px-3 py-1.5 rounded-md border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+              >
+                {t("cancel")}
+              </button>
+            </div>
+            <p className="text-[11px] text-[var(--text-muted)]">{t("tokenHint")}</p>
+          </form>
+        )}
       </section>
 
       {profile.lastError && (
@@ -269,25 +348,25 @@ export function ProfileView() {
       {/* KPI Row */}
       <section className="grid grid-cols-2 md:grid-cols-5 gap-3">
         <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5">
-          <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Public Repos</div>
+          <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">{t("publicRepos")}</div>
           <div className="mt-1 text-xl font-semibold">{formatCount(profile.publicRepos)}</div>
         </div>
         <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5">
-          <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Total Stars</div>
+          <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">{t("totalStars")}</div>
           <div className="mt-1 text-xl font-semibold">{formatCount(detail?.totalStars ?? 0)}</div>
         </div>
         <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5">
-          <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Followers / Following</div>
+          <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">{t("followersFollowing")}</div>
           <div className="mt-1 text-xl font-semibold">
             {formatCount(profile.followers)} / {formatCount(profile.following)}
           </div>
         </div>
         <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5">
-          <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Recent Commits (GitHub)</div>
+          <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">{t("recentCommitsGithub")}</div>
           <div className="mt-1 text-xl font-semibold text-[#58a6ff]">{formatCount(detail?.recentCommits ?? 0)}</div>
         </div>
         <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5">
-          <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">Local Tracked Commits</div>
+          <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">{t("localTrackedCommits")}</div>
           <div className="mt-1 text-xl font-semibold text-[#3fb950]">{formatCount(detail?.localCommits ?? 0)}</div>
         </div>
       </section>
@@ -295,20 +374,20 @@ export function ProfileView() {
       {/* Activity Chart & Languages */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <section className="lg:col-span-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-2">
-          <h2 className="text-sm font-semibold">Recent Public Activity</h2>
+          <h2 className="text-sm font-semibold">{t("recentActivity")}</h2>
           {detail && detail.activity.length > 0 ? (
             <EChartBox option={activityOption} className="w-full h-56" />
           ) : (
             <div className="h-56 flex items-center justify-center text-xs text-[var(--text-muted)]">
-              No recent public commit events found.
+              {t("noRecentActivity")}
             </div>
           )}
         </section>
 
         <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
-          <h2 className="text-sm font-semibold">Languages</h2>
+          <h2 className="text-sm font-semibold">{t("languages")}</h2>
           {languages.items.length === 0 ? (
-            <div className="text-xs text-[var(--text-muted)] py-8 text-center">No language data available.</div>
+            <div className="text-xs text-[var(--text-muted)] py-8 text-center">{t("noLanguages")}</div>
           ) : (
             <>
               <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-[var(--bg-elevated)]">
@@ -341,16 +420,17 @@ export function ProfileView() {
       <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-1.5">
-            <h2 className="text-sm font-semibold mr-2">Repositories</h2>
+            <h2 className="text-sm font-semibold mr-2">{t("repositories")}</h2>
             {(["all", "sources", "forks", "tracked"] as RepoFilter[]).map((f) => {
               const active = repoFilter === f;
-              const label = f === "all" ? "All" : f === "sources" ? "Sources" : f === "forks" ? "Forks" : "Tracked";
+              const label =
+                f === "all" ? t("all") : f === "sources" ? t("sources") : f === "forks" ? t("forks") : t("tracked");
               return (
                 <button
                   key={f}
                   type="button"
                   onClick={() => setRepoFilter(f)}
-                  className={`text-xs px-2.5 py-1 rounded-full border ${
+                  className={`text-xs px-2.5 py-1 rounded-full border cursor-pointer ${
                     active
                       ? "border-[#1f6feb] bg-[#1f6feb]/20 text-[#58a6ff]"
                       : "border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
@@ -368,14 +448,14 @@ export function ProfileView() {
               type="text"
               value={searchText}
               onChange={(e) => setSearchText(e.target.value)}
-              placeholder="Filter repositories..."
+              placeholder={t("filterReposPlaceholder")}
               className="w-full text-xs pl-8 pr-2.5 py-1.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
             />
           </div>
         </div>
 
         {filteredRepos.length === 0 ? (
-          <div className="py-8 text-center text-xs text-[var(--text-muted)]">No repositories match the current filter.</div>
+          <div className="py-8 text-center text-xs text-[var(--text-muted)]">{t("noReposFound")}</div>
         ) : (
           <div className="divide-y divide-[var(--border-default)]">
             {filteredRepos.map((r) => (
@@ -396,12 +476,12 @@ export function ProfileView() {
                     )}
                     {r.isPrivate && (
                       <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full border border-[var(--border-default)] text-[var(--text-muted)]">
-                        <Lock className="w-2.5 h-2.5" /> Private
+                        <Lock className="w-2.5 h-2.5" /> {t("privateBadge")}
                       </span>
                     )}
                     {r.isFork && (
                       <span className="inline-flex items-center gap-1 text-[10px] px-1.5 py-0.5 rounded-full border border-[var(--border-default)] text-[var(--text-muted)]">
-                        <GitFork className="w-2.5 h-2.5" /> Fork
+                        <GitFork className="w-2.5 h-2.5" /> {t("forkBadge")}
                       </span>
                     )}
                   </div>
@@ -425,18 +505,18 @@ export function ProfileView() {
                     <button
                       type="button"
                       onClick={() => selectOnlyRepo(r.trackedRepoId!)}
-                      className="text-xs font-medium px-3 py-1.5 rounded-md border border-[#238636]/70 bg-[#238636]/20 text-[#3fb950] hover:bg-[#238636]/30"
+                      className="text-xs font-medium px-3 py-1.5 rounded-md border border-[#238636]/70 bg-[#238636]/20 text-[#3fb950] hover:bg-[#238636]/30 cursor-pointer"
                     >
-                      Tracked ({r.localCommits})
+                      {t("tracked")} ({r.localCommits})
                     </button>
                   ) : (
                     <button
                       type="button"
                       disabled={trackingRepoUrl === r.cloneUrl}
                       onClick={() => void handleTrackRepo(r)}
-                      className="text-xs font-medium px-3 py-1.5 rounded-md bg-[#1f6feb] text-white hover:bg-[#1f6feb]/90 disabled:opacity-60"
+                      className="text-xs font-medium px-3 py-1.5 rounded-md bg-[#1f6feb] text-white hover:bg-[#1f6feb]/90 disabled:opacity-60 cursor-pointer"
                     >
-                      {trackingRepoUrl === r.cloneUrl ? "Tracking..." : "Track"}
+                      {trackingRepoUrl === r.cloneUrl ? "Tracking..." : t("track")}
                     </button>
                   )}
                 </div>

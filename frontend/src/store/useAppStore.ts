@@ -79,6 +79,7 @@ interface AppStoreState {
   setViewMode: (mode: ViewMode) => void;
   addGitHubProfile: (loginOrUrl: string, token: string, isSelf: boolean) => Promise<GitHubProfile | null>;
   syncGitHubProfile: (id: number) => Promise<void>;
+  updateGitHubProfileToken: (profileId: number, token: string) => Promise<void>;
   removeGitHubProfile: (id: number) => Promise<void>;
   setSelfGitHubProfile: (id: number) => Promise<void>;
   selectOnlyProfile: (id: number) => void;
@@ -453,6 +454,25 @@ export const useAppStore = create<AppStoreState>((set, get) => {
       } catch {
         // Keep the sync error toast visible.
       }
+    }
+  },
+
+  updateGitHubProfileToken: async (profileId, token) => {
+    set((state) => ({ syncingProfileIds: { ...state.syncingProfileIds, [profileId]: true } }));
+    try {
+      const detail = await api.updateGitHubProfileToken(profileId, token);
+      const profiles = await api.listGitHubProfiles();
+      set((state) => ({
+        profiles,
+        profileDetails: { ...state.profileDetails, [profileId]: detail },
+        syncingProfileIds: { ...state.syncingProfileIds, [profileId]: false },
+        toast: token.trim() ? "GitHub token updated" : "GitHub token removed",
+      }));
+    } catch (err) {
+      set((state) => ({
+        syncingProfileIds: { ...state.syncingProfileIds, [profileId]: false },
+        toast: String(err),
+      }));
     }
   },
 
