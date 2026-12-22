@@ -1,16 +1,24 @@
-import { useEffect, useState } from "react";
-import { X, Trash2, GitMerge, Pencil, Check } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { X, Trash2, GitMerge, Pencil, Check, Plus, Info, GripVertical } from "lucide-react";
 import { api } from "../../api/client";
 import type { AliasGroup, AliasState } from "../../api/types";
 import { useAppStore } from "../../store/useAppStore";
 import { useEscapeKey } from "./useEscapeKey";
 
+const ALIAS_DRAG_MIME = "application/x-gcc-alias-email";
+
 export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [state, setState] = useState<AliasState | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [canonicalName, setCanonicalName] = useState("");
+  const [targetGroupId, setTargetGroupId] = useState<number | null>(null);
   const [editingGroupId, setEditingGroupId] = useState<number | null>(null);
   const [editingName, setEditingName] = useState("");
+  const [addingEmailGroupId, setAddingEmailGroupId] = useState<number | null>(null);
+  const [newEmailDraft, setNewEmailDraft] = useState("");
+  const [newEmailError, setNewEmailError] = useState<string | null>(null);
+  const [dropTargetGroupId, setDropTargetGroupId] = useState<number | null>(null);
+  const draggedEmailRef = useRef<string | null>(null);
   const { selectedRepoIds, refreshRepos, refreshDashboard, setToast } = useAppStore();
 
   useEscapeKey(open, onClose);
@@ -26,15 +34,26 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
     if (!open) {
       setSelected([]);
       setCanonicalName("");
+      setTargetGroupId(null);
       setEditingGroupId(null);
       setEditingName("");
+      setAddingEmailGroupId(null);
+      setNewEmailDraft("");
+      setNewEmailError(null);
+      setDropTargetGroupId(null);
+      draggedEmailRef.current = null;
       return;
     }
     let cancelled = false;
     api
       .listAliases()
       .then((s) => {
-        if (!cancelled) setState(s);
+        if (!cancelled) {
+          setState(s);
+          setTargetGroupId((prev) =>
+            prev !== null && s.groups.some((g) => g.id === prev) ? prev : s.groups[0]?.id ?? null
+          );
+        }
       })
       .catch((err) => {
         if (!cancelled) setToast(String(err));
@@ -43,6 +62,13 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
       cancelled = true;
     };
   }, [open, setToast]);
+
+  useEffect(() => {
+    if (!state) return;
+    setTargetGroupId((prev) =>
+      prev !== null && state.groups.some((g) => g.id === prev) ? prev : state.groups[0]?.id ?? null
+    );
+  }, [state]);
 
   if (!open) return null;
 
@@ -83,6 +109,68 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
     }
   };
 
+  const addEmailsToGroup = async (group: AliasGroup, rawEmails: string[]) => {
+    const normalized = rawEmails.map((e) => e.trim().toLowerCase()).filter(Boolean);
+    if (normalized.length === 0) return;
+    const merged = [...group.memberEmails];
+    let added = false;
+    for (const email of normalized) {
+      if (!merged.some((existing) => existing.toLowerCase() === email)) {
+        merged.push(email);
+        added = true;
+      }
+    }
+    if (!added) {
+      setNewEmailError("This email is already in this group");
+      return;
+    }
+    try {
+      await api.saveAliasGroup({
+        ...group,
+        memberEmails: merged,
+      });
+      setNewEmailDraft("");
+      setNewEmailError(null);
+      setAddingEmailGroupId(null);
+      setSelected((prev) => prev.filter((e) => !normalized.includes(e.toLowerCase())));
+      await reload();
+    } catch (err) {
+      setToast(String(err));
+    }
+  };
+
+  const removeEmailFromGroup = async (group: AliasGroup, emailToRemove: string) => {
+    if (group.memberEmails.length <= 1) return;
+    const nextEmails = group.memberEmails.filter((e) => e !== emailToRemove);
+    if (nextEmails.length === 0) return;
+    const nextCanonicalEmail =
+      group.canonicalEmail === emailToRemove ? nextEmails[0] : group.canonicalEmail;
+    try {
+      await api.saveAliasGroup({
+        ...group,
+        canonicalEmail: nextCanonicalEmail,
+        memberEmails: nextEmails,
+      });
+      await reload();
+    } catch (err) {
+      setToast(String(err));
+    }
+  };
+
+  const handleAddCustomEmailSubmit = async (group: AliasGroup) => {
+    const trimmed = newEmailDraft.trim().toLowerCase();
+    if (!trimmed || !trimmed.includes("@")) {
+      setNewEmailError("Enter a valid email address");
+      return;
+    }
+    if (group.memberEmails.some((e) => e.toLowerCase() === trimmed)) {
+      setNewEmailError("Email is already in this group");
+      return;
+    }
+    setNewEmailError(null);
+    await addEmailsToGroup(group, [trimmed]);
+  };
+
   const handleRenameGroup = async (group: AliasGroup) => {
     const trimmed = editingName.trim();
     if (!trimmed) return;
@@ -119,6 +207,13 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
     }
   };
 
+  const handleAddSelectedToGroup = async () => {
+    if (!state || selected.length === 0) return;
+    const target = state.groups.find((g) => g.id === targetGroupId) ?? state.groups[0];
+    if (!target) return;
+    await addEmailsToGroup(target, selected);
+  };
+
   return (
     <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={onClose}>
       <div
@@ -140,6 +235,16 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
         </div>
 
         <div className="p-4 overflow-y-auto space-y-5 text-xs">
+          <div className="p-2.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 flex items-start gap-2 text-[11px] text-[var(--text-muted)]">
+            <Info className="w-3.5 h-3.5 text-[#58a6ff] shrink-0 mt-0.5" />
+            <span>
+              To combine commits from multiple emails into one profile: click{" "}
+              <strong className="text-[var(--text-primary)]">+ Add email</strong> on any group card,{" "}
+              <strong className="text-[var(--text-primary)]">drag</strong> an ungrouped author onto a group card,
+              or <strong className="text-[var(--text-primary)]">select checkboxes</strong> below to merge or add to an existing group.
+            </span>
+          </div>
+
           {state && state.suggestions.length > 0 && (
             <div className="space-y-2">
               <h3 className="font-semibold text-[#58a6ff]">Suggested Duplicates</h3>
@@ -165,69 +270,210 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
               <h3 className="font-semibold">Merged Groups ({state.groups.length})</h3>
               {state.groups.map((g) => {
                 const isEditing = editingGroupId === g.id;
+                const isAddingEmail = addingEmailGroupId === g.id;
+                const isDropTarget = dropTargetGroupId === g.id;
+                const isLastEmail = g.memberEmails.length <= 1;
                 return (
-                  <div key={g.id} className="p-2.5 rounded border border-[var(--border-default)] flex items-center justify-between gap-2">
-                    <div className="min-w-0 flex-1">
-                      {isEditing ? (
+                  <div
+                    key={g.id}
+                    data-testid={`alias-group-card-${g.id}`}
+                    onDragOver={(e) => {
+                      const types = Array.from(e.dataTransfer?.types ?? []);
+                      if (draggedEmailRef.current || types.includes(ALIAS_DRAG_MIME)) {
+                        e.preventDefault();
+                        if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+                        if (dropTargetGroupId !== g.id) setDropTargetGroupId(g.id);
+                      }
+                    }}
+                    onDragLeave={(e) => {
+                      if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                        setDropTargetGroupId((prev) => (prev === g.id ? null : prev));
+                      }
+                    }}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      const email = draggedEmailRef.current || e.dataTransfer?.getData(ALIAS_DRAG_MIME) || "";
+                      draggedEmailRef.current = null;
+                      setDropTargetGroupId(null);
+                      if (email) {
+                        void addEmailsToGroup(g, [email]);
+                      }
+                    }}
+                    className={`p-2.5 rounded border transition-colors space-y-2 ${
+                      isDropTarget
+                        ? "border-[#58a6ff] bg-[#1f6feb]/10"
+                        : "border-[var(--border-default)]"
+                    }`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        {isEditing ? (
+                          <form
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              void handleRenameGroup(g);
+                            }}
+                            className="flex items-center gap-1.5 mb-1"
+                          >
+                            <input
+                              autoFocus
+                              value={editingName}
+                              onChange={(e) => setEditingName(e.target.value)}
+                              placeholder="Display name"
+                              className="flex-1 px-2 py-1 text-xs rounded bg-[var(--bg-canvas)] border border-[#1f6feb]"
+                            />
+                            <button
+                              type="submit"
+                              title="Save name"
+                              className="p-1 rounded bg-[#238636] text-white"
+                            >
+                              <Check className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingGroupId(null);
+                                setEditingName("");
+                              }}
+                              title="Cancel rename"
+                              className="p-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)]"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </form>
+                        ) : (
+                          <div className="font-medium truncate">{g.canonicalName}</div>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (isAddingEmail) {
+                              setAddingEmailGroupId(null);
+                              setNewEmailDraft("");
+                              setNewEmailError(null);
+                            } else {
+                              setAddingEmailGroupId(g.id);
+                              setNewEmailDraft("");
+                              setNewEmailError(null);
+                            }
+                          }}
+                          className="px-2 py-1 rounded text-[11px] flex items-center gap-1 border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                          title="Add email to group"
+                        >
+                          <Plus className="w-3 h-3" /> Add email
+                        </button>
+                        {!isEditing && (
+                          <button
+                            onClick={() => {
+                              setEditingGroupId(g.id);
+                              setEditingName(g.canonicalName);
+                            }}
+                            className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
+                            title="Rename group"
+                          >
+                            <Pencil className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          onClick={() => void handleDeleteGroup(g.id)}
+                          className="p-1.5 rounded text-[#f85149] hover:bg-[var(--bg-elevated)]"
+                          title="Unmerge group"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap gap-1.5">
+                      {g.memberEmails.map((email) => (
+                        <span
+                          key={email}
+                          className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] font-mono text-[11px] text-[var(--text-muted)]"
+                        >
+                          <span className="break-all">{email}</span>
+                          <button
+                            type="button"
+                            disabled={isLastEmail}
+                            onClick={() => void removeEmailFromGroup(g, email)}
+                            aria-label={`Remove ${email} from ${g.canonicalName}`}
+                            title={isLastEmail ? "Use Unmerge to remove the last email" : `Remove ${email}`}
+                            className="p-0.5 rounded hover:text-[#f85149] disabled:opacity-30 disabled:cursor-not-allowed"
+                          >
+                            <X className="w-3 h-3" />
+                          </button>
+                        </span>
+                      ))}
+                    </div>
+
+                    {isAddingEmail && (
+                      <div className="pt-1.5 border-t border-[var(--border-default)] space-y-2">
                         <form
                           onSubmit={(e) => {
                             e.preventDefault();
-                            void handleRenameGroup(g);
+                            void handleAddCustomEmailSubmit(g);
                           }}
-                          className="flex items-center gap-1.5 mb-1"
+                          className="flex items-center gap-1.5"
                         >
                           <input
                             autoFocus
-                            value={editingName}
-                            onChange={(e) => setEditingName(e.target.value)}
-                            placeholder="Display name"
-                            className="flex-1 px-2 py-1 text-xs rounded bg-[var(--bg-canvas)] border border-[#1f6feb]"
+                            value={newEmailDraft}
+                            onChange={(e) => {
+                              setNewEmailDraft(e.target.value);
+                              if (newEmailError) setNewEmailError(null);
+                            }}
+                            onKeyDown={(e) => {
+                              if (e.key === "Escape") {
+                                setAddingEmailGroupId(null);
+                                setNewEmailDraft("");
+                                setNewEmailError(null);
+                              }
+                            }}
+                            aria-label={`Add email to ${g.canonicalName}`}
+                            placeholder="name@example.com"
+                            className="flex-1 px-2 py-1 text-xs font-mono rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] focus:border-[#58a6ff] outline-none"
                           />
                           <button
                             type="submit"
-                            title="Save name"
-                            className="p-1 rounded bg-[#238636] text-white"
+                            className="px-2.5 py-1 rounded bg-[#238636] text-white font-medium"
                           >
-                            <Check className="w-3.5 h-3.5" />
+                            Add
                           </button>
                           <button
                             type="button"
                             onClick={() => {
-                              setEditingGroupId(null);
-                              setEditingName("");
+                              setAddingEmailGroupId(null);
+                              setNewEmailDraft("");
+                              setNewEmailError(null);
                             }}
-                            title="Cancel rename"
-                            className="p-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)]"
+                            className="px-2 py-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)]"
                           >
-                            <X className="w-3.5 h-3.5" />
+                            Cancel
                           </button>
                         </form>
-                      ) : (
-                        <div className="font-medium truncate">{g.canonicalName}</div>
-                      )}
-                      <div className="font-mono text-[11px] text-[var(--text-muted)] break-all">{g.memberEmails.join(", ")}</div>
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      {!isEditing && (
-                        <button
-                          onClick={() => {
-                            setEditingGroupId(g.id);
-                            setEditingName(g.canonicalName);
-                          }}
-                          className="p-1.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
-                          title="Rename group"
-                        >
-                          <Pencil className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-                      <button
-                        onClick={() => void handleDeleteGroup(g.id)}
-                        className="p-1.5 rounded text-[#f85149] hover:bg-[var(--bg-elevated)]"
-                        title="Unmerge group"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
+                        {newEmailError && (
+                          <div className="text-[11px] text-[#f85149]">{newEmailError}</div>
+                        )}
+                        {state.ungrouped.length > 0 && (
+                          <div className="space-y-1">
+                            <div className="text-[10px] text-[var(--text-muted)]">Quick add from ungrouped:</div>
+                            <div className="flex flex-wrap gap-1">
+                              {state.ungrouped.slice(0, 8).map((u) => (
+                                <button
+                                  key={u.emailNorm}
+                                  type="button"
+                                  onClick={() => void addEmailsToGroup(g, [u.emailNorm])}
+                                  className="px-1.5 py-0.5 rounded border border-[var(--border-default)] hover:border-[#58a6ff] font-mono text-[10px] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                                >
+                                  + {u.emailNorm}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                 );
               })}
@@ -236,7 +482,32 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
 
           {state && (
             <div className="space-y-2">
-              <h3 className="font-semibold">Ungrouped Authors (select 2+ to merge)</h3>
+              <h3 className="font-semibold">
+                Ungrouped Authors {state.groups.length > 0 ? "(select or drag onto a group)" : "(select 2+ to merge)"}
+              </h3>
+              {selected.length >= 1 && state.groups.length > 0 && (
+                <div className="flex items-center gap-2 p-2 rounded border border-[var(--border-default)] bg-[var(--bg-canvas)]/50">
+                  <select
+                    aria-label="Target group"
+                    value={targetGroupId ?? state.groups[0]?.id ?? ""}
+                    onChange={(e) => setTargetGroupId(Number(e.target.value))}
+                    className="flex-1 px-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-xs"
+                  >
+                    {state.groups.map((g) => (
+                      <option key={g.id} value={g.id}>
+                        {g.canonicalName}
+                      </option>
+                    ))}
+                  </select>
+                  <button
+                    type="button"
+                    onClick={() => void handleAddSelectedToGroup()}
+                    className="px-3 py-1 rounded bg-[#1f6feb] text-white font-medium shrink-0"
+                  >
+                    Add to group ({selected.length})
+                  </button>
+                </div>
+              )}
               {selected.length >= 2 && (
                 <div className="flex gap-2">
                   <input
@@ -254,28 +525,52 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
                 </div>
               )}
               <div className="max-h-56 overflow-y-auto divide-y divide-[var(--border-default)] border border-[var(--border-default)] rounded">
-                {state.ungrouped.map((u) => {
-                  const checked = selected.includes(u.emailNorm);
-                  return (
-                    <label key={u.emailNorm} className="flex items-center justify-between px-2.5 py-1.5 cursor-pointer hover:bg-[var(--bg-elevated)]/50">
-                      <span className="flex items-center gap-2">
-                        <input
-                          type="checkbox"
-                          checked={checked}
-                          onChange={() =>
-                            setSelected((prev) =>
-                              prev.includes(u.emailNorm) ? prev.filter((x) => x !== u.emailNorm) : [...prev, u.emailNorm]
-                            )
+                {state.ungrouped.length === 0 ? (
+                  <div className="px-2.5 py-3 text-center text-[var(--text-muted)]">
+                    All detected author emails are currently grouped.
+                  </div>
+                ) : (
+                  state.ungrouped.map((u) => {
+                    const checked = selected.includes(u.emailNorm);
+                    return (
+                      <label
+                        key={u.emailNorm}
+                        data-testid={`ungrouped-author-${u.emailNorm}`}
+                        draggable={true}
+                        onDragStart={(e) => {
+                          draggedEmailRef.current = u.emailNorm;
+                          if (e.dataTransfer) {
+                            e.dataTransfer.setData(ALIAS_DRAG_MIME, u.emailNorm);
+                            e.dataTransfer.setData("text/plain", u.emailNorm);
+                            e.dataTransfer.effectAllowed = "move";
                           }
-                          className="accent-[#1f6feb]"
-                        />
-                        <span className="font-medium">{u.latestName}</span>
-                        <span className="font-mono text-[var(--text-muted)]">&lt;{u.emailNorm}&gt;</span>
-                      </span>
-                      <span className="text-[var(--text-muted)]">{u.commitCount} commits</span>
-                    </label>
-                  );
-                })}
+                        }}
+                        onDragEnd={() => {
+                          draggedEmailRef.current = null;
+                          setDropTargetGroupId(null);
+                        }}
+                        className="flex items-center justify-between px-2.5 py-1.5 cursor-grab active:cursor-grabbing hover:bg-[var(--bg-elevated)]/50"
+                      >
+                        <span className="flex items-center gap-2 min-w-0">
+                          <GripVertical className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() =>
+                              setSelected((prev) =>
+                                prev.includes(u.emailNorm) ? prev.filter((x) => x !== u.emailNorm) : [...prev, u.emailNorm]
+                              )
+                            }
+                            className="accent-[#1f6feb]"
+                          />
+                          <span className="font-medium truncate">{u.latestName}</span>
+                          <span className="font-mono text-[var(--text-muted)] truncate">&lt;{u.emailNorm}&gt;</span>
+                        </span>
+                        <span className="text-[var(--text-muted)] shrink-0 ml-2">{u.commitCount} commits</span>
+                      </label>
+                    );
+                  })
+                )}
               </div>
             </div>
           )}

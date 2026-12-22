@@ -13,6 +13,7 @@ vi.mock("../../api/client", () => ({
     deleteAliasGroup: vi.fn(),
     importMailmap: vi.fn(),
     listRepos: vi.fn().mockResolvedValue([]),
+    listRepoGroups: vi.fn().mockResolvedValue([]),
     listWorkspaces: vi.fn().mockResolvedValue([]),
     listBranches: vi.fn().mockResolvedValue([]),
     getDashboard: vi.fn().mockResolvedValue(null),
@@ -86,6 +87,156 @@ describe("AliasManagerModal", () => {
         expect.objectContaining({
           id: 5,
           canonicalName: "seaG7",
+        })
+      );
+    });
+  });
+
+  it("allows adding a custom email to an existing group inline", async () => {
+    mockListAliases.mockResolvedValue({
+      groups: [
+        {
+          id: 1,
+          canonicalName: "krl76",
+          canonicalEmail: "k.kornilov2005@yandex.ru",
+          avatarColor: "#1f6feb",
+          memberEmails: ["k.kornilov2005@yandex.ru"],
+        },
+      ],
+      suggestions: [],
+      ungrouped: [],
+    });
+
+    render(<AliasManagerModal open={true} onClose={vi.fn()} />);
+
+    const addBtn = await screen.findByRole("button", { name: /Add email/i });
+    fireEvent.click(addBtn);
+
+    const input = screen.getByLabelText("Add email to krl76");
+    fireEvent.change(input, { target: { value: "  New.Alias@Example.COM " } });
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+
+    await waitFor(() => {
+      expect(mockSaveAliasGroup).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 1,
+          canonicalName: "krl76",
+          memberEmails: ["k.kornilov2005@yandex.ru", "new.alias@example.com"],
+        })
+      );
+    });
+  });
+
+  it("allows removing an email chip from a group but disables removing the last email", async () => {
+    mockListAliases.mockResolvedValue({
+      groups: [
+        {
+          id: 2,
+          canonicalName: "krl76",
+          canonicalEmail: "a@example.com",
+          avatarColor: "#1f6feb",
+          memberEmails: ["a@example.com", "b@example.com"],
+        },
+        {
+          id: 3,
+          canonicalName: "solo",
+          canonicalEmail: "solo@example.com",
+          avatarColor: "#238636",
+          memberEmails: ["solo@example.com"],
+        },
+      ],
+      suggestions: [],
+      ungrouped: [],
+    });
+
+    render(<AliasManagerModal open={true} onClose={vi.fn()} />);
+
+    const soloRemove = (await screen.findByLabelText("Remove solo@example.com from solo")) as HTMLButtonElement;
+    expect(soloRemove.disabled).toBe(true);
+
+    const removeB = screen.getByLabelText("Remove b@example.com from krl76") as HTMLButtonElement;
+    expect(removeB.disabled).toBe(false);
+    fireEvent.click(removeB);
+
+    await waitFor(() => {
+      expect(mockSaveAliasGroup).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 2,
+          canonicalName: "krl76",
+          canonicalEmail: "a@example.com",
+          memberEmails: ["a@example.com"],
+        })
+      );
+    });
+  });
+
+  it("adds an ungrouped author to an existing group via drag-and-drop", async () => {
+    mockListAliases.mockResolvedValue({
+      groups: [
+        {
+          id: 7,
+          canonicalName: "krl76",
+          canonicalEmail: "a@example.com",
+          avatarColor: "#1f6feb",
+          memberEmails: ["a@example.com"],
+        },
+      ],
+      suggestions: [],
+      ungrouped: [
+        { emailNorm: "dragged@example.com", latestName: "krl76 alt", commitCount: 12 },
+      ],
+    });
+
+    render(<AliasManagerModal open={true} onClose={vi.fn()} />);
+
+    const authorRow = await screen.findByTestId("ungrouped-author-dragged@example.com");
+    const groupCard = screen.getByTestId("alias-group-card-7");
+
+    fireEvent.dragStart(authorRow);
+    fireEvent.dragOver(groupCard);
+    fireEvent.drop(groupCard);
+
+    await waitFor(() => {
+      expect(mockSaveAliasGroup).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 7,
+          canonicalName: "krl76",
+          memberEmails: ["a@example.com", "dragged@example.com"],
+        })
+      );
+    });
+  });
+
+  it("adds selected ungrouped authors to an existing group", async () => {
+    mockListAliases.mockResolvedValue({
+      groups: [
+        {
+          id: 9,
+          canonicalName: "ShutovKS",
+          canonicalEmail: "i@shutovks.ru",
+          avatarColor: "#238636",
+          memberEmails: ["i@shutovks.ru"],
+        },
+      ],
+      suggestions: [],
+      ungrouped: [
+        { emailNorm: "bot@shutovks.ru", latestName: "Bot", commitCount: 5 },
+      ],
+    });
+
+    render(<AliasManagerModal open={true} onClose={vi.fn()} />);
+
+    const checkbox = await screen.findByRole("checkbox");
+    fireEvent.click(checkbox);
+
+    fireEvent.click(screen.getByRole("button", { name: /Add to group/i }));
+
+    await waitFor(() => {
+      expect(mockSaveAliasGroup).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 9,
+          canonicalName: "ShutovKS",
+          memberEmails: ["i@shutovks.ru", "bot@shutovks.ru"],
         })
       );
     });
