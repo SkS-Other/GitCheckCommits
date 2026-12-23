@@ -477,11 +477,124 @@ export function ProfileView() {
 
   const languages = useMemo(() => computeLanguageStats(detail?.repos ?? []), [detail?.repos]);
 
-  const activeLanguagePreview = useMemo(() => {
-    const target = hoveredLanguage ?? selectedLanguage;
-    if (!target) return null;
-    return languages.items.find((l) => l.language === target) ?? null;
-  }, [hoveredLanguage, selectedLanguage, languages.items]);
+  const yearLanguages = useMemo(() => {
+    if (selectedYear === "all" || !activeYearData?.topRepos?.length) return [];
+    const fallbackByRepo = new Map<string, string>();
+    for (const r of detail?.repos ?? []) {
+      const lang = r.language?.trim();
+      if (lang && r.fullName) {
+        fallbackByRepo.set(r.fullName.toLowerCase(), lang);
+      }
+    }
+    const counts = new Map<string, number>();
+    let total = 0;
+    for (const tr of activeYearData.topRepos) {
+      const lang = tr.language?.trim() || fallbackByRepo.get(tr.fullName.toLowerCase()) || "";
+      if (!lang || tr.commits <= 0) continue;
+      counts.set(lang, (counts.get(lang) ?? 0) + tr.commits);
+      total += tr.commits;
+    }
+    return Array.from(counts.entries())
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .map(([language, count], idx) => ({
+        language,
+        count,
+        percentage: total > 0 ? Math.round((count / total) * 1000) / 10 : 0,
+        color: LANG_COLORS[idx % LANG_COLORS.length],
+      }));
+  }, [selectedYear, activeYearData, detail?.repos]);
+
+  const renderLanguageCard = (
+    title: string,
+    items: typeof languages.items,
+    unitLabel: (count: number) => string
+  ) => {
+    const focusTarget = hoveredLanguage ?? selectedLanguage;
+    const preview = focusTarget ? (items.find((l) => l.language === focusTarget) ?? null) : null;
+    return (
+      <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="text-sm font-semibold">{title}</h2>
+          {selectedLanguage && (
+            <button
+              type="button"
+              onClick={() => setSelectedLanguage(null)}
+              className="inline-flex items-center gap-1 text-[11px] text-[#58a6ff] hover:underline cursor-pointer"
+            >
+              <X className="w-3 h-3" /> {t("clearFilter")}
+            </button>
+          )}
+        </div>
+        {items.length === 0 ? (
+          <div className="text-xs text-[var(--text-muted)] py-8 text-center">{t("noLanguages")}</div>
+        ) : (
+          <>
+            <div
+              className="h-3 w-full rounded-full overflow-hidden flex bg-[var(--bg-elevated)]"
+              onMouseLeave={() => setHoveredLanguage(null)}
+            >
+              {items.map((l) => {
+                const isActive = selectedLanguage === l.language;
+                const focusLang = hoveredLanguage ?? selectedLanguage;
+                const isDimmed = Boolean(focusLang && focusLang !== l.language);
+                return (
+                  <button
+                    type="button"
+                    key={l.language}
+                    aria-label={`Filter by ${l.language}`}
+                    aria-pressed={isActive}
+                    onClick={() => toggleLanguage(l.language)}
+                    onMouseEnter={() => setHoveredLanguage(l.language)}
+                    style={{ width: `${l.percentage}%`, backgroundColor: l.color }}
+                    className={`h-full cursor-pointer transition-opacity ${
+                      isDimmed ? "opacity-35" : "opacity-100"
+                    } ${isActive ? "ring-2 ring-inset ring-white/80" : ""}`}
+                  />
+                );
+              })}
+            </div>
+            {preview && (
+              <div className="flex items-center gap-2 text-xs text-[var(--text-primary)] px-2 py-1 rounded-md bg-[var(--bg-elevated)]/60 border border-[var(--border-default)]">
+                <span
+                  className="w-2.5 h-2.5 rounded-full shrink-0"
+                  style={{ backgroundColor: preview.color }}
+                />
+                <span>
+                  <strong>{preview.language}</strong> — {formatCount(preview.count)}{" "}
+                  {unitLabel(preview.count)} ({preview.percentage}%)
+                </span>
+              </div>
+            )}
+            <div className="flex flex-wrap gap-1.5" onMouseLeave={() => setHoveredLanguage(null)}>
+              {items.slice(0, 10).map((l) => {
+                const isActive = selectedLanguage === l.language;
+                const focusLang = hoveredLanguage ?? selectedLanguage;
+                const isDimmed = Boolean(focusLang && focusLang !== l.language);
+                return (
+                  <button
+                    type="button"
+                    key={l.language}
+                    aria-pressed={isActive}
+                    onClick={() => toggleLanguage(l.language)}
+                    onMouseEnter={() => setHoveredLanguage(l.language)}
+                    className={`inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-full border cursor-pointer transition-all ${
+                      isActive
+                        ? "border-[#1f6feb] bg-[#1f6feb]/20 text-[#58a6ff] ring-1 ring-[#1f6feb]"
+                        : "border-[var(--border-default)] bg-[var(--bg-elevated)]/60 hover:border-[#58a6ff]"
+                    } ${isDimmed && !isActive ? "opacity-60" : "opacity-100"}`}
+                  >
+                    <span className="w-2 h-2 rounded-full" style={{ backgroundColor: l.color }} />
+                    <span>{l.language}</span>
+                    <span className="text-[var(--text-muted)]">{l.percentage}%</span>
+                  </button>
+                );
+              })}
+            </div>
+          </>
+        )}
+      </section>
+    );
+  };
 
   const contributionStats = useMemo(
     () => computeContributionStats(filteredActivity),
@@ -1168,87 +1281,28 @@ export function ProfileView() {
           )}
         </section>
 
-        <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold">{t("languages")}</h2>
-            {selectedLanguage && (
-              <button
-                type="button"
-                onClick={() => setSelectedLanguage(null)}
-                className="inline-flex items-center gap-1 text-[11px] text-[#58a6ff] hover:underline cursor-pointer"
-              >
-                <X className="w-3 h-3" /> {t("clearFilter")}
-              </button>
-            )}
-          </div>
-          {languages.items.length === 0 ? (
-            <div className="text-xs text-[var(--text-muted)] py-8 text-center">{t("noLanguages")}</div>
-          ) : (
+        <div className="flex flex-col gap-4">
+          {selectedYear !== "all" && yearLanguages.length > 0 ? (
             <>
-              <div
-                className="h-3 w-full rounded-full overflow-hidden flex bg-[var(--bg-elevated)]"
-                onMouseLeave={() => setHoveredLanguage(null)}
-              >
-                {languages.items.map((l) => {
-                  const isActive = selectedLanguage === l.language;
-                  const focusLang = hoveredLanguage ?? selectedLanguage;
-                  const isDimmed = Boolean(focusLang && focusLang !== l.language);
-                  return (
-                    <button
-                      type="button"
-                      key={l.language}
-                      aria-label={`Filter by ${l.language}`}
-                      aria-pressed={isActive}
-                      onClick={() => toggleLanguage(l.language)}
-                      onMouseEnter={() => setHoveredLanguage(l.language)}
-                      style={{ width: `${l.percentage}%`, backgroundColor: l.color }}
-                      className={`h-full cursor-pointer transition-opacity ${
-                        isDimmed ? "opacity-35" : "opacity-100"
-                      } ${isActive ? "ring-2 ring-inset ring-white/80" : ""}`}
-                    />
-                  );
-                })}
-              </div>
-              {activeLanguagePreview && (
-                <div className="flex items-center gap-2 text-xs text-[var(--text-primary)] px-2 py-1 rounded-md bg-[var(--bg-elevated)]/60 border border-[var(--border-default)]">
-                  <span
-                    className="w-2.5 h-2.5 rounded-full shrink-0"
-                    style={{ backgroundColor: activeLanguagePreview.color }}
-                  />
-                  <span>
-                    <strong>{activeLanguagePreview.language}</strong> — {activeLanguagePreview.count}{" "}
-                    {activeLanguagePreview.count === 1 ? t("repoSingular") : t("reposLower")} ({activeLanguagePreview.percentage}%)
-                  </span>
-                </div>
+              {renderLanguageCard(
+                `${t("languages")} (${selectedYear})`,
+                yearLanguages,
+                (count) => (count === 1 ? t("commitSingular") : t("commitsLower"))
               )}
-              <div className="flex flex-wrap gap-1.5" onMouseLeave={() => setHoveredLanguage(null)}>
-                {languages.items.slice(0, 10).map((l) => {
-                  const isActive = selectedLanguage === l.language;
-                  const focusLang = hoveredLanguage ?? selectedLanguage;
-                  const isDimmed = Boolean(focusLang && focusLang !== l.language);
-                  return (
-                    <button
-                      type="button"
-                      key={l.language}
-                      aria-pressed={isActive}
-                      onClick={() => toggleLanguage(l.language)}
-                      onMouseEnter={() => setHoveredLanguage(l.language)}
-                      className={`inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-full border cursor-pointer transition-all ${
-                        isActive
-                          ? "border-[#1f6feb] bg-[#1f6feb]/20 text-[#58a6ff] ring-1 ring-[#1f6feb]"
-                          : "border-[var(--border-default)] bg-[var(--bg-elevated)]/60 hover:border-[#58a6ff]"
-                      } ${isDimmed && !isActive ? "opacity-60" : "opacity-100"}`}
-                    >
-                      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: l.color }} />
-                      <span>{l.language}</span>
-                      <span className="text-[var(--text-muted)]">{l.percentage}%</span>
-                    </button>
-                  );
-                })}
-              </div>
+              {renderLanguageCard(
+                `${t("languages")} (${t("allReposLabel")})`,
+                languages.items,
+                (count) => (count === 1 ? t("repoSingular") : t("reposLower"))
+              )}
             </>
+          ) : (
+            renderLanguageCard(
+              t("languages"),
+              languages.items,
+              (count) => (count === 1 ? t("repoSingular") : t("reposLower"))
+            )
           )}
-        </section>
+        </div>
       </div>
       </div>
 
