@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toPng } from "html-to-image";
 import {
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Eye,
   EyeOff,
+  FolderDown,
   GitCommit,
   Image as ImageIcon,
+  Layers,
   Loader2,
   Lock,
   Sparkles,
@@ -84,6 +87,21 @@ function heatmapColor(commits: number, maxCommits: number): string {
   return "#39d353";
 }
 
+function waitForPaint(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  });
+}
+
+function loadImage(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error("Failed to load rendered slide image"));
+    img.src = src;
+  });
+}
+
 export function WrappedModal({
   open,
   onClose,
@@ -103,12 +121,43 @@ export function WrappedModal({
   const language = useAppStore((s) => s.settings.language);
   const locale = language || "en";
   const posterRef = useRef<HTMLDivElement>(null);
-  const [exporting, setExporting] = useState(false);
+  const exportMenuRef = useRef<HTMLDivElement>(null);
+  const [exportMode, setExportMode] = useState<"single" | "all" | null>(null);
+  const exporting = exportMode !== null;
+  const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [slideIndex, setSlideIndex] = useState<SlideIndex>(0);
+  const [slideDir, setSlideDir] = useState<"left" | "right">("right");
   const [hidePrivate, setHidePrivate] = useState(false);
 
-  useEscapeKey(open, onClose);
+  const goToSlide = (next: SlideIndex, explicitDir?: "left" | "right") => {
+    if (exporting || next === slideIndex) return;
+    setSlideDir(explicitDir ?? (next > slideIndex ? "right" : "left"));
+    setSlideIndex(next);
+  };
+
+  useEscapeKey(open && !exportMenuOpen, onClose);
+
+  useEffect(() => {
+    if (!exportMenuOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (exportMenuRef.current && !exportMenuRef.current.contains(e.target as Node)) {
+        setExportMenuOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        e.stopPropagation();
+        setExportMenuOpen(false);
+      }
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [exportMenuOpen]);
 
   useEffect(() => {
     if (!open) return;
@@ -116,17 +165,20 @@ export function WrappedModal({
       const target = e.target as HTMLElement | null;
       const tag = target?.tagName;
       if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+      if (exporting) return;
       if (e.key === "ArrowLeft") {
         e.preventDefault();
+        setSlideDir("left");
         setSlideIndex((prev) => (((prev + 3) % 4) as SlideIndex));
       } else if (e.key === "ArrowRight") {
         e.preventDefault();
+        setSlideDir("right");
         setSlideIndex((prev) => (((prev + 1) % 4) as SlideIndex));
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [open]);
+  }, [open, exporting]);
 
   const peakDay = useMemo(() => {
     let bestDay = "";
@@ -351,34 +403,108 @@ export function WrappedModal({
 
   if (!open) return null;
 
+  const captureSlidePng = async (): Promise<string> => {
+    if (!posterRef.current) throw new Error("Poster canvas not ready");
+    return toPng(posterRef.current, {
+      width: 1200,
+      height: 675,
+      canvasWidth: 2400,
+      canvasHeight: 1350,
+      pixelRatio: 2,
+      backgroundColor: "#0b1020",
+      skipFonts: true,
+      style: {
+        transform: "none",
+        margin: "0",
+        maxWidth: "none",
+        width: "1200px",
+        height: "675px",
+      },
+      onImageErrorHandler: () => true,
+    });
+  };
+
+  const captureAllSlides = async () => {
+    const originalIndex = slideIndex;
+    const captured: Array<{ fileName: string; dataUrl: string }> = [];
+    try {
+      for (const idx of [0, 1, 2, 3] as SlideIndex[]) {
+        setSlideIndex(idx);
+        await waitForPaint();
+        const dataUrl = await captureSlidePng();
+        captured.push({
+          fileName: `${profile.login}-wrapped-${year}-${SLIDE_SLUGS[idx]}.png`,
+          dataUrl,
+        });
+      }
+      return captured;
+    } finally {
+      setSlideIndex(originalIndex);
+      await waitForPaint();
+    }
+  };
+
   const handleExportPng = async () => {
     if (!posterRef.current || exporting) return;
-    setExporting(true);
+    setExportMode("single");
+    setExportMenuOpen(false);
     try {
-      const dataUrl = await toPng(posterRef.current, {
-        width: 1200,
-        height: 675,
-        canvasWidth: 2400,
-        canvasHeight: 1350,
-        pixelRatio: 2,
-        backgroundColor: "#0b1020",
-        skipFonts: true,
-        style: {
-          transform: "none",
-          margin: "0",
-          maxWidth: "none",
-          width: "1200px",
-          height: "675px",
-        },
-        onImageErrorHandler: () => true,
-      });
+      await waitForPaint();
+      const dataUrl = await captureSlidePng();
       const slug = SLIDE_SLUGS[slideIndex];
       const path = await api.savePNGFile(`${profile.login}-wrapped-${year}-${slug}.png`, dataUrl);
       if (path) setToast(`${t("savedTo")} ${path}`);
     } catch (err) {
       setToast(formatExportError(err));
     } finally {
-      setExporting(false);
+      setExportMode(null);
+    }
+  };
+
+  const handleExportCollage = async () => {
+    if (!posterRef.current || exporting) return;
+    setExportMode("all");
+    setExportMenuOpen(false);
+    try {
+      await waitForPaint();
+      const slides = await captureAllSlides();
+      const images = await Promise.all(slides.map((s) => loadImage(s.dataUrl)));
+      const pad = 40;
+      const slideW = 2400;
+      const slideH = 1350;
+      const canvas = document.createElement("canvas");
+      canvas.width = slideW + pad * 2;
+      canvas.height = slideH * images.length + pad * (images.length + 1);
+      const ctx = canvas.getContext("2d");
+      if (!ctx) throw new Error("Unable to create 2D canvas context");
+      ctx.fillStyle = "#070a14";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      images.forEach((img, idx) => {
+        ctx.drawImage(img, pad, pad + idx * (slideH + pad), slideW, slideH);
+      });
+      const collageUrl = canvas.toDataURL("image/png");
+      const path = await api.savePNGFile(`${profile.login}-wrapped-${year}-collage.png`, collageUrl);
+      if (path) setToast(`${t("savedTo")} ${path}`);
+    } catch (err) {
+      setToast(formatExportError(err));
+    } finally {
+      setExportMode(null);
+    }
+  };
+
+  const handleExportAllFolder = async () => {
+    if (!posterRef.current || exporting) return;
+    setExportMode("all");
+    setExportMenuOpen(false);
+    try {
+      await waitForPaint();
+      const slides = await captureAllSlides();
+      const dir = await api.savePNGsToFolder(slides);
+      if (dir) setToast(`${t("savedTo")} ${dir}`);
+    } catch (err) {
+      setToast(formatExportError(err));
+    } finally {
+      setExportMode(null);
     }
   };
 
@@ -451,9 +577,10 @@ export function WrappedModal({
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={() => setSlideIndex((prev) => (((prev + 3) % 4) as SlideIndex))}
+              disabled={exporting}
+              onClick={() => goToSlide((((slideIndex + 3) % 4) as SlideIndex), "left")}
               aria-label="Previous slide"
-              className="p-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] cursor-pointer"
+              className="p-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] disabled:opacity-50 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
@@ -463,9 +590,10 @@ export function WrappedModal({
                 <button
                   key={idx}
                   type="button"
-                  onClick={() => setSlideIndex(idx)}
+                  disabled={exporting}
+                  onClick={() => goToSlide(idx)}
                   aria-label={slideLabels[idx]}
-                  className={`h-2 rounded-full transition-all cursor-pointer ${
+                  className={`h-2 rounded-full transition-all disabled:opacity-50 cursor-pointer ${
                     slideIndex === idx
                       ? "w-6 bg-[#58a6ff]"
                       : "w-2 bg-[var(--border-default)] hover:bg-[var(--text-muted)]"
@@ -480,9 +608,10 @@ export function WrappedModal({
 
             <button
               type="button"
-              onClick={() => setSlideIndex((prev) => (((prev + 1) % 4) as SlideIndex))}
+              disabled={exporting}
+              onClick={() => goToSlide((((slideIndex + 1) % 4) as SlideIndex), "right")}
               aria-label="Next slide"
-              className="p-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] cursor-pointer"
+              className="p-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] disabled:opacity-50 cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -508,15 +637,64 @@ export function WrappedModal({
               type="button"
               disabled={exporting}
               onClick={() => void handleExportPng()}
-              className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md bg-[#1f6feb] text-white hover:bg-[#1f6feb]/90 disabled:opacity-60 cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded-md bg-[#1f6feb] text-white hover:bg-[#1f6feb]/90 disabled:opacity-60 cursor-pointer whitespace-nowrap"
             >
-              {exporting ? (
+              {exportMode === "single" ? (
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
               ) : (
                 <ImageIcon className="w-3.5 h-3.5" />
               )}
               {t("exportPng")}
             </button>
+
+            <div className="relative" ref={exportMenuRef}>
+              <button
+                type="button"
+                disabled={exporting}
+                aria-haspopup="menu"
+                aria-expanded={exportMenuOpen}
+                onClick={() => setExportMenuOpen((v) => !v)}
+                className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-primary)] hover:border-[#58a6ff] disabled:opacity-60 cursor-pointer whitespace-nowrap"
+              >
+                {exportMode === "all" ? (
+                  <>
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                    {t("exportingAll")}
+                  </>
+                ) : (
+                  <>
+                    <Layers className="w-3.5 h-3.5" />
+                    <ChevronDown className="w-3 h-3" />
+                  </>
+                )}
+              </button>
+
+              {exportMenuOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 mt-1.5 w-44 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-xl py-1 z-20"
+                >
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handleExportCollage()}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-xs text-left hover:bg-[var(--bg-elevated)] cursor-pointer"
+                  >
+                    <Layers className="w-3.5 h-3.5 text-[#d2a8ff] shrink-0" />
+                    <span>{t("exportCollage")}</span>
+                  </button>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => void handleExportAllFolder()}
+                    className="w-full flex items-center gap-2 px-3 py-2 text-xs text-left hover:bg-[var(--bg-elevated)] cursor-pointer"
+                  >
+                    <FolderDown className="w-3.5 h-3.5 text-[#79c0ff] shrink-0" />
+                    <span>{t("exportAllFolder")}</span>
+                  </button>
+                </div>
+              )}
+            </div>
 
             <button
               type="button"
@@ -547,6 +725,16 @@ export function WrappedModal({
                 padding: "44px 60px",
               }}
             >
+              <div
+                key={slideIndex}
+                className={`flex flex-col justify-between flex-1 min-h-0 ${
+                  exporting
+                    ? ""
+                    : slideDir === "right"
+                      ? "wrapped-slide-in-right"
+                      : "wrapped-slide-in-left"
+                }`}
+              >
               {slideIndex === 0 && (
                 <>
                   {/* Top Header */}
@@ -1142,6 +1330,7 @@ export function WrappedModal({
               )}
 
               {footer}
+              </div>
             </div>
           </div>
         </div>

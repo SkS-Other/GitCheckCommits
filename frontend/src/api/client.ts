@@ -122,6 +122,8 @@ export const api = {
   exportCSV: (q: AnalyticsQuery, mode: "summary" | "commits") => b.ExportCSV(q, mode) as Promise<string>,
   exportJSON: (q: AnalyticsQuery) => b.ExportJSON(q) as Promise<string>,
   savePNGFile: (defaultName: string, dataURL: string) => b.SavePNGFile(defaultName, dataURL) as Promise<string>,
+  savePNGsToFolder: (files: { fileName: string; dataUrl: string }[]) =>
+    b.SavePNGsToFolder(files) as Promise<string>,
   onSyncProgress: (cb: (p: SyncProgress) => void) => {
     try {
       return EventsOn("sync:progress", cb);

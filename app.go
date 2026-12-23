@@ -837,3 +837,35 @@ func (a *App) SavePNGFile(defaultName string, dataURL string) (string, error) {
 	}
 	return outPath, nil
 }
+
+type NamedPNG struct {
+	FileName string `json:"fileName"`
+	DataURL  string `json:"dataUrl"`
+}
+
+func (a *App) SavePNGsToFolder(files []NamedPNG) (string, error) {
+	dir, err := wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{
+		Title: "Choose folder for PNG export",
+	})
+	if err != nil || dir == "" {
+		return "", err
+	}
+	for _, f := range files {
+		b64 := strings.TrimPrefix(f.DataURL, "data:image/png;base64,")
+		if idx := strings.Index(b64, ","); idx != -1 && strings.HasPrefix(b64, "data:") {
+			b64 = b64[idx+1:]
+		}
+		raw, err := base64.StdEncoding.DecodeString(b64)
+		if err != nil {
+			return "", fmt.Errorf("failed to decode %s: %w", f.FileName, err)
+		}
+		name := filepath.Base(f.FileName)
+		if name == "." || name == "" || name == string(filepath.Separator) {
+			continue
+		}
+		if err := os.WriteFile(filepath.Join(dir, name), raw, 0o644); err != nil {
+			return "", fmt.Errorf("failed to write %s: %w", name, err)
+		}
+	}
+	return dir, nil
+}
