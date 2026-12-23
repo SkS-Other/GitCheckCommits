@@ -16,6 +16,7 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
   const deviceFlowBusy = useAppStore((s) => s.deviceFlowBusy);
   const deviceFlowError = useAppStore((s) => s.deviceFlowError);
   const startGitHubDeviceFlow = useAppStore((s) => s.startGitHubDeviceFlow);
+  const startGitLabDeviceFlow = useAppStore((s) => s.startGitLabDeviceFlow);
   const addGitHubProfile = useAppStore((s) => s.addGitHubProfile);
   const addGitLabProfile = useAppStore((s) => s.addGitLabProfile);
 
@@ -121,29 +122,36 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
           </button>
         </div>
 
-        {!isGitLab && deviceFlow ? (
+        {deviceFlow ? (
           <DeviceFlowCard />
         ) : (
           <div className="space-y-4">
-            {!isGitLab && (
-              <>
-                <button
-                  type="button"
-                  disabled={deviceFlowBusy}
-                  onClick={() => void startGitHubDeviceFlow()}
-                  className="w-full flex items-center justify-center gap-2 text-xs font-medium py-2.5 px-3 rounded-md bg-[#238636] text-white hover:bg-[#238636]/90 disabled:opacity-50 cursor-pointer"
-                >
-                  <Github className="w-4 h-4 shrink-0" />
-                  <span>{t("signInWithGitHub")}</span>
-                </button>
-
-                <div className="flex items-center gap-3 text-[11px] text-[var(--text-muted)]">
-                  <div className="h-px flex-1 bg-[var(--border-default)]" />
-                  <span>{t("orAddManually")}</span>
-                  <div className="h-px flex-1 bg-[var(--border-default)]" />
-                </div>
-              </>
+            {isGitLab ? (
+              <button
+                type="button"
+                disabled={deviceFlowBusy}
+                onClick={() => void startGitLabDeviceFlow()}
+                className="w-full flex items-center justify-center gap-2 text-xs font-medium py-2.5 px-3 rounded-md bg-[#fc6d26] hover:bg-[#e24329] text-white disabled:opacity-50 cursor-pointer"
+              >
+                <span>{t("signInWithGitLab")}</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={deviceFlowBusy}
+                onClick={() => void startGitHubDeviceFlow()}
+                className="w-full flex items-center justify-center gap-2 text-xs font-medium py-2.5 px-3 rounded-md bg-[#238636] text-white hover:bg-[#238636]/90 disabled:opacity-50 cursor-pointer"
+              >
+                <Github className="w-4 h-4 shrink-0" />
+                <span>{t("signInWithGitHub")}</span>
+              </button>
             )}
+
+            <div className="flex items-center gap-3 text-[11px] text-[var(--text-muted)]">
+              <div className="h-px flex-1 bg-[var(--border-default)]" />
+              <span>{t("orAddManually")}</span>
+              <div className="h-px flex-1 bg-[var(--border-default)]" />
+            </div>
 
             <form onSubmit={(e) => void handleSubmit(e)} className="space-y-3 text-xs">
               <div>
@@ -185,7 +193,7 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
                 <span>{t("myProfile")}</span>
               </label>
 
-              {!isGitLab && deviceFlowError && <div className="text-[#f85149]">{deviceFlowError}</div>}
+              {deviceFlowError && <div className="text-[#f85149]">{deviceFlowError}</div>}
 
               <div className="flex justify-end gap-2 pt-1">
                 <button

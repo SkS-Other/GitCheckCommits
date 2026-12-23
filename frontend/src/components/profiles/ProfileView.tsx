@@ -213,6 +213,7 @@ export function ProfileView() {
     setSelfGitHubProfile,
     removeGitHubProfile,
     startGitHubDeviceFlow,
+    startGitLabDeviceFlow,
     refreshRepos,
     selectOnlyRepo,
     setToast,
@@ -749,15 +750,26 @@ export function ProfileView() {
                 <ExternalLink className="w-3.5 h-3.5" /> {profile.provider === "gitlab" ? "GitLab" : "GitHub"}
               </a>
             )}
-            {!profile.hasToken && profile.provider !== "gitlab" && (
-              <button
-                type="button"
-                disabled={deviceFlowBusy}
-                onClick={() => void startGitHubDeviceFlow()}
-                className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md bg-[#238636] text-white hover:bg-[#238636]/90 disabled:opacity-50 cursor-pointer"
-              >
-                <Github className="w-3.5 h-3.5" /> {t("signInWithGitHub")}
-              </button>
+            {!profile.hasToken && (
+              profile.provider === "gitlab" ? (
+                <button
+                  type="button"
+                  disabled={deviceFlowBusy}
+                  onClick={() => void startGitLabDeviceFlow()}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md bg-[#fc6d26] hover:bg-[#e24329] text-white disabled:opacity-50 cursor-pointer"
+                >
+                  {t("signInWithGitLab")}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  disabled={deviceFlowBusy}
+                  onClick={() => void startGitHubDeviceFlow()}
+                  className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md bg-[#238636] text-white hover:bg-[#238636]/90 disabled:opacity-50 cursor-pointer"
+                >
+                  <Github className="w-3.5 h-3.5" /> {t("signInWithGitHub")}
+                </button>
+              )
             )}
             <button
               type="button"
@@ -854,15 +866,26 @@ export function ProfileView() {
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{profile.lastError}</span>
           </div>
-          {profile.provider !== "gitlab" && /401|invalid|expired/i.test(profile.lastError) && (
-            <button
-              type="button"
-              disabled={deviceFlowBusy}
-              onClick={() => void startGitHubDeviceFlow()}
-              className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-[#238636] text-white hover:bg-[#238636]/90 disabled:opacity-50 shrink-0 cursor-pointer"
-            >
-              <Github className="w-3.5 h-3.5" /> {t("signInWithGitHub")}
-            </button>
+          {/401|invalid|expired/i.test(profile.lastError) && (
+            profile.provider === "gitlab" ? (
+              <button
+                type="button"
+                disabled={deviceFlowBusy}
+                onClick={() => void startGitLabDeviceFlow()}
+                className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-[#fc6d26] hover:bg-[#e24329] text-white disabled:opacity-50 shrink-0 cursor-pointer"
+              >
+                {t("signInWithGitLab")}
+              </button>
+            ) : (
+              <button
+                type="button"
+                disabled={deviceFlowBusy}
+                onClick={() => void startGitHubDeviceFlow()}
+                className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-[#238636] text-white hover:bg-[#238636]/90 disabled:opacity-50 shrink-0 cursor-pointer"
+              >
+                <Github className="w-3.5 h-3.5" /> {t("signInWithGitHub")}
+              </button>
+            )
           )}
         </div>
       )}

@@ -22,8 +22,9 @@ const (
 
 // Client fetches profile, project, and event data from the GitLab REST API v4.
 type Client struct {
-	BaseURL    string
-	HTTPClient *http.Client
+	BaseURL              string
+	HTTPClient           *http.Client
+	pollIntervalOverride time.Duration
 }
 
 // ParseProfileInput extracts a GitLab instance base URL and username from a handle or profile URL.
@@ -204,7 +205,11 @@ func (c *Client) getJSON(ctx context.Context, base, pathWithQuery, token string,
 	req.Header.Set("Accept", "application/json")
 	req.Header.Set("User-Agent", defaultUserAgent)
 	if tok := strings.TrimSpace(token); tok != "" {
-		req.Header.Set("PRIVATE-TOKEN", tok)
+		if strings.HasPrefix(tok, "glpat-") {
+			req.Header.Set("PRIVATE-TOKEN", tok)
+		} else {
+			req.Header.Set("Authorization", "Bearer "+tok)
+		}
 	}
 
 	resp, err := c.httpClient().Do(req)

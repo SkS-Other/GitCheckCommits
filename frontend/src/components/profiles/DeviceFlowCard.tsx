@@ -19,15 +19,27 @@ export function DeviceFlowCard() {
     }).catch(() => {});
   };
 
+  const isGitLab = deviceFlow.verificationUri.toLowerCase().includes("gitlab");
+
   return (
     <div
       data-testid="device-flow-card"
-      className="rounded-md border border-[#1f6feb]/50 bg-[#1f6feb]/10 p-3 space-y-2.5 text-xs"
+      className={`rounded-md border p-3 space-y-2.5 text-xs ${
+        isGitLab
+          ? "border-[#fc6d26]/50 bg-[#fc6d26]/10"
+          : "border-[#1f6feb]/50 bg-[#1f6feb]/10"
+      }`}
     >
-      <div className="font-medium text-[var(--text-primary)]">{t("enterCodeOnGitHub")}</div>
+      <div className="font-medium text-[var(--text-primary)]">
+        {isGitLab ? t("enterCodeOnGitLab") : t("enterCodeOnGitHub")}
+      </div>
 
       <div className="flex items-center justify-between gap-2 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] px-2.5 py-2">
-        <code className="font-mono text-base font-semibold tracking-widest text-[#58a6ff] select-all truncate">
+        <code
+          className={`font-mono text-base font-semibold tracking-widest select-all truncate ${
+            isGitLab ? "text-[#fc6d26]" : "text-[#58a6ff]"
+          }`}
+        >
           {deviceFlow.userCode}
         </code>
         <button
@@ -50,10 +62,14 @@ export function DeviceFlowCard() {
           e.preventDefault();
           openExternalUrl(deviceFlow.verificationUri);
         }}
-        className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#238636] text-white font-medium hover:bg-[#238636]/90"
+        className={`w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md text-white font-medium ${
+          isGitLab
+            ? "bg-[#fc6d26] hover:bg-[#e24329]"
+            : "bg-[#238636] hover:bg-[#238636]/90"
+        }`}
       >
         <ExternalLink className="w-3.5 h-3.5" />
-        <span>{t("openGitHub")}</span>
+        <span>{isGitLab ? t("openGitLab") : t("openGitHub")}</span>
       </a>
 
       <div className="flex items-center justify-between gap-2 pt-0.5">

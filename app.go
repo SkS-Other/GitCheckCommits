@@ -550,6 +550,57 @@ func (a *App) CancelGitHubDeviceFlow() {
 	}
 }
 
+func (a *App) StartGitLabDeviceFlow() (github.DeviceCodeResponse, error) {
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	resp, err := a.glClient().StartDeviceFlow(ctx, gitlab.DefaultBaseURL, gitlab.DefaultOAuthClientID)
+	if err != nil {
+		return github.DeviceCodeResponse{}, err
+	}
+	if a.ctx != nil && resp.VerificationURI != "" {
+		wailsruntime.BrowserOpenURL(a.ctx, resp.VerificationURI)
+	}
+	return resp, nil
+}
+
+func (a *App) CompleteGitLabDeviceFlow(deviceCode string, intervalSec int) (store.GitHubProfile, error) {
+	parentCtx := a.ctx
+	if parentCtx == nil {
+		parentCtx = context.Background()
+	}
+	ctx, cancel := context.WithTimeout(parentCtx, 15*time.Minute)
+
+	a.deviceFlowMu.Lock()
+	if a.deviceFlowCancel != nil {
+		a.deviceFlowCancel()
+	}
+	a.deviceFlowSeq++
+	seq := a.deviceFlowSeq
+	a.deviceFlowCancel = cancel
+	a.deviceFlowMu.Unlock()
+
+	defer func() {
+		cancel()
+		a.deviceFlowMu.Lock()
+		if a.deviceFlowSeq == seq {
+			a.deviceFlowCancel = nil
+		}
+		a.deviceFlowMu.Unlock()
+	}()
+
+	token, err := a.glClient().PollDeviceToken(ctx, gitlab.DefaultBaseURL, gitlab.DefaultOAuthClientID, deviceCode, intervalSec)
+	if err != nil {
+		return store.GitHubProfile{}, err
+	}
+	username, err := a.glClient().FetchAuthenticatedUsername(ctx, gitlab.DefaultBaseURL, token)
+	if err != nil {
+		return store.GitHubProfile{}, err
+	}
+	return a.AddGitLabProfile("https://gitlab.com/"+username, token, true)
+}
+
 func (a *App) GetDashboard(q analytics.AnalyticsQuery) (analytics.DashboardResponse, error) {
 	return a.analytics.GetDashboard(a.ctx, q)
 }

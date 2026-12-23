@@ -108,6 +108,9 @@ export const api = {
   completeGitHubDeviceFlow: (deviceCode: string, intervalSec: number) =>
     b.CompleteGitHubDeviceFlow(deviceCode, intervalSec) as Promise<GitHubProfile>,
   cancelGitHubDeviceFlow: () => b.CancelGitHubDeviceFlow() as Promise<void>,
+  startGitLabDeviceFlow: () => b.StartGitLabDeviceFlow() as Promise<DeviceCodeResponse>,
+  completeGitLabDeviceFlow: (deviceCode: string, intervalSec: number) =>
+    b.CompleteGitLabDeviceFlow(deviceCode, intervalSec) as Promise<GitHubProfile>,
   getDashboard: (q: AnalyticsQuery) => b.GetDashboard(q) as Promise<DashboardResponse>,
   getContributorDetail: (q: AnalyticsQuery & { authorKey: string; searchText: string }) =>
     b.GetContributorDetail(q) as Promise<ContributorDetailResponse>,
