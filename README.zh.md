@@ -170,6 +170,9 @@ git clone https://github.com/krl76/GitCheckCommits.git
 cd GitCheckCommits
 cd frontend && npm ci && cd ..
 
+# 生成前端构建所需的 Wails 绑定
+wails generate module
+
 go test -count=1 ./...
 go vet ./...
 cd frontend && npm test && npm run build && cd ..

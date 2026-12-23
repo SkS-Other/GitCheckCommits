@@ -278,6 +278,9 @@ git clone https://github.com/krl76/GitCheckCommits.git
 cd GitCheckCommits
 cd frontend && npm ci && cd ..
 
+# Сгенерировать Wails-биндинги для фронтенда
+wails generate module
+
 go test -count=1 ./...
 go vet ./...
 cd frontend && npm test && npm run build && cd ..

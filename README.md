@@ -318,6 +318,9 @@ git clone https://github.com/krl76/GitCheckCommits.git
 cd GitCheckCommits
 cd frontend && npm ci && cd ..
 
+# Generate Wails Go-to-JS bindings required by the frontend build
+wails generate module
+
 # Run all backend & frontend tests
 go test -count=1 ./...
 go vet ./...

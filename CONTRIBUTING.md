@@ -27,6 +27,9 @@ cd frontend
 npm install
 cd ..
 
+# Generate Go-to-JS Wails bindings used by the frontend
+wails generate module
+
 # Run in Wails dev mode
 wails dev
 ```
@@ -36,6 +39,7 @@ wails dev
 Run both backend and frontend checks locally and make sure everything passes:
 
 ```bash
+wails generate module
 go test -count=1 ./...
 go vet ./...
 cd frontend && npm test && npm run build
@@ -44,6 +48,7 @@ cd frontend && npm test && npm run build
 On Windows PowerShell 5.1, use `;` instead of `&&`:
 
 ```powershell
+wails generate module
 go test -count=1 ./...
 go vet ./...
 cd frontend; npm test; npm run build
