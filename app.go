@@ -703,23 +703,59 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 		return nil
 	}
 
-	var currentExe string
+	emitProgress := func(p updater.UpdateProgress) {
+		if a.ctx != nil {
+			wailsruntime.EventsEmit(a.ctx, "update:progress", p)
+		}
+	}
+	fail := func(err error) error {
+		emitProgress(updater.UpdateProgress{
+			Stage:   "error",
+			Message: err.Error(),
+		})
+		return err
+	}
+
+	currentExe, exeErr := os.Executable()
 	var tmpDir string
 	var err error
-	if runtime.GOOS == "windows" {
-		if exe, exeErr := os.Executable(); exeErr == nil {
-			currentExe = exe
-			tmpDir, err = os.MkdirTemp(filepath.Dir(exe), "gcc-update-*")
-		} else {
-			tmpDir, err = os.MkdirTemp("", "gcc-update-*")
+	if exeErr == nil {
+		switch runtime.GOOS {
+		case "darwin":
+			// Prefer staging next to the enclosing .app bundle for atomic same-volume rename.
+			appDir := filepath.Dir(currentExe)
+			for {
+				if strings.HasSuffix(strings.ToLower(filepath.Base(appDir)), ".app") {
+					tmpDir, err = os.MkdirTemp(filepath.Dir(appDir), "gitcheckcommits-update-*")
+					break
+				}
+				parent := filepath.Dir(appDir)
+				if parent == appDir {
+					break
+				}
+				appDir = parent
+			}
+			if tmpDir == "" && err == nil {
+				tmpDir, err = os.MkdirTemp("", "gitcheckcommits-update-*")
+			}
+		case "windows":
+			tmpDir, err = os.MkdirTemp(filepath.Dir(currentExe), "gcc-update-*")
+		case "linux":
+			tmpDir, err = os.MkdirTemp(filepath.Dir(currentExe), "gitcheckcommits-update-*")
+		default:
+			tmpDir, err = os.MkdirTemp("", "gitcheckcommits-update-*")
+		}
+		if err != nil {
+			tmpDir, err = os.MkdirTemp("", "gitcheckcommits-update-*")
 		}
 	} else {
 		tmpDir, err = os.MkdirTemp("", "gitcheckcommits-update-*")
 	}
 	if err != nil {
-		return fmt.Errorf("failed to create temp directory: %w", err)
+		return fail(fmt.Errorf("failed to create temp directory: %w", err))
 	}
 	defer os.RemoveAll(tmpDir)
+
 	assetName := info.AssetName
 	if assetName == "" {
 		assetName = updater.ExpectedAssetName(runtime.GOOS, runtime.GOARCH)
@@ -734,23 +770,70 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 		ctx = context.Background()
 	}
 	client := &updater.Client{}
-	if err := client.DownloadAndVerify(ctx, info.AssetURL, info.ChecksumsURL, assetName, tmpPath); err != nil {
-		return err
+	if err := client.DownloadAndVerifyWithProgress(ctx, info.AssetURL, info.ChecksumsURL, assetName, tmpPath, emitProgress); err != nil {
+		return fail(err)
 	}
 
-	if runtime.GOOS == "windows" {
-		if currentExe == "" {
-			var exeErr error
-			currentExe, exeErr = os.Executable()
-			if exeErr != nil {
-				return fmt.Errorf("failed to resolve current executable: %w", exeErr)
-			}
+	if currentExe == "" {
+		currentExe, exeErr = os.Executable()
+		if exeErr != nil {
+			return fail(fmt.Errorf("failed to resolve current executable: %w", exeErr))
 		}
+	}
+
+	emitProgress(updater.UpdateProgress{
+		Stage:   "installing",
+		Percent: 100,
+		Message: "Installing update...",
+	})
+
+	switch runtime.GOOS {
+	case "windows":
 		if err := updater.ApplyWindowsUpdate(currentExe, tmpPath); err != nil {
-			return err
+			return fail(err)
 		}
+		emitProgress(updater.UpdateProgress{
+			Stage:   "done",
+			Percent: 100,
+			Message: "Restarting...",
+		})
 		if err := exec.Command(currentExe).Start(); err != nil {
-			return fmt.Errorf("failed to relaunch updated application: %w", err)
+			return fail(fmt.Errorf("failed to relaunch updated application: %w", err))
+		}
+		if a.ctx != nil {
+			wailsruntime.Quit(a.ctx)
+		}
+		return nil
+
+	case "darwin":
+		appPath, err := updater.ApplyMacOSUpdate(currentExe, tmpPath, tmpDir)
+		if err != nil {
+			return fail(err)
+		}
+		emitProgress(updater.UpdateProgress{
+			Stage:   "done",
+			Percent: 100,
+			Message: "Restarting...",
+		})
+		if err := exec.Command("open", "-n", appPath).Start(); err != nil {
+			return fail(fmt.Errorf("failed to relaunch updated application: %w", err))
+		}
+		if a.ctx != nil {
+			wailsruntime.Quit(a.ctx)
+		}
+		return nil
+
+	case "linux":
+		if err := updater.ApplyLinuxUpdate(currentExe, tmpPath, tmpDir); err != nil {
+			return fail(err)
+		}
+		emitProgress(updater.UpdateProgress{
+			Stage:   "done",
+			Percent: 100,
+			Message: "Restarting...",
+		})
+		if err := exec.Command(currentExe).Start(); err != nil {
+			return fail(fmt.Errorf("failed to relaunch updated application: %w", err))
 		}
 		if a.ctx != nil {
 			wailsruntime.Quit(a.ctx)

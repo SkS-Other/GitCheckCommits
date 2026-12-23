@@ -1,7 +1,10 @@
 package updater
 
 import (
+	"archive/tar"
+	"archive/zip"
 	"bufio"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -10,6 +13,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strconv"
@@ -36,6 +40,14 @@ type UpdateInfo struct {
 	AssetURL       string `json:"assetUrl"`
 	ChecksumsURL   string `json:"checksumsUrl"`
 	PublishedAt    string `json:"publishedAt"`
+}
+
+type UpdateProgress struct {
+	Stage      string  `json:"stage"` // "downloading" | "verifying" | "installing" | "done" | "error"
+	Downloaded int64   `json:"downloaded"`
+	Total      int64   `json:"total"`
+	Percent    float64 `json:"percent"`
+	Message    string  `json:"message"`
 }
 
 type Client struct {
@@ -182,6 +194,10 @@ func (c *Client) CheckForUpdate(ctx context.Context, currentVersion string) (Upd
 }
 
 func (c *Client) DownloadAndVerify(ctx context.Context, assetURL, checksumsURL, assetName, destPath string) error {
+	return c.DownloadAndVerifyWithProgress(ctx, assetURL, checksumsURL, assetName, destPath, nil)
+}
+
+func (c *Client) DownloadAndVerifyWithProgress(ctx context.Context, assetURL, checksumsURL, assetName, destPath string, onProgress func(UpdateProgress)) error {
 	if err := os.MkdirAll(filepath.Dir(destPath), 0o755); err != nil {
 		return err
 	}
@@ -206,8 +222,65 @@ func (c *Client) DownloadAndVerify(ctx context.Context, assetURL, checksumsURL, 
 	if err != nil {
 		return err
 	}
+
+	total := resp.ContentLength
 	h := sha256.New()
-	_, copyErr := io.Copy(io.MultiWriter(f, h), resp.Body)
+	mw := io.MultiWriter(f, h)
+
+	buf := make([]byte, 32*1024)
+	var downloaded int64
+	lastEmit := time.Time{}
+
+	emit := func(p UpdateProgress) {
+		if onProgress != nil {
+			onProgress(p)
+		}
+	}
+
+	calcPercent := func(done, tot int64) float64 {
+		if tot <= 0 {
+			return 0
+		}
+		pct := float64(done) * 100.0 / float64(tot)
+		if pct < 0 {
+			return 0
+		}
+		if pct > 100 {
+			return 100
+		}
+		return pct
+	}
+
+	var copyErr error
+	for {
+		n, readErr := resp.Body.Read(buf)
+		if n > 0 {
+			if _, wErr := mw.Write(buf[:n]); wErr != nil {
+				copyErr = wErr
+				break
+			}
+			downloaded += int64(n)
+			now := time.Now()
+			if lastEmit.IsZero() || now.Sub(lastEmit) >= 80*time.Millisecond {
+				lastEmit = now
+				emit(UpdateProgress{
+					Stage:      "downloading",
+					Downloaded: downloaded,
+					Total:      total,
+					Percent:    calcPercent(downloaded, total),
+					Message:    "Downloading update...",
+				})
+			}
+		}
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			copyErr = readErr
+			break
+		}
+	}
+
 	closeErr := f.Close()
 	if copyErr != nil {
 		_ = os.Remove(destPath)
@@ -218,9 +291,29 @@ func (c *Client) DownloadAndVerify(ctx context.Context, assetURL, checksumsURL, 
 		return fmt.Errorf("failed to close update file: %w", closeErr)
 	}
 
+	finalTotal := total
+	if finalTotal < downloaded {
+		finalTotal = downloaded
+	}
+	emit(UpdateProgress{
+		Stage:      "downloading",
+		Downloaded: downloaded,
+		Total:      finalTotal,
+		Percent:    100,
+		Message:    "Download complete",
+	})
+
 	if strings.TrimSpace(checksumsURL) == "" {
 		return nil
 	}
+
+	emit(UpdateProgress{
+		Stage:      "verifying",
+		Downloaded: downloaded,
+		Total:      finalTotal,
+		Percent:    100,
+		Message:    "Verifying checksum...",
+	})
 
 	expectedHash, err := c.fetchExpectedChecksum(ctx, checksumsURL, assetName)
 	if err != nil {
@@ -285,8 +378,236 @@ func ApplyWindowsUpdate(exePath, newExePath string) error {
 	return nil
 }
 
-// CleanupOldWindowsBinary removes a leftover .old executable and any empty
-// gcc-update-* staging directories left behind by a prior update.
+func findAppBundle(exePath string) (string, error) {
+	dir := filepath.Dir(filepath.Clean(exePath))
+	for {
+		if strings.HasSuffix(strings.ToLower(filepath.Base(dir)), ".app") {
+			return dir, nil
+		}
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			return "", fmt.Errorf("executable %q is not inside a .app bundle", exePath)
+		}
+		dir = parent
+	}
+}
+
+func extractZip(zipPath, destDir string) error {
+	r, err := zip.OpenReader(zipPath)
+	if err != nil {
+		return fmt.Errorf("failed to open zip archive: %w", err)
+	}
+	defer r.Close()
+
+	cleanDest := filepath.Clean(destDir)
+	if err := os.MkdirAll(cleanDest, 0o755); err != nil {
+		return fmt.Errorf("failed to create extract directory: %w", err)
+	}
+
+	for _, f := range r.File {
+		targetPath := filepath.Join(cleanDest, filepath.FromSlash(f.Name))
+		rel, err := filepath.Rel(cleanDest, targetPath)
+		if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(os.PathSeparator)) {
+			return fmt.Errorf("unsafe zip entry path: %q", f.Name)
+		}
+
+		mode := f.Mode()
+		if mode&os.ModeSymlink != 0 {
+			if err := os.MkdirAll(filepath.Dir(targetPath), 0o755); err != nil {
+				return err
+			}
+			rc, err := f.Open()
+			if err != nil {
+				return err
+			}
+			linkTarget, err := io.ReadAll(rc)
+			_ = rc.Close()
+			if err != nil {
+				return err
+			}
+			_ = os.Remove(targetPath)
+			if err := os.Symlink(string(linkTarget), targetPath); err != nil {
+				return fmt.Errorf("failed to create symlink %q: %w", targetPath, err)
+			}
+			continue
+		}
+
+		if f.FileInfo().IsDir() {
+			dirMode := mode.Perm()
+			if dirMode == 0 {
+				dirMode = 0o755
+			}
+			if err := os.MkdirAll(targetPath, dirMode|0o700); err != nil {
+				return err
+			}
+			continue
+		}
+
+		if err := os.MkdirAll(filepath.Dir(targetPath), 0o755); err != nil {
+			return err
+		}
+
+		fileMode := mode.Perm()
+		if fileMode == 0 {
+			fileMode = 0o644
+		}
+		rc, err := f.Open()
+		if err != nil {
+			return err
+		}
+		out, err := os.OpenFile(targetPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, fileMode)
+		if err != nil {
+			_ = rc.Close()
+			return err
+		}
+		_, copyErr := io.Copy(out, rc)
+		closeErr := out.Close()
+		_ = rc.Close()
+		if copyErr != nil {
+			return copyErr
+		}
+		if closeErr != nil {
+			return closeErr
+		}
+	}
+
+	return nil
+}
+
+func findExtractedAppBundle(extractDir string) (string, error) {
+	var preferred string
+	var first string
+
+	err := filepath.WalkDir(extractDir, func(path string, d os.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if !d.IsDir() {
+			return nil
+		}
+		name := d.Name()
+		if strings.HasSuffix(strings.ToLower(name), ".app") {
+			if strings.EqualFold(name, "GitCheckCommits.app") {
+				preferred = path
+				return filepath.SkipAll
+			}
+			if first == "" {
+				first = path
+			}
+			return filepath.SkipDir
+		}
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+	if preferred != "" {
+		return preferred, nil
+	}
+	if first != "" {
+		return first, nil
+	}
+	return "", fmt.Errorf("no .app bundle found in extracted archive")
+}
+
+// ApplyMacOSUpdate extracts a zipped .app bundle into tmpDir/extract and
+// atomically replaces the enclosing .app bundle of currentExe with rollback.
+func ApplyMacOSUpdate(currentExe, zipPath, tmpDir string) (string, error) {
+	appBundlePath, err := findAppBundle(currentExe)
+	if err != nil {
+		return "", err
+	}
+
+	extractDir := filepath.Join(tmpDir, "extract")
+	if err := extractZip(zipPath, extractDir); err != nil {
+		return "", err
+	}
+
+	newBundle, err := findExtractedAppBundle(extractDir)
+	if err != nil {
+		return "", err
+	}
+
+	oldBundle := appBundlePath + ".old"
+	_ = os.RemoveAll(oldBundle)
+
+	if err := os.Rename(appBundlePath, oldBundle); err != nil {
+		return "", fmt.Errorf("failed to move current app bundle: %w", err)
+	}
+	if err := os.Rename(newBundle, appBundlePath); err != nil {
+		_ = os.Rename(oldBundle, appBundlePath)
+		return "", fmt.Errorf("failed to place new app bundle: %w", err)
+	}
+
+	if runtime.GOOS == "darwin" {
+		_ = exec.Command("xattr", "-dr", "com.apple.quarantine", appBundlePath).Run()
+	}
+
+	return appBundlePath, nil
+}
+
+// ApplyLinuxUpdate extracts the GitCheckCommits binary from a .tar.gz archive
+// and replaces currentExe atomically using the same .old rename + rollback logic.
+func ApplyLinuxUpdate(currentExe, tarGzPath, tmpDir string) error {
+	f, err := os.Open(tarGzPath)
+	if err != nil {
+		return fmt.Errorf("failed to open tar.gz archive: %w", err)
+	}
+	defer f.Close()
+
+	gzr, err := gzip.NewReader(f)
+	if err != nil {
+		return fmt.Errorf("failed to read gzip stream: %w", err)
+	}
+	defer gzr.Close()
+
+	tr := tar.NewReader(gzr)
+	if err := os.MkdirAll(tmpDir, 0o755); err != nil {
+		return fmt.Errorf("failed to create temp directory: %w", err)
+	}
+
+	extractedPath := filepath.Join(tmpDir, "GitCheckCommits.new")
+	found := false
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return fmt.Errorf("failed to read tar archive: %w", err)
+		}
+		if hdr.Typeflag != tar.TypeReg && hdr.Typeflag != tar.TypeRegA {
+			continue
+		}
+		if filepath.Base(hdr.Name) != "GitCheckCommits" {
+			continue
+		}
+		out, err := os.OpenFile(extractedPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o755)
+		if err != nil {
+			return fmt.Errorf("failed to create extracted binary: %w", err)
+		}
+		_, copyErr := io.Copy(out, tr)
+		closeErr := out.Close()
+		if copyErr != nil {
+			_ = os.Remove(extractedPath)
+			return fmt.Errorf("failed to extract binary: %w", copyErr)
+		}
+		if closeErr != nil {
+			_ = os.Remove(extractedPath)
+			return fmt.Errorf("failed to close extracted binary: %w", closeErr)
+		}
+		found = true
+		break
+	}
+	if !found {
+		return fmt.Errorf("GitCheckCommits binary not found in archive")
+	}
+
+	return ApplyWindowsUpdate(currentExe, extractedPath)
+}
+
+// CleanupOldWindowsBinary removes a leftover .old executable, leftover .app.old
+// bundle directory (on macOS), and any staging directories left behind by a prior update.
 func CleanupOldWindowsBinary() {
 	exe, err := os.Executable()
 	if err != nil {
@@ -300,9 +621,20 @@ func CleanupOldWindowsBinary() {
 		}
 		time.Sleep(500 * time.Millisecond)
 	}
-	if matches, err := filepath.Glob(filepath.Join(filepath.Dir(exe), "gcc-update-*")); err == nil {
-		for _, m := range matches {
-			_ = os.RemoveAll(m)
+
+	dirsToClean := []string{filepath.Dir(exe)}
+	if appBundle, err := findAppBundle(exe); err == nil {
+		_ = os.RemoveAll(appBundle + ".old")
+		dirsToClean = append(dirsToClean, filepath.Dir(appBundle))
+	}
+
+	for _, dir := range dirsToClean {
+		for _, pattern := range []string{"gcc-update-*", "gitcheckcommits-update-*"} {
+			if matches, err := filepath.Glob(filepath.Join(dir, pattern)); err == nil {
+				for _, m := range matches {
+					_ = os.RemoveAll(m)
+				}
+			}
 		}
 	}
 }

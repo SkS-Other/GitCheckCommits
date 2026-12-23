@@ -1,6 +1,9 @@
 package updater
 
 import (
+	"archive/tar"
+	"archive/zip"
+	"compress/gzip"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -233,5 +236,173 @@ func TestApplyWindowsUpdate(t *testing.T) {
 	}
 	if string(gotOld) != "old-binary" {
 		t.Fatalf("old backup content = %q, want %q", string(gotOld), "old-binary")
+	}
+}
+
+func TestDownloadAndVerifyWithProgress(t *testing.T) {
+	payload := []byte("progress test binary payload 1234567890")
+	sum := sha256.Sum256(payload)
+	validHash := hex.EncodeToString(sum[:])
+	assetName := "GitCheckCommits-windows-amd64.exe"
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/asset":
+			w.Header().Set("Content-Length", fmt.Sprintf("%d", len(payload)))
+			_, _ = w.Write(payload)
+		case "/sums":
+			_, _ = fmt.Fprintf(w, "%s  %s\n", validHash, assetName)
+		default:
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	defer srv.Close()
+
+	c := &Client{HTTPClient: srv.Client()}
+	dest := filepath.Join(t.TempDir(), assetName)
+
+	var events []UpdateProgress
+	err := c.DownloadAndVerifyWithProgress(context.Background(), srv.URL+"/asset", srv.URL+"/sums", assetName, dest, func(p UpdateProgress) {
+		events = append(events, p)
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	var sawDownload100 bool
+	var sawVerifying bool
+	for _, ev := range events {
+		if ev.Stage == "downloading" && ev.Percent == 100 {
+			sawDownload100 = true
+		}
+		if ev.Stage == "verifying" && ev.Percent == 100 {
+			sawVerifying = true
+		}
+	}
+	if !sawDownload100 {
+		t.Errorf("expected downloading event with Percent==100, got %+v", events)
+	}
+	if !sawVerifying {
+		t.Errorf("expected verifying event with Percent==100, got %+v", events)
+	}
+}
+
+func TestApplyMacOSUpdate(t *testing.T) {
+	root := t.TempDir()
+	appDir := filepath.Join(root, "GitCheckCommits.app")
+	exePath := filepath.Join(appDir, "Contents", "MacOS", "GitCheckCommits")
+	if err := os.MkdirAll(filepath.Dir(exePath), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(exePath, []byte("old-macos-binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	zipPath := filepath.Join(root, "update.zip")
+	zf, err := os.Create(zipPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	zw := zip.NewWriter(zf)
+	hdr := &zip.FileHeader{
+		Name:   "GitCheckCommits.app/Contents/MacOS/GitCheckCommits",
+		Method: zip.Deflate,
+	}
+	hdr.SetMode(0o755)
+	w, err := zw.CreateHeader(hdr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte("new-macos-binary")); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := zf.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	tmpDir := filepath.Join(root, "staging")
+	gotAppPath, err := ApplyMacOSUpdate(exePath, zipPath, tmpDir)
+	if err != nil {
+		t.Fatalf("ApplyMacOSUpdate failed: %v", err)
+	}
+	if gotAppPath != appDir {
+		t.Fatalf("appBundlePath = %q, want %q", gotAppPath, appDir)
+	}
+
+	gotNew, err := os.ReadFile(exePath)
+	if err != nil {
+		t.Fatalf("failed reading replaced macOS binary: %v", err)
+	}
+	if string(gotNew) != "new-macos-binary" {
+		t.Fatalf("binary content = %q, want %q", string(gotNew), "new-macos-binary")
+	}
+
+	gotOld, err := os.ReadFile(filepath.Join(appDir+".old", "Contents", "MacOS", "GitCheckCommits"))
+	if err != nil {
+		t.Fatalf("failed reading old macOS backup binary: %v", err)
+	}
+	if string(gotOld) != "old-macos-binary" {
+		t.Fatalf("old backup content = %q, want %q", string(gotOld), "old-macos-binary")
+	}
+}
+
+func TestApplyLinuxUpdate(t *testing.T) {
+	root := t.TempDir()
+	exePath := filepath.Join(root, "GitCheckCommits")
+	if err := os.WriteFile(exePath, []byte("old-linux-binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	tarGzPath := filepath.Join(root, "update.tar.gz")
+	tf, err := os.Create(tarGzPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	gzw := gzip.NewWriter(tf)
+	tw := tar.NewWriter(gzw)
+	payload := []byte("new-linux-binary")
+	hdr := &tar.Header{
+		Name: "GitCheckCommits",
+		Mode: 0o755,
+		Size: int64(len(payload)),
+	}
+	if err := tw.WriteHeader(hdr); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := tw.Write(payload); err != nil {
+		t.Fatal(err)
+	}
+	if err := tw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := gzw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := tf.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	tmpDir := filepath.Join(root, "staging")
+	if err := ApplyLinuxUpdate(exePath, tarGzPath, tmpDir); err != nil {
+		t.Fatalf("ApplyLinuxUpdate failed: %v", err)
+	}
+
+	gotNew, err := os.ReadFile(exePath)
+	if err != nil {
+		t.Fatalf("failed reading replaced linux binary: %v", err)
+	}
+	if string(gotNew) != "new-linux-binary" {
+		t.Fatalf("binary content = %q, want %q", string(gotNew), "new-linux-binary")
+	}
+
+	gotOld, err := os.ReadFile(exePath + ".old")
+	if err != nil {
+		t.Fatalf("failed reading old linux backup binary: %v", err)
+	}
+	if string(gotOld) != "old-linux-binary" {
+		t.Fatalf("old backup content = %q, want %q", string(gotOld), "old-linux-binary")
 	}
 }
