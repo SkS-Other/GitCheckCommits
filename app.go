@@ -881,6 +881,18 @@ func (a *App) CheckForUpdate() (updater.UpdateInfo, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	if a.store != nil {
+		if profiles, err := a.store.ListGitHubProfiles(ctx); err == nil {
+			for _, p := range profiles {
+				if p.Provider == "" || p.Provider == "github" {
+					if tok := strings.TrimSpace(a.getGitHubProfileToken(p.ID)); tok != "" {
+						client.Token = tok
+						break
+					}
+				}
+			}
+		}
+	}
 	return client.CheckForUpdate(ctx, updater.AppVersion)
 }
 

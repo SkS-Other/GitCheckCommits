@@ -25,9 +25,10 @@ import (
 var AppVersion = "dev"
 
 const (
-	DefaultRepo    = "krl76/GitCheckCommits"
-	defaultBaseURL = "https://api.github.com"
-	checksumsAsset = "SHA256SUMS.txt"
+	DefaultRepo       = "krl76/GitCheckCommits"
+	defaultBaseURL    = "https://api.github.com"
+	defaultWebBaseURL = "https://github.com"
+	checksumsAsset    = "SHA256SUMS.txt"
 )
 
 type UpdateInfo struct {
@@ -52,6 +53,8 @@ type UpdateProgress struct {
 
 type Client struct {
 	BaseURL    string
+	WebBaseURL string
+	Token      string
 	HTTPClient *http.Client
 	Repo       string
 }
@@ -61,6 +64,13 @@ func (c *Client) baseURL() string {
 		return strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")
 	}
 	return defaultBaseURL
+}
+
+func (c *Client) webBaseURL() string {
+	if c != nil && strings.TrimSpace(c.WebBaseURL) != "" {
+		return strings.TrimRight(strings.TrimSpace(c.WebBaseURL), "/")
+	}
+	return defaultWebBaseURL
 }
 
 func (c *Client) repo() string {
@@ -148,12 +158,19 @@ func (c *Client) CheckForUpdate(ctx context.Context, currentVersion string) (Upd
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "GitCheckCommits")
+	if c != nil && strings.TrimSpace(c.Token) != "" {
+		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(c.Token))
+	}
 
 	resp, err := c.httpClient().Do(req)
 	if err != nil {
 		return UpdateInfo{}, fmt.Errorf("failed to check for updates: %w", err)
 	}
 	defer resp.Body.Close()
+
+	if resp.StatusCode == http.StatusForbidden || resp.StatusCode == http.StatusTooManyRequests {
+		return c.checkForUpdateViaRedirect(ctx, currentVersion)
+	}
 
 	if resp.StatusCode != http.StatusOK {
 		body, _ := io.ReadAll(io.LimitReader(resp.Body, 512))
@@ -190,6 +207,62 @@ func (c *Client) CheckForUpdate(ctx context.Context, currentVersion string) (Upd
 		info.Available = CompareSemver(currentVersion, rel.TagName) < 0
 	}
 
+	return info, nil
+}
+
+func (c *Client) checkForUpdateViaRedirect(ctx context.Context, currentVersion string) (UpdateInfo, error) {
+	webBase := c.webBaseURL()
+	repo := c.repo()
+	latestURL := fmt.Sprintf("%s/%s/releases/latest", webBase, repo)
+
+	baseClient := c.httpClient()
+	redirectClient := *baseClient
+	redirectClient.CheckRedirect = func(*http.Request, []*http.Request) error {
+		return http.ErrUseLastResponse
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, latestURL, nil)
+	if err != nil {
+		return UpdateInfo{}, err
+	}
+	req.Header.Set("User-Agent", "GitCheckCommits")
+
+	resp, err := redirectClient.Do(req)
+	if err != nil {
+		return UpdateInfo{}, fmt.Errorf("failed to check for updates via redirect: %w", err)
+	}
+	defer resp.Body.Close()
+
+	location := resp.Header.Get("Location")
+	idx := strings.Index(location, "/tag/")
+	if idx == -1 {
+		return UpdateInfo{}, fmt.Errorf("update redirect check failed with HTTP %d: missing release tag in Location %q", resp.StatusCode, location)
+	}
+
+	tag := location[idx+len("/tag/"):]
+	if q := strings.IndexAny(tag, "?#"); q != -1 {
+		tag = tag[:q]
+	}
+	tag = strings.TrimRight(strings.TrimSpace(tag), "/")
+	if tag == "" {
+		return UpdateInfo{}, fmt.Errorf("update redirect check failed: empty release tag in Location %q", location)
+	}
+
+	wantAsset := ExpectedAssetName(runtime.GOOS, runtime.GOARCH)
+	assetURL := ""
+	if wantAsset != "" {
+		assetURL = fmt.Sprintf("%s/%s/releases/download/%s/%s", webBase, repo, tag, wantAsset)
+	}
+
+	info := UpdateInfo{
+		Available:      currentVersion != "" && currentVersion != "dev" && CompareSemver(currentVersion, tag) < 0,
+		CurrentVersion: currentVersion,
+		LatestVersion:  tag,
+		ReleaseURL:     fmt.Sprintf("%s/%s/releases/tag/%s", webBase, repo, tag),
+		AssetName:      wantAsset,
+		AssetURL:       assetURL,
+		ChecksumsURL:   fmt.Sprintf("%s/%s/releases/download/%s/%s", webBase, repo, tag, checksumsAsset),
+	}
 	return info, nil
 }
 
@@ -510,8 +583,43 @@ func findExtractedAppBundle(extractDir string) (string, error) {
 	return "", fmt.Errorf("no .app bundle found in extracted archive")
 }
 
+func isAppTranslocatedPath(path string) bool {
+	return strings.Contains(filepath.ToSlash(path), "/AppTranslocation/")
+}
+
+func isDirWritable(dir string) bool {
+	f, err := os.CreateTemp(dir, ".gcc-write-test-*")
+	if err != nil {
+		return false
+	}
+	name := f.Name()
+	_ = f.Close()
+	_ = os.Remove(name)
+	return true
+}
+
+func resolveMacOSInstallTarget(appBundlePath, systemAppsDir, homeDir string) (string, error) {
+	if !isAppTranslocatedPath(appBundlePath) {
+		return appBundlePath, nil
+	}
+
+	targetDir := systemAppsDir
+	if !isDirWritable(targetDir) {
+		if strings.TrimSpace(homeDir) == "" {
+			return "", fmt.Errorf("cannot determine writable Applications directory for translocated app")
+		}
+		targetDir = filepath.Join(homeDir, "Applications")
+		if err := os.MkdirAll(targetDir, 0o755); err != nil {
+			return "", fmt.Errorf("failed to create user Applications directory: %w", err)
+		}
+	}
+	return filepath.Join(targetDir, filepath.Base(appBundlePath)), nil
+}
+
 // ApplyMacOSUpdate extracts a zipped .app bundle into tmpDir/extract and
 // atomically replaces the enclosing .app bundle of currentExe with rollback.
+// If running from a read-only macOS AppTranslocation mount, it installs into
+// /Applications (or ~/Applications if /Applications is not writable).
 func ApplyMacOSUpdate(currentExe, zipPath, tmpDir string) (string, error) {
 	appBundlePath, err := findAppBundle(currentExe)
 	if err != nil {
@@ -526,6 +634,38 @@ func ApplyMacOSUpdate(currentExe, zipPath, tmpDir string) (string, error) {
 	newBundle, err := findExtractedAppBundle(extractDir)
 	if err != nil {
 		return "", err
+	}
+
+	if isAppTranslocatedPath(appBundlePath) {
+		homeDir, _ := os.UserHomeDir()
+		targetBundle, err := resolveMacOSInstallTarget(appBundlePath, "/Applications", homeDir)
+		if err != nil {
+			return "", err
+		}
+
+		oldBundle := targetBundle + ".old"
+		_ = os.RemoveAll(oldBundle)
+
+		movedOld := false
+		if _, statErr := os.Stat(targetBundle); statErr == nil {
+			if err := os.Rename(targetBundle, oldBundle); err != nil {
+				return "", fmt.Errorf("failed to move existing app bundle: %w", err)
+			}
+			movedOld = true
+		}
+
+		if err := os.Rename(newBundle, targetBundle); err != nil {
+			if movedOld {
+				_ = os.Rename(oldBundle, targetBundle)
+			}
+			return "", fmt.Errorf("failed to install new app bundle: %w", err)
+		}
+
+		if runtime.GOOS == "darwin" {
+			_ = exec.Command("xattr", "-dr", "com.apple.quarantine", targetBundle).Run()
+		}
+
+		return targetBundle, nil
 	}
 
 	oldBundle := appBundlePath + ".old"

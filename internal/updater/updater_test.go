@@ -146,15 +146,148 @@ func TestCheckForUpdate(t *testing.T) {
 		}
 	})
 
-	t.Run("http 403 error", func(t *testing.T) {
+	t.Run("http 403 error without valid redirect", func(t *testing.T) {
 		srv := makeServer(http.StatusForbidden, rel)
 		defer srv.Close()
+		webSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.WriteHeader(http.StatusForbidden)
+		}))
+		defer webSrv.Close()
 
-		c := &Client{BaseURL: srv.URL, HTTPClient: srv.Client()}
+		c := &Client{BaseURL: srv.URL, WebBaseURL: webSrv.URL, HTTPClient: srv.Client()}
 		if _, err := c.CheckForUpdate(context.Background(), "v1.0.0"); err == nil {
-			t.Fatal("expected error for HTTP 403")
+			t.Fatal("expected error for HTTP 403 without redirect")
 		}
 	})
+}
+
+func TestCheckForUpdateRateLimitRedirectFallback(t *testing.T) {
+	expectedAsset := ExpectedAssetName(runtime.GOOS, runtime.GOARCH)
+
+	for _, status := range []int{http.StatusForbidden, http.StatusTooManyRequests} {
+		t.Run(fmt.Sprintf("http_%d_falls_back_to_redirect", status), func(t *testing.T) {
+			var webBase string
+			apiSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/repos/krl76/GitCheckCommits/releases/latest" {
+					t.Errorf("unexpected API path: %s", r.URL.Path)
+				}
+				if got := r.Header.Get("Authorization"); got != "Bearer ghp_testtoken" {
+					t.Errorf("unexpected Authorization header: %q", got)
+				}
+				w.WriteHeader(status)
+				_, _ = w.Write([]byte(`{"message":"API rate limit exceeded"}`))
+			}))
+			defer apiSrv.Close()
+
+			webSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/krl76/GitCheckCommits/releases/latest" {
+					t.Errorf("unexpected web path: %s", r.URL.Path)
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				w.Header().Set("Location", webBase+"/krl76/GitCheckCommits/releases/tag/v2.2.2")
+				w.WriteHeader(http.StatusFound)
+			}))
+			defer webSrv.Close()
+			webBase = webSrv.URL
+
+			c := &Client{
+				BaseURL:    apiSrv.URL,
+				WebBaseURL: webBase,
+				Token:      "ghp_testtoken",
+				HTTPClient: apiSrv.Client(),
+			}
+
+			info, err := c.CheckForUpdate(context.Background(), "v2.1.0")
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if !info.Available {
+				t.Fatalf("expected Available=true, got false")
+			}
+			if info.LatestVersion != "v2.2.2" {
+				t.Errorf("LatestVersion = %q, want v2.2.2", info.LatestVersion)
+			}
+			wantReleaseURL := webBase + "/krl76/GitCheckCommits/releases/tag/v2.2.2"
+			if info.ReleaseURL != wantReleaseURL {
+				t.Errorf("ReleaseURL = %q, want %q", info.ReleaseURL, wantReleaseURL)
+			}
+			if info.AssetName != expectedAsset {
+				t.Errorf("AssetName = %q, want %q", info.AssetName, expectedAsset)
+			}
+			wantAssetURL := webBase + "/krl76/GitCheckCommits/releases/download/v2.2.2/" + expectedAsset
+			if info.AssetURL != wantAssetURL {
+				t.Errorf("AssetURL = %q, want %q", info.AssetURL, wantAssetURL)
+			}
+			wantChecksumsURL := webBase + "/krl76/GitCheckCommits/releases/download/v2.2.2/SHA256SUMS.txt"
+			if info.ChecksumsURL != wantChecksumsURL {
+				t.Errorf("ChecksumsURL = %q, want %q", info.ChecksumsURL, wantChecksumsURL)
+			}
+
+			devInfo, err := c.CheckForUpdate(context.Background(), "dev")
+			if err != nil {
+				t.Fatalf("unexpected error for dev version: %v", err)
+			}
+			if devInfo.Available {
+				t.Errorf("expected Available=false for dev version")
+			}
+		})
+	}
+}
+
+func TestAppTranslocationHelpers(t *testing.T) {
+	translocated := "/private/var/folders/ab/cd/T/AppTranslocation/12345678-ABCD/d/GitCheckCommits.app"
+	normal := "/Applications/GitCheckCommits.app"
+
+	if !isAppTranslocatedPath(translocated) {
+		t.Errorf("expected %q to be detected as translocated", translocated)
+	}
+	if isAppTranslocatedPath(normal) {
+		t.Errorf("expected %q not to be detected as translocated", normal)
+	}
+
+	writableDir := t.TempDir()
+	if !isDirWritable(writableDir) {
+		t.Errorf("expected temp dir %q to be writable", writableDir)
+	}
+
+	missingDir := filepath.Join(t.TempDir(), "does-not-exist")
+	if isDirWritable(missingDir) {
+		t.Errorf("expected missing dir %q not to be writable", missingDir)
+	}
+
+	// Normal path stays in place.
+	got, err := resolveMacOSInstallTarget(normal, writableDir, t.TempDir())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if got != normal {
+		t.Errorf("resolveMacOSInstallTarget(normal) = %q, want %q", got, normal)
+	}
+
+	// Translocated with writable system apps dir installs there.
+	got, err = resolveMacOSInstallTarget(translocated, writableDir, t.TempDir())
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	wantSys := filepath.Join(writableDir, "GitCheckCommits.app")
+	if got != wantSys {
+		t.Errorf("resolveMacOSInstallTarget(writable) = %q, want %q", got, wantSys)
+	}
+
+	// Translocated with non-writable system apps dir falls back to homeDir/Applications.
+	homeDir := t.TempDir()
+	got, err = resolveMacOSInstallTarget(translocated, missingDir, homeDir)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	wantUser := filepath.Join(homeDir, "Applications", "GitCheckCommits.app")
+	if got != wantUser {
+		t.Errorf("resolveMacOSInstallTarget(fallback) = %q, want %q", got, wantUser)
+	}
+	if _, statErr := os.Stat(filepath.Join(homeDir, "Applications")); statErr != nil {
+		t.Errorf("expected user Applications dir to be created: %v", statErr)
+	}
 }
 
 func TestDownloadAndVerify(t *testing.T) {
