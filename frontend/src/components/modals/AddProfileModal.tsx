@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Github, X } from "lucide-react";
+import { ExternalLink, Github, X } from "lucide-react";
 import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
+import { getPatCreationUrl, openExternalUrl } from "../../utils/openExternal";
 import { DeviceFlowCard } from "../profiles/DeviceFlowCard";
 import { useEscapeKey } from "./useEscapeKey";
 
@@ -170,9 +171,19 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
               </div>
 
               <div>
-                <label htmlFor="add-profile-pat" className="block mb-1 text-[var(--text-muted)]">
-                  {isGitLab ? t("gitlabPatPlaceholder") : t("patOptionalPlaceholder")}
-                </label>
+                <div className="flex items-center justify-between gap-2 mb-1">
+                  <label htmlFor="add-profile-pat" className="text-[var(--text-muted)]">
+                    {isGitLab ? t("gitlabPatPlaceholder") : t("patOptionalPlaceholder")}
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => openExternalUrl(getPatCreationUrl(provider, login))}
+                    className="inline-flex items-center gap-1 text-[11px] text-[#58a6ff] hover:underline shrink-0 cursor-pointer"
+                  >
+                    <span>{t("getTokenLink")}</span>
+                    <ExternalLink className="w-3 h-3" />
+                  </button>
+                </div>
                 <input
                   id="add-profile-pat"
                   type="password"

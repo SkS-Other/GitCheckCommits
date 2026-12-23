@@ -90,6 +90,7 @@ Built with **Go + Wails v2** over the OS native WebView (**WebView2** on Windows
 ### GitHub & GitLab Profiles, OAuth Device Flow & Side-by-Side Comparison
 - One-click **Sign in with GitHub** & **Sign in with GitLab** (**OAuth Device Flow**, no Client Secret required) — tokens are stored strictly in the **OS keyring**.
 - Supports **GitHub**, **`gitlab.com`**, and **self-hosted GitLab** URLs with full **private repos/projects & events**, mark your own profile as **`ME`**, and track any repo in one click (`Full stats` or `Commits only`, with automatic `oauth2:` HTTPS cloning for GitLab).
+- **Unified Profiles (`GH+GL`):** combine GitHub and GitLab accounts into a single profile with merged 365-day heatmaps, streaks, repos, commit-weighted **period languages** (custom **`DateRangePicker`** + clickable language → repo breakdown), and a **combined 4-slide `Wrapped`**.
 - **Compare 2+ GitHub profiles side-by-side** on an interactive overlay chart.
 
 ### 365-Day GraphQL Contribution Heatmap & Full Past Years

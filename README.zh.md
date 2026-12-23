@@ -75,7 +75,7 @@
 
 - **仓库分组与拖拽排序：** 可折叠文件夹分组、支持部分选中的 **`indeterminate`** 复选框、按所有者自动分组、拖拽排序与移动、实时搜索与 **`All / Local / Remote / Errors`** 筛选、**`Ctrl+K` 快速切换**以及 **`OpenRepoLocation`** 打开本地目录。
 - **团队洞察（Team Insights）：** 内置 **`Bus Factor`（巴士因子）计算器**、周期趋势变化、**星期 × 小时（`7×24`）热力图**、作息类型（`owl` / `lark` / `balanced`）、周末与深夜提交占比（`%`）、**代码流失率（Code Churn Ratio）**、平均提交大小、**热点文件（Hotspots）**与按目录划分的**代码归属矩阵（Code Ownership Matrix）**。
-- **GitHub 与 GitLab 主页、OAuth Device Flow 与并排对比：** 一键 **Sign in with GitHub** 与 **Sign in with GitLab**（**OAuth Device Flow**，无需 Client Secret，令牌严格存储于**系统密钥链**），支持 **`gitlab.com` 与自托管 GitLab**、私有仓库/项目与事件、标记自己的主页（**`ME`**），点击 **`Track`** 可选择 **`完整统计` / `仅提交`**，并支持将 **2 个及以上主页并排叠加对比**。
+- **GitHub 与 GitLab 主页、OAuth Device Flow 与并排对比：** 一键 **Sign in with GitHub** 与 **Sign in with GitLab**（**OAuth Device Flow**，无需 Client Secret，令牌严格存储于**系统密钥链**），支持 **`gitlab.com` 与自托管 GitLab**、私有仓库/项目与事件、标记自己的主页（**`ME`**），点击 **`Track`** 可选择 **`完整统计` / `仅提交`**，支持 **2+ 主页并排对比** 与 **合并主页（`GH+GL`）**（含自定义 **`DateRangePicker`**、语言→仓库下钻及合并 **`Wrapped`**）。
 - **365 天 GraphQL 贡献热力图与完整往年数据：** 通过 **`contributionsCollection(from, to)`** 加载完整历年数据（`2026`、`2025`、`2024`…），统计连续提交（`current` / `longest`）、年度提交最多的仓库、交互式 **`Languages`** 筛选条以及可点击的每日提交图表。
 - **4 页 GitHub Wrapped 海报轮播生成器：** 总览（Overview）、年度节奏（Year Rhythm：全年热力图 + 12 个月柱状图）、Top 10 项目与语言、里程碑与同比增长（Milestones & YoY Growth）—— 流畅动画过渡、**`Hide private repos`** 隐私开关，支持导出单张幻灯片、**竖版 PNG 长图拼贴（`2480×5600`）**或**导出 4 张独立 PNG 到文件夹**。
 - **作者别名与 `.mailmap`：** 内联邮箱标签、**`+ Add email`**、拖拽作者到分组卡片、内联重命名、自动重复检测与 `.mailmap` 一键导入。

@@ -27,7 +27,7 @@ import type { CloneMode, GitHubProfileActivity, GitHubProfileRepo, YearActivityP
 import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { formatCount, formatRelativeSync, formatShortDate, getInitials } from "../../utils/format";
-import { openExternalUrl } from "../../utils/openExternal";
+import { openExternalUrl, getPatCreationUrl } from "../../utils/openExternal";
 import { EChartBox } from "../charts/EChartBox";
 import { DateRangePicker } from "../common/DateRangePicker";
 import { WrappedModal } from "../modals/WrappedModal";
@@ -1096,7 +1096,24 @@ export function ProfileView() {
                 {t("cancel")}
               </button>
             </div>
-            <p className="text-[11px] text-[var(--text-muted)]">{t("tokenHint")}</p>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <p className="text-[11px] text-[var(--text-muted)]">{t("tokenHint")}</p>
+              <button
+                type="button"
+                onClick={() =>
+                  openExternalUrl(
+                    getPatCreationUrl(
+                      profile.provider === "gitlab" ? "gitlab" : "github",
+                      profile.baseUrl || profile.htmlUrl
+                    )
+                  )
+                }
+                className="inline-flex items-center gap-1 text-[11px] text-[#58a6ff] hover:underline shrink-0 cursor-pointer"
+              >
+                <span>{t("getTokenLink")}</span>
+                <ExternalLink className="w-3 h-3" />
+              </button>
+            </div>
           </form>
         )}
       </section>
