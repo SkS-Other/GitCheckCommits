@@ -290,3 +290,152 @@ func TestGitHubProfileReplaceDataAndDetailMatching(t *testing.T) {
 		t.Fatalf("expected cascade delete, got repos=%d activity=%d", repoCount, actCount)
 	}
 }
+
+func TestGitHubProfilesSameLoginDifferentProviders(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t)
+
+	gh, err := st.UpsertGitHubProfile(ctx, GitHubProfile{Login: "alice", DisplayName: "GitHub Alice"})
+	if err != nil {
+		t.Fatalf("UpsertGitHubProfile github failed: %v", err)
+	}
+	gl, err := st.UpsertGitHubProfile(ctx, GitHubProfile{
+		Provider: "gitlab",
+		BaseURL:  "https://gitlab.com",
+		Login:    "alice",
+	})
+	if err != nil {
+		t.Fatalf("UpsertGitHubProfile gitlab failed: %v", err)
+	}
+	if gl.ID == gh.ID {
+		t.Fatalf("expected distinct GitLab profile ID, got same ID %d", gl.ID)
+	}
+	if gl.Provider != "gitlab" || gl.BaseURL != "https://gitlab.com" {
+		t.Fatalf("unexpected gitlab profile: %+v", gl)
+	}
+
+	ghAfter, err := st.GetGitHubProfile(ctx, gh.ID)
+	if err != nil {
+		t.Fatalf("GetGitHubProfile failed: %v", err)
+	}
+	if ghAfter.Provider != "github" || ghAfter.DisplayName != "GitHub Alice" {
+		t.Fatalf("github profile was modified by gitlab upsert: %+v", ghAfter)
+	}
+
+	updated, err := st.UpsertGitHubProfile(ctx, GitHubProfile{
+		Provider:    "gitlab",
+		BaseURL:     "https://gitlab.com",
+		Login:       "ALICE",
+		DisplayName: "GitLab Alice",
+	})
+	if err != nil {
+		t.Fatalf("UpsertGitHubProfile gitlab update failed: %v", err)
+	}
+	if updated.ID != gl.ID || updated.DisplayName != "GitLab Alice" {
+		t.Fatalf("expected case-insensitive gitlab upsert to update ID %d, got %+v", gl.ID, updated)
+	}
+
+	selfHosted, err := st.UpsertGitHubProfile(ctx, GitHubProfile{
+		Provider: "gitlab",
+		BaseURL:  "https://gitlab.example.com",
+		Login:    "alice",
+	})
+	if err != nil {
+		t.Fatalf("UpsertGitHubProfile self-hosted gitlab failed: %v", err)
+	}
+	if selfHosted.ID == gl.ID || selfHosted.ID == gh.ID {
+		t.Fatalf("expected separate profile for self-hosted GitLab, got %+v", selfHosted)
+	}
+
+	list, err := st.ListGitHubProfiles(ctx)
+	if err != nil {
+		t.Fatalf("ListGitHubProfiles failed: %v", err)
+	}
+	if len(list) != 3 {
+		t.Fatalf("expected 3 profiles, got %d: %+v", len(list), list)
+	}
+}
+
+func TestMigrateLegacyProfileLoginUniqueConstraint(t *testing.T) {
+	ctx := context.Background()
+	dbPath := t.TempDir() + "/legacy-profiles.db"
+
+	st1, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("initial Open failed: %v", err)
+	}
+	if _, err := st1.db.ExecContext(ctx, `
+		DROP TABLE IF EXISTS github_profiles;
+		CREATE TABLE github_profiles (
+			id                INTEGER PRIMARY KEY AUTOINCREMENT,
+			login             TEXT NOT NULL UNIQUE COLLATE NOCASE,
+			display_name      TEXT NOT NULL DEFAULT '',
+			avatar_url        TEXT NOT NULL DEFAULT '',
+			bio               TEXT NOT NULL DEFAULT '',
+			company           TEXT NOT NULL DEFAULT '',
+			location          TEXT NOT NULL DEFAULT '',
+			blog              TEXT NOT NULL DEFAULT '',
+			html_url          TEXT NOT NULL DEFAULT '',
+			public_repos      INTEGER NOT NULL DEFAULT 0,
+			followers         INTEGER NOT NULL DEFAULT 0,
+			following         INTEGER NOT NULL DEFAULT 0,
+			github_created_at INTEGER,
+			is_self           INTEGER NOT NULL DEFAULT 0,
+			has_token         INTEGER NOT NULL DEFAULT 0,
+			last_synced_at    INTEGER,
+			last_error        TEXT NOT NULL DEFAULT '',
+			created_at        INTEGER NOT NULL
+		);
+		INSERT INTO github_profiles(login, display_name, created_at)
+		VALUES ('alice', 'Legacy Alice', 1700000000);
+		INSERT INTO github_profile_repos(profile_id, repo_name, full_name)
+		VALUES (1, 'repo', 'alice/repo');
+	`); err != nil {
+		_ = st1.Close()
+		t.Fatalf("seed legacy table failed: %v", err)
+	}
+	if err := st1.Close(); err != nil {
+		t.Fatalf("close legacy db failed: %v", err)
+	}
+
+	st2, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("re-Open after legacy profile schema failed: %v", err)
+	}
+	defer st2.Close()
+
+	legacy, err := st2.GetGitHubProfile(ctx, 1)
+	if err != nil {
+		t.Fatalf("GetGitHubProfile failed: %v", err)
+	}
+	if legacy.Login != "alice" || legacy.DisplayName != "Legacy Alice" || legacy.Provider != "github" || legacy.BaseURL != "" {
+		t.Fatalf("unexpected migrated profile: %+v", legacy)
+	}
+	var repoCount int
+	if err := st2.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM github_profile_repos WHERE profile_id = 1`).Scan(&repoCount); err != nil {
+		t.Fatalf("count child repos failed: %v", err)
+	}
+	if repoCount != 1 {
+		t.Fatalf("expected child repo preserved, got %d", repoCount)
+	}
+	fkViolations, err := st2.db.QueryContext(ctx, `PRAGMA foreign_key_check`)
+	if err != nil {
+		t.Fatalf("foreign_key_check failed: %v", err)
+	}
+	defer fkViolations.Close()
+	if fkViolations.Next() {
+		t.Fatalf("expected no foreign key violations after migration")
+	}
+
+	gl, err := st2.UpsertGitHubProfile(ctx, GitHubProfile{
+		Provider: "gitlab",
+		BaseURL:  "https://gitlab.com",
+		Login:    "alice",
+	})
+	if err != nil {
+		t.Fatalf("UpsertGitHubProfile gitlab after migration failed: %v", err)
+	}
+	if gl.ID == legacy.ID {
+		t.Fatalf("expected distinct gitlab profile after migration, got ID %d", gl.ID)
+	}
+}

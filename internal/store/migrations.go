@@ -110,28 +110,7 @@ CREATE TABLE IF NOT EXISTS settings (
     value            TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS github_profiles (
-    id                INTEGER PRIMARY KEY AUTOINCREMENT,
-    provider          TEXT NOT NULL DEFAULT 'github',
-    base_url          TEXT NOT NULL DEFAULT '',
-    login             TEXT NOT NULL UNIQUE COLLATE NOCASE,
-    display_name      TEXT NOT NULL DEFAULT '',
-    avatar_url        TEXT NOT NULL DEFAULT '',
-    bio               TEXT NOT NULL DEFAULT '',
-    company           TEXT NOT NULL DEFAULT '',
-    location          TEXT NOT NULL DEFAULT '',
-    blog              TEXT NOT NULL DEFAULT '',
-    html_url          TEXT NOT NULL DEFAULT '',
-    public_repos      INTEGER NOT NULL DEFAULT 0,
-    followers         INTEGER NOT NULL DEFAULT 0,
-    following         INTEGER NOT NULL DEFAULT 0,
-    github_created_at INTEGER,
-    is_self           INTEGER NOT NULL DEFAULT 0,
-    has_token         INTEGER NOT NULL DEFAULT 0,
-    last_synced_at    INTEGER,
-    last_error        TEXT NOT NULL DEFAULT '',
-    created_at        INTEGER NOT NULL
-);
+` + githubProfilesTableSQL + `
 
 CREATE TABLE IF NOT EXISTS github_profile_repos (
     profile_id        INTEGER NOT NULL REFERENCES github_profiles(id) ON DELETE CASCADE,
@@ -172,6 +151,30 @@ CREATE TABLE IF NOT EXISTS unified_profile_members (
     PRIMARY KEY (unified_id, profile_id)
 );
 `
+
+const githubProfilesTableSQL = `CREATE TABLE IF NOT EXISTS github_profiles (
+    id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    provider          TEXT NOT NULL DEFAULT 'github',
+    base_url          TEXT NOT NULL DEFAULT '' COLLATE NOCASE,
+    login             TEXT NOT NULL COLLATE NOCASE,
+    display_name      TEXT NOT NULL DEFAULT '',
+    avatar_url        TEXT NOT NULL DEFAULT '',
+    bio               TEXT NOT NULL DEFAULT '',
+    company           TEXT NOT NULL DEFAULT '',
+    location          TEXT NOT NULL DEFAULT '',
+    blog              TEXT NOT NULL DEFAULT '',
+    html_url          TEXT NOT NULL DEFAULT '',
+    public_repos      INTEGER NOT NULL DEFAULT 0,
+    followers         INTEGER NOT NULL DEFAULT 0,
+    following         INTEGER NOT NULL DEFAULT 0,
+    github_created_at INTEGER,
+    is_self           INTEGER NOT NULL DEFAULT 0,
+    has_token         INTEGER NOT NULL DEFAULT 0,
+    last_synced_at    INTEGER,
+    last_error        TEXT NOT NULL DEFAULT '',
+    created_at        INTEGER NOT NULL,
+    UNIQUE(provider, base_url, login)
+);`
 
 var DefaultNoisePresets = []NoiseRule{
 	{Pattern: "**/package-lock.json", Category: "lockfile", Enabled: true, IsPreset: true},

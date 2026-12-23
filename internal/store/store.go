@@ -38,6 +38,10 @@ func Open(dsn string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	if err := s.migrateProfileUniqueness(context.Background()); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	if err := s.seedDefaults(context.Background()); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -128,6 +132,91 @@ func (s *Store) migrateProfileColumns(ctx context.Context) error {
 		}
 	}
 	return nil
+}
+
+func (s *Store) migrateProfileUniqueness(ctx context.Context) error {
+	legacy, err := s.hasLegacyProfileLoginUnique(ctx)
+	if err != nil {
+		return err
+	}
+	if !legacy {
+		return nil
+	}
+	if _, err := s.db.ExecContext(ctx, `PRAGMA foreign_keys = OFF`); err != nil {
+		return err
+	}
+	defer func() {
+		_, _ = s.db.ExecContext(context.Background(), `PRAGMA foreign_keys = ON`)
+	}()
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	createSQL := strings.Replace(githubProfilesTableSQL, "CREATE TABLE IF NOT EXISTS github_profiles", "CREATE TABLE github_profiles_new", 1)
+	if _, err := tx.ExecContext(ctx, createSQL); err != nil {
+		return err
+	}
+	const cols = `id, provider, base_url, login, display_name, avatar_url, bio, company, location, blog, html_url, public_repos, followers, following, github_created_at, is_self, has_token, last_synced_at, last_error, created_at`
+	if _, err := tx.ExecContext(ctx, `INSERT INTO github_profiles_new (`+cols+`) SELECT `+cols+` FROM github_profiles`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DROP TABLE github_profiles`); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `ALTER TABLE github_profiles_new RENAME TO github_profiles`); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) hasLegacyProfileLoginUnique(ctx context.Context) (bool, error) {
+	rows, err := s.db.QueryContext(ctx, `PRAGMA index_list(github_profiles)`)
+	if err != nil {
+		return false, err
+	}
+	var uniqueIndexes []string
+	for rows.Next() {
+		var seq, unique, partial int
+		var name, origin string
+		if err := rows.Scan(&seq, &name, &unique, &origin, &partial); err != nil {
+			rows.Close()
+			return false, err
+		}
+		if unique == 1 {
+			uniqueIndexes = append(uniqueIndexes, name)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return false, err
+	}
+	rows.Close()
+	for _, idx := range uniqueIndexes {
+		irows, err := s.db.QueryContext(ctx, fmt.Sprintf(`PRAGMA index_info("%s")`, strings.ReplaceAll(idx, `"`, `""`)))
+		if err != nil {
+			return false, err
+		}
+		var cols []string
+		for irows.Next() {
+			var seqno, cid int
+			var colName string
+			if err := irows.Scan(&seqno, &cid, &colName); err != nil {
+				irows.Close()
+				return false, err
+			}
+			cols = append(cols, strings.ToLower(colName))
+		}
+		if err := irows.Err(); err != nil {
+			irows.Close()
+			return false, err
+		}
+		irows.Close()
+		if len(cols) == 1 && cols[0] == "login" {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 func (s *Store) Close() error { return s.db.Close() }
