@@ -2,8 +2,8 @@
 
 # GitCheckCommits
 
-**Fast, Native Git Contributor Analytics for Local & Remote Repositories**
-*GitHub Insights → Contributors on your desktop — explore commits, code churn, multi-repo workspaces, and author drill-downs in a ~16.2 MB native app (zero Electron).*
+**Native Git Analytics, Contributor Statistics & GitHub Wrapped Generator for Local and Remote Repositories**
+*A fast, cross-platform GitHub Insights alternative on your desktop — multi-repo dashboard, bus factor calculator, code churn metrics, GitHub profile heatmaps, and Wrapped poster generator in ~16.2 MB (no Electron).*
 
 [![Build & Release](https://github.com/krl76/GitCheckCommits/actions/workflows/release.yml/badge.svg)](https://github.com/krl76/GitCheckCommits/actions/workflows/release.yml)
 [![Latest Release](https://img.shields.io/github/v/release/krl76/GitCheckCommits?label=download&color=0ea5e9)](https://github.com/krl76/GitCheckCommits/releases)
@@ -14,14 +14,15 @@
 
 [Download](https://github.com/krl76/GitCheckCommits/releases) •
 [Screenshots](#screenshots) •
-[Highlights](#highlights) •
+[Features](#features) •
+[Why GitCheckCommits](#why-gitcheckcommits) •
 [Installation](#installation) •
 [Usage Guide](#usage-guide) •
 [FAQ](#faq) •
 [Support the Project](#support-the-project) •
 [Architecture](#architecture) •
-[Security & Privacy](#security--privacy) •
-[Build from Source](#building-from-source) •
+[Build from Source](#building-from-source)
+
 **English** • **[Русский](README.ru.md)** • **[Español](README.es.md)** • **[中文](README.zh.md)**
 
 </div>
@@ -30,9 +31,11 @@
 
 ## Overview
 
-**GitCheckCommits** is a lightweight, cross-platform desktop application that brings GitHub's **Insights → Contributors** experience to *any* Git repository you have access to — local folders, private GitHub/GitLab/Bitbucket/Gitea repositories, or self-hosted servers — without API rate limits and without uploading your code anywhere.
+**GitCheckCommits** is a fast, open-source, cross-platform **Wails desktop app** for **Git analytics** and **Git contributor statistics**. It works as a local-first **GitHub Insights alternative** for *any* repository you can access — local Git stats from folders on disk, private GitHub/GitLab/Bitbucket/Gitea repositories, or self-hosted servers — with zero API rate limits on Git history and without uploading your source code anywhere.
 
-Unlike heavy 150+ MB Electron wrappers, GitCheckCommits is built with **Go + Wails v2** on top of the OS native WebView (**WebView2** on Windows, **WebKit** on macOS/Linux) and a pure-Go **SQLite** cache (`modernc.org/sqlite`), resulting in a single **~16.2 MB** binary with instant re-filtering, smooth interactive ECharts timelines, and strictly read-only access to local repos.
+Combine repositories into a unified **multi-repo dashboard**, measure team health with a built-in **bus factor calculator** and **code churn** ratio, inspect 365-day **GitHub GraphQL contribution heatmaps** across full past years, and export shareable posters with the 4-slide **GitHub Wrapped generator**.
+
+Built with **Go + Wails v2** over the OS native WebView (**WebView2** on Windows, **WebKit** on macOS/Linux) and a pure-Go **SQLite** cache (`modernc.org/sqlite`), GitCheckCommits ships as a single **~16.2 MB** binary with **no Electron**, instant re-filtering, smooth ECharts visualizations, bundled offline **Inter & JetBrains Mono** fonts, and strictly read-only access to local repositories.
 
 ---
 
@@ -42,30 +45,86 @@ Unlike heavy 150+ MB Electron wrappers, GitCheckCommits is built with **Go + Wai
   <picture>
     <source media="(prefers-color-scheme: light)" srcset="docs/screenshots/dashboard-light.png" />
     <source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/dashboard-dark.png" />
-    <img src="docs/screenshots/dashboard-dark.png" width="880" alt="GitCheckCommits — Git Contributors Analytics Dashboard with interactive commit timeline and ranked contributor cards" />
+    <img src="docs/screenshots/dashboard-dark.png" width="880" alt="GitCheckCommits multi-repo git analytics dashboard with synchronized commit timeline, git contributor statistics, and ranked author cards in dark and light themes" />
   </picture>
   <br />
-  <em>Contributors Dashboard — synchronized weekly commit timeline, interactive <code>dataZoom</code> brush, repo owner icons, and ranked cards (GitHub Dark &amp; Light themes)</em>
+  <em>Multi-Repo Contributors Dashboard — synchronized commit timeline, interactive <code>dataZoom</code> brush, repo owner icons, and ranked cards (GitHub Dark &amp; Light themes)</em>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/drilldown-drawer.png" width="49%" alt="GitCheckCommits Contributor Drill-Down Drawer showing commit history, expandable per-file diffs, directories, and languages" />
-  <img src="docs/screenshots/aliases-modal.png" width="49%" alt="GitCheckCommits Author Aliases and .mailmap manager with automatic duplicate suggestions and inline rename" />
+  <img src="docs/screenshots/drilldown-drawer.png" width="49%" alt="GitCheckCommits local git stats contributor drill-down drawer displaying commit history, per-file diffs, directories, and programming languages" />
+  <img src="docs/screenshots/aliases-modal.png" width="49%" alt="GitCheckCommits author alias manager and .mailmap importer with duplicate detection, email chips, and drag-and-drop grouping" />
   <br />
   <em>Contributor Drill-Down (commits, per-file diffs, directories &amp; languages) &nbsp;•&nbsp; Author Aliases &amp; <code>.mailmap</code> manager</em>
 </p>
 
 ---
 
-### Highlights
+## Features
 
-- **GitHub Contributors Parity — Extended:** Interactive **Commits over time** bar chart with a bottom `dataZoom` brush slider synchronized across every ranked contributor card (`#1`, `#2`, ...) on shared X and Y axes (`sharedMaxY`), plus **Commits / Additions (`++`) / Deletions (`--`)**, **Branch selector** (`Default` / `All` / specific), and **Exclude merge commits** toggle.
-- **Universal Local & Remote Access:** Open any local Git folder (strictly read-only) or paste an HTTPS/SSH remote URL. Uses your existing **SSH agent** / **Git Credential Manager** automatically, or stores optional PATs securely in the **OS keyring**.
-- **Real Author Avatars & Repo Owner Icons:** Automatically resolves user avatars (GitHub noreply ID → GitHub handle → Gravatar → colored initials) and detects repository organization/user icons (`owner / repo`) for both remote and local repositories (with an offline toggle in **Settings**).
-- **Smart Author Alias Merging & `.mailmap`:** Detects likely duplicate authors across emails, merges them with clean display names (plus inline rename & one-click `.mailmap` import), and aggregates unified profiles across multiple repositories.
-- **Dynamic Noise Filter (19 Built-In Presets):** Strips lockfiles (`package-lock.json`, `go.sum`, `Cargo.lock`, etc.), `vendor/**`, `dist/**`, `node_modules/**`, and minified/generated code on the fly without re-indexing — plus custom glob rules and a **Hide noise-only commits** toggle.
-- **Deep Contributor Drill-Down & Exports:** Click any contributor card to inspect their **Commits** (debounced search + expandable per-file diffs), **Top Directories & Files**, and **Languages** breakdown — or export **CSV**, **JSON**, and **2x PNG** snapshots.
-- **Native Desktop Polish:** GitHub Dark & Light themes with custom thin scrollbars, hidden Windows subprocess consoles (`HideWindow: true`), and full UTF-8/Cyrillic filename support (`-c core.quotePath=false`).
+### Repository Groups, Multi-Repo Dashboard & Drag-and-Drop
+- Organize repositories into collapsible **groups / folders** with `indeterminate` parent checkboxes for partial selection.
+- **Auto-group by owner**, drag-and-drop to reorder repos and groups, and move repos across folders effortlessly.
+- Filter the sidebar with live search and **`All / Local / Remote / Errors`** tabs, jump anywhere with the **`Ctrl+K` quick switcher**, and open folders on disk via **`OpenRepoLocation`**.
+- Save multi-repo combinations as named **Workspaces** and inspect unified contributor analytics on a single shared-axis timeline.
+
+### Team Insights — Bus Factor Calculator, Code Churn & Hotspots
+- **Bus Factor** metric and **period trend delta** comparing current activity against the previous window.
+- **Weekday × Hour (`7×24`) heatmap**, developer **chronotype** (`owl` / `lark` / `balanced`), plus **weekend & late-night `%`** indicators.
+- **Code Churn Ratio**, **average commit size**, **Hotspots** (most frequently modified files), and a **Code Ownership Matrix** by directory.
+
+### GitHub Profiles, OAuth Device Flow & Side-by-Side Comparison
+- One-click **Sign in with GitHub (OAuth Device Flow)** — no Client Secret required, with the token stored strictly in the **OS keyring**.
+- Full **private repos & events** support once authenticated, mark your own profile as **`ME`**, and start tracking any repository in one click.
+- **Compare 2+ GitHub profiles side-by-side** on an interactive overlay chart.
+
+### 365-Day GraphQL Contribution Heatmap & Full Past Years
+- Load complete past calendar years (`2026`, `2025`, `2024`, …) via **`contributionsCollection(from, to)`**.
+- Track **`current` and `longest` streaks**, **top repositories by commits per year**, an interactive **`Languages` filter bar**, and a **clickable daily activity chart**.
+
+### 4-Slide GitHub Wrapped Generator & Poster Carousel
+- Turn any profile year into an animated 4-slide poster carousel:
+  1. **Overview** — headline commit stats, streaks, and total activity.
+  2. **Year Rhythm** — full-year contribution heatmap paired with 12-month bar breakdown.
+  3. **Top 10 Projects & Languages** — ranked repos and dominant stack distribution.
+  4. **Milestones & YoY Growth** — peak days and year-over-year comparison.
+- Toggle **`Hide private repos`** before sharing to keep confidential repository names off exported graphics.
+- Export as a **single slide**, a **vertical PNG collage (`2480×5600`)**, or **4 separate PNGs to a folder**.
+
+### Author Aliases & `.mailmap` Manager
+- Automatic **duplicate detection** across names and emails with one-click merge suggestions.
+- Clean **inline email chips**, **`+ Add email`** inside any group, **drag-and-drop** ungrouped authors onto existing groups, inline **rename**, and **`.mailmap` import**.
+
+### Remote Probe Preview & Commits-Only Mode
+- Run a **Remote Probe Preview** to verify authentication and inspect remote branches/metadata *before* cloning.
+- Enable optional fast **commits-only indexing** when you want rapid commit counts and timelines without full line-level diffs.
+
+### Dynamic Noise Filter (19 Built-In Presets)
+- Strip lockfiles (`package-lock.json`, `go.sum`, `Cargo.lock`, etc.), build directories (`dist/**`, `vendor/**`, `node_modules/**`), and generated/minified code on the fly without re-indexing.
+- Add **custom glob rules** with a live excluded files/lines preview and toggle **`Hide noise-only commits`**.
+
+### Exports, Auto-Update & Background Sync
+- Export reports as **CSV** (summary or full commit log), **JSON**, **Markdown Report** (copy to clipboard), and **2x PNG** snapshots.
+- Built-in **GitHub Releases Auto-Update** with **SHA-256** checksum verification (`SHA256SUMS.txt`).
+- Optional **Background Auto-Sync** (`15m` / `30m` / `1h`) plus keyboard shortcuts: **`Ctrl+K`** (quick switcher), **`Ctrl+R`** (refresh/sync), and **`Ctrl+,`** (settings).
+
+### 4 Languages, 6 Built-In Themes & Custom Theme Creator
+- Full UI localization in **English**, **Русский**, **Español**, and **中文**.
+- 6 built-in themes (**GitHub Dark, GitHub Light, Nord, Dracula, Tokyo Night, Solarized Dark**) plus a **Custom Theme** creator with live preview.
+- Bundled offline **Inter & JetBrains Mono** fonts for crisp typography without internet access.
+
+---
+
+## Why GitCheckCommits?
+
+| Capability | GitCheckCommits | Web GitHub Insights | Electron Git GUIs |
+| --- | --- | --- | --- |
+| **App size & runtime** | **~16.2 MB** native Wails desktop app (**no Electron**) | Browser tab only | 150–400 MB bundled Chromium |
+| **Multi-repo analytics** | **Yes** — groups, Workspaces & shared axes | Single repository only | Limited / per-tab |
+| **Team health metrics** | **Bus factor, code churn, hotspots, 7×24 heatmap** | Basic commit graph | Rarely built in |
+| **GitHub Wrapped generator** | **4-slide carousel + `2480×5600` PNG collage** | None | None |
+| **Local Git stats & privacy** | **100% local, read-only, OS keyring auth** | Cloud-only, rate-limited | Varies |
+| **Cross-platform** | **Windows, macOS & Linux** | Web | Windows / macOS / Linux |
 
 ---
 
@@ -85,19 +144,18 @@ Download the latest prebuilt binary from the [**Releases**](https://github.com/k
 
 ## Usage Guide
 
-1. **Add Repositories**
-   - **Local:** Click **Local** in the sidebar and choose any Git working tree. GitCheckCommits accesses it strictly read-only and auto-detects its GitHub owner/org icon from `origin`.
-   - **Remote:** Click **Remote** and paste an HTTPS or SSH URL (`https://...`, `git@host:org/repo.git`, `ssh://git@host/...`). Remote repos are cloned as managed `--bare` caches with incremental `fetch` and live progress + cancellation.
-2. **Multi-Repo Workspaces**
-   - Check multiple repositories in the sidebar to view unified team analytics with per-repo breakdowns, and save combinations as named **Workspaces**.
-3. **Merge & Rename Author Aliases**
-   - Open **Author Aliases** to accept duplicate suggestions in one click, manually merge 2+ identities, rename existing groups inline, or import `.mailmap` rules.
-4. **Filter Noise & Inspect Details**
-   - Drag the bottom brush slider on **Commits over time** to zoom into any date window.
-   - Toggle **Noise filter** or customize glob patterns (with live excluded files/lines preview).
-   - Click any contributor card to open the drill-down drawer (**Commits**, **Files & Directories**, **Languages**).
-5. **Export Reports**
-   - Click **Export** for **CSV** (contributors summary or full commit log), **JSON** (complete report with filters & timelines), or **2x PNG** (overview chart, single contributor card, or full dashboard).
+1. **Add Local or Remote Repositories**
+   - Click **Local** to index any Git folder strictly read-only, or click **Remote** to probe access, preview the repo, and clone it into a managed `--bare` cache (with optional **commits-only** fast mode).
+2. **Organize Your Multi-Repo Dashboard**
+   - Group repos into collapsible folders, auto-group by owner, drag-and-drop to reorder, filter by **`All / Local / Remote / Errors`**, or press **`Ctrl+K`** to jump immediately.
+3. **Explore Team Insights & Author Drill-Downs**
+   - Drag the bottom `dataZoom` slider to inspect any time window, review **Bus Factor**, **Code Churn**, **Hotspots**, and **Ownership Matrix**, or click any contributor card for commits, diffs, directories, and languages.
+4. **Connect GitHub Profiles & Generate Wrapped Posters**
+   - Use **Sign in with GitHub (Device Flow)** to load private repos, full past-year **365-day GraphQL heatmaps**, and streaks. Mark your profile as **`ME`**, select 2+ profiles to **compare side-by-side**, or open **Wrapped** to export a single slide, a **`2480×5600` PNG collage**, or **4 separate PNGs**.
+5. **Clean Up Aliases & Noise**
+   - Merge duplicate authors with inline email chips, `+ Add email`, drag-and-drop, or `.mailmap` import, and enable the **19-preset Noise Filter** to exclude generated files and lockfiles.
+6. **Export & Stay Updated**
+   - Save **CSV**, **JSON**, **Markdown Report** (clipboard), or **2x PNG** snapshots, and enable **Background Auto-Sync** (`15m`/`30m`/`1h`) and **GitHub Releases Auto-Update** (`SHA-256` verified) in **Settings** (`Ctrl+,`).
 
 ---
 
@@ -106,19 +164,31 @@ Download the latest prebuilt binary from the [**Releases**](https://github.com/k
 <details>
 <summary><b>Does GitCheckCommits modify my local Git repositories?</b></summary>
 
-No. Local repositories are opened strictly **read-only** (`git rev-parse`, `git remote get-url`, `git for-each-ref`, `git log --numstat`, `git rev-list`, `git show HEAD:.mailmap`). It never stages, commits, fetches, or deletes files in your local folders. Removing a local repo from the sidebar only removes its metadata from `cache.db`.
+No. Local repositories are opened strictly **read-only** (`git rev-parse`, `git remote get-url`, `git for-each-ref`, `git log --numstat`, `git rev-list`, `git show HEAD:.mailmap`). It never stages, commits, fetches, or deletes files in your working folders.
 </details>
 
 <details>
-<summary><b>How does authentication work for private repositories?</b></summary>
+<summary><b>How are GitHub Device Flow tokens and private PATs stored?</b></summary>
 
-GitCheckCommits invokes your system `git` binary, so existing **SSH keys / SSH agent** and **Git Credential Manager** work automatically. If you prefer a Personal Access Token (PAT) for HTTPS, it is stored exclusively in your **OS native keyring** (Windows Credential Manager / macOS Keychain / Linux Secret Service) and injected per command via Git 2.31+ `GIT_CONFIG_*` environment variables — never written to SQLite, `.git/config`, command arguments, or logs.
+Both the **OAuth Device Flow** token (no Client Secret required) and optional per-repo PATs are stored exclusively in your **OS native keyring** (Windows Credential Manager / macOS Keychain / Linux Secret Service). Git credentials are injected per command via Git 2.31+ `GIT_CONFIG_*` environment variables and are never written to SQLite, `.git/config`, command arguments, or logs.
 </details>
 
 <details>
-<summary><b>Can I run GitCheckCommits 100% offline?</b></summary>
+<summary><b>Can I hide private repositories in GitHub Wrapped exports?</b></summary>
 
-Yes. Local repos and already-synced remote caches work completely offline from SQLite. To disable GitHub/Gravatar avatar requests as well, open **Settings** and uncheck **Enable online Gravatar / GitHub avatar lookup**.
+Yes. Enable the **`Hide private repos`** privacy toggle inside the 4-slide Wrapped modal before exporting a single slide, the **`2480×5600` vertical PNG collage**, or the **4 separate PNGs**.
+</details>
+
+<details>
+<summary><b>How does the Bus Factor calculator and Code Churn Ratio work?</b></summary>
+
+**Team Insights** calculates the **Bus Factor** from the minimum number of active contributors responsible for the bulk of recent repository output, compares activity against the previous period for trend deltas, and computes **Code Churn Ratio**, average commit size, **Hotspots**, and a directory-level **Code Ownership Matrix** from your filtered commit data.
+</details>
+
+<details>
+<summary><b>Can I use GitCheckCommits completely offline?</b></summary>
+
+Yes. Local Git stats, already-synced remote caches, SQLite filtering, and bundled **Inter & JetBrains Mono** fonts work 100% offline. You can also disable online GitHub/Gravatar avatar lookups in **Settings**.
 </details>
 
 <details>
@@ -130,37 +200,29 @@ Under your OS user config directory (`os.UserConfigDir()/GitCheckCommits/`):
 - **Linux:** `~/.config/GitCheckCommits/`
 </details>
 
-<details>
-<summary><b>Why is the Windows binary ~16 MB instead of 150+ MB?</b></summary>
-
-GitCheckCommits uses **Wails v2** (Go backend + native OS WebView2/WebKit) instead of bundling an entire Chromium browser and Node.js runtime like Electron.
-</details>
-
 ---
 
 ## Support the Project
 
-**GitCheckCommits** is 100% free and open-source. If this tool saves you time inspecting repository activity and you'd like to support ongoing development, cross-platform builds, and future features, voluntary crypto donations are warmly appreciated:
+**GitCheckCommits** is 100% free and open-source. If it saves you time analyzing commits or generating Wrapped recaps, please **star the repository on GitHub**! Voluntary crypto donations are also warmly appreciated to support ongoing development and cross-platform releases:
 
 | Network / Asset | Wallet Address |
 | --- | --- |
 | **USDT (TRC-20) / TRX** | `TAptNkqTNKFEdSrQs1h95PRCKcUWHnxuy2` |
 | **TON / USDT (TON)** | `UQB0h_Gs3HIf4EeXoZ-GnGuSddBvXbDjEMRC2-UjHy3uSwde` |
 
-Every star, bug report, pull request, or donation helps keep this project alive and improving!
-
 ---
 
-## Tech Stack & Performance
+## Tech Stack
 
 | Layer | Technology | Notes |
 | --- | --- | --- |
-| **Desktop Container** | Wails v2 (`v2.17.1`) | Native OS WebView (WebView2 / WebKit) — zero bundled Chromium |
-| **Backend** | Go (`1.26.5`) | Streaming `git log` parser, incremental sync, force-push recovery, analytics & exporter |
-| **Cache Storage** | SQLite (`modernc.org/sqlite`) | Pure-Go SQLite driver (zero CGO), WAL mode, dynamic re-filtering in milliseconds |
-| **Secret Storage** | `go-keyring` | Native OS Credential Manager / Keychain / Secret Service |
-| **Frontend** | React 19, TypeScript, Zustand, Tailwind CSS v4 | Strict typing, stale-request guards, GitHub Dark/Light themes, custom scrollbars |
-| **Visualization** | Apache ECharts 5 + `html-to-image` | Synchronized brush timelines, shared-scale mini-charts, 2x PNG capture |
+| **Desktop Container** | Wails v2 (`v2.17.1`) | Native OS WebView (WebView2 / WebKit) — no Electron |
+| **Backend** | Go (`1.26.5`) | Streaming `git log` parser, GitHub GraphQL/Device Flow client, insights & updater |
+| **Cache Storage** | SQLite (`modernc.org/sqlite`) | Pure-Go SQLite driver (zero CGO), WAL mode, instant re-filtering |
+| **Secret Storage** | `go-keyring` | OS Credential Manager / Keychain / Secret Service |
+| **Frontend** | React 19, TypeScript, Zustand, Tailwind CSS v4 | 4-language i18n, 6 built-in + custom themes, bundled Inter & JetBrains Mono fonts |
+| **Visualization** | Apache ECharts 5 + `html-to-image` | Synchronized brush timelines, 7×24 heatmaps, 2x PNG & `2480×5600` Wrapped collage |
 
 ---
 
@@ -168,31 +230,45 @@ Every star, bug report, pull request, or donation helps keep this project alive 
 
 ```text
 GitCheckCommits/
-├── main.go                       # Wails v2 bootstrap & embedded frontend/dist assets
-├── app.go                        # Thin Wails IPC layer, native dialogs & event emission
-├── wails.json                    # Wails project configuration
+├── main.go                                 # Wails v2 bootstrap & embedded frontend/dist assets
+├── app.go                                  # Thin Wails IPC layer, native dialogs & event emission
+├── wails.json                              # Wails project configuration
 ├── internal/
-│   ├── analytics/                # Time bucketing, sharedMaxY, multi-repo & drill-down engine
-│   ├── exporter/                 # CSV (summary & commits) and JSON report writers
-│   ├── filter/                   # Cross-platform doublestar glob noise matcher
-│   ├── gitexec/                  # Safe exec.CommandContext runner, HideWindow, env-only auth
-│   ├── gitlog/                   # Streaming git log --numstat -M parser (UTF-8, renames, binary)
-│   ├── identity/                 # Email normalization, .mailmap parser, duplicate detection, avatar waterfall
-│   ├── keyring/                  # OS keyring wrapper + in-memory test double
-│   ├── repo/                     # Local/remote manager, bare cache, owner detection, incremental sync
-│   └── store/                    # Pure-Go SQLite schema, migrations, batch writes & queries
+│   ├── analytics/
+│   │   ├── engine.go                       # Time bucketing, sharedMaxY, multi-repo & drill-down engine
+│   │   ├── insights.go                     # Bus Factor, trend deltas, 7×24 heatmap, churn, hotspots & ownership
+│   │   └── types.go                        # Shared analytics models
+│   ├── exporter/                           # CSV, JSON, and report writers
+│   ├── filter/                             # Cross-platform doublestar glob noise matcher (19 presets)
+│   ├── gitexec/                            # Safe exec.CommandContext runner, HideWindow, env-only auth
+│   ├── github/
+│   │   ├── client.go                       # GitHub REST & GraphQL client (contributionsCollection, profiles)
+│   │   └── device_flow.go                  # OAuth Device Flow authentication (no Client Secret)
+│   ├── gitlog/                             # Streaming git log --numstat -M parser (UTF-8, renames, binary)
+│   ├── identity/                           # Email normalization, .mailmap parser, duplicate detection, avatars
+│   ├── keyring/                            # OS keyring wrapper + in-memory test double
+│   ├── repo/                               # Local/remote manager, probe preview, bare cache, OpenRepoLocation
+│   ├── store/                              # Pure-Go SQLite schema, migrations, groups & GitHub profile cache
+│   └── updater/                            # GitHub Releases auto-update with SHA-256 verification
 ├── frontend/src/
-│   ├── api/                      # Typed Wails IPC client & TypeScript models
-│   ├── store/                    # Zustand store with monotonic request-ID race guards
-│   ├── utils/                    # UTC date/number formatters & ECharts option builders
+│   ├── api/                                # Typed Wails IPC client & TypeScript models
+│   ├── i18n/                               # English, Русский, Español, 中文 translations
+│   ├── store/                              # Zustand store with monotonic request-ID race guards
+│   ├── utils/
+│   │   ├── chartOptions.ts                 # ECharts builders (timelines, heatmaps, comparisons)
+│   │   ├── exportPng.ts                    # 2x PNG & Wrapped vertical collage exporter
+│   │   ├── format.ts                       # UTC date/number formatters
+│   │   └── themes.ts                       # 6 built-in themes + custom theme engine
 │   └── components/
-│       ├── common/               # AuthorAvatar cascade & RepoOwnerIcon
-│       ├── sidebar/              # Multi-repo selector, workspaces, sync progress & inline PAT input
-│       ├── dashboard/            # Filter header, overview brush card & contributor cards grid
-│       ├── charts/               # ECharts wrappers (overview, mini-charts, languages)
-│       ├── drilldown/            # Contributor detail drawer (commits, files/dirs, languages)
-│       └── modals/               # Add remote, aliases (merge/rename/.mailmap), noise, export & settings
-└── .github/workflows/release.yml # Cross-platform CI test, build & GitHub Release workflow
+│       ├── charts/                         # Overview, mini-chart & language ECharts wrappers
+│       ├── common/                         # AuthorAvatar cascade & RepoOwnerIcon
+│       ├── dashboard/                      # FilterHeader, OverviewCard, ContributorGrid & TeamInsightsPanel
+│       ├── drilldown/                      # ContributorDrawer (commits, diffs, dirs & languages)
+│       ├── modals/                         # AddRemote, AddProfile, AliasManager, NoiseFilter, Export,
+│       │                                   # QuickSwitcherModal, WrappedModal, SupportModal & Settings
+│       ├── profiles/                       # DeviceFlowCard, ProfileView & ProfileCompareView
+│       └── sidebar/                        # Groups, drag-and-drop, search filters, workspaces & sync status
+└── .github/workflows/release.yml           # Cross-platform CI test, build & GitHub Release workflow
 ```
 
 ---
@@ -200,8 +276,9 @@ GitCheckCommits/
 ## Security & Privacy
 
 - **Strictly read-only local access:** Never modifies user repositories or working trees.
-- **Command-injection safe:** All `git` invocations use `exec.CommandContext(ctx, gitBin, args...)` (never shell interpolation), enforce `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never`, hide console windows on Windows, and delimit revisions/paths with `--`.
-- **Zero-disk PAT handling:** Optional PATs live exclusively in the OS keyring (`GitCheckCommits` / `repo:<id>`), are passed via `GIT_CONFIG_*` environment variables (never in `argv` or `.git/config`), and are redacted from error output. `SanitizeURL` strips HTTP/HTTPS userinfo while preserving `ssh://git@...` usernames.
+- **Command-injection safe:** All `git` invocations use `exec.CommandContext(ctx, gitBin, args...)` without shell interpolation, enforce `GIT_TERMINAL_PROMPT=0` and `GCM_INTERACTIVE=never`, hide console windows on Windows, and delimit revisions/paths with `--`.
+- **Zero-disk secrets:** OAuth Device Flow tokens and optional PATs live exclusively in the OS keyring, are passed via `GIT_CONFIG_*` environment variables when invoking `git`, and are redacted from error output.
+- **Verified updates:** Auto-updates from GitHub Releases verify **SHA-256** checksums before replacing binaries.
 
 ---
 
@@ -223,7 +300,6 @@ GitCheckCommits/
 ### Build & Test Commands
 
 ```bash
-# Clone & install frontend deps
 git clone https://github.com/krl76/GitCheckCommits.git
 cd GitCheckCommits
 cd frontend && npm ci && cd ..
@@ -233,12 +309,12 @@ go test -count=1 ./...
 go vet ./...
 cd frontend && npm test && npm run build && cd ..
 
-# Run in hot-reload dev mode
+# Development mode (hot reload)
 wails dev
 
-# Build production binary (Windows / macOS)
+# Production build (Windows / macOS)
 wails build
 
-# Build production binary (Linux with WebKit2GTK 4.1)
+# Production build (Linux with WebKit2GTK 4.1)
 wails build -tags webkit2_41
 ```
