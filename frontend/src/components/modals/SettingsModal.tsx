@@ -9,6 +9,7 @@ import {
   parseCustomTheme,
   type CustomThemeColors,
 } from "../../utils/themes";
+import { UpdateProgressBar } from "../common/UpdateProgressBar";
 import { useEscapeKey } from "./useEscapeKey";
 
 const CUSTOM_COLOR_FIELDS: { key: keyof CustomThemeColors; labelKey: "colorCanvas" | "colorSurface" | "colorElevated" | "colorBorder" | "colorText" | "colorMuted" | "colorAccent" | "colorAdditions" | "colorDeletions" }[] = [
@@ -29,6 +30,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
     settings,
     appVersion,
     updateInfo,
+    updateProgress,
     checkingUpdate,
     installingUpdate,
     checkForUpdate,
@@ -308,18 +310,21 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
               </button>
             </div>
             {updateInfo?.available && (
-              <div className="flex items-center justify-between rounded bg-[#1f6feb]/10 border border-[#1f6feb]/40 px-2.5 py-2">
-                <span>
-                  {t("updateAvailable")} {updateInfo.latestVersion}
-                </span>
-                <button
-                  type="button"
-                  disabled={installingUpdate}
-                  onClick={() => void installUpdate()}
-                  className="px-2.5 py-1 rounded bg-[#238636] text-white font-medium disabled:opacity-50"
-                >
-                  {installingUpdate ? t("updating") : t("updateAndRestart")}
-                </button>
+              <div className="rounded bg-[#1f6feb]/10 border border-[#1f6feb]/40 px-2.5 py-2 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span>
+                    {t("updateAvailable")} {updateInfo.latestVersion}
+                  </span>
+                  <button
+                    type="button"
+                    disabled={installingUpdate}
+                    onClick={() => void installUpdate()}
+                    className="px-2.5 py-1 rounded bg-[#238636] text-white font-medium disabled:opacity-50"
+                  >
+                    {installingUpdate ? t("updating") : t("updateAndRestart")}
+                  </button>
+                </div>
+                {installingUpdate && updateProgress && <UpdateProgressBar progress={updateProgress} />}
               </div>
             )}
           </div>

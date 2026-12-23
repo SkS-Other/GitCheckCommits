@@ -231,6 +231,14 @@ export interface UpdateInfo {
   publishedAt: string;
 }
 
+export interface UpdateProgress {
+  stage: "downloading" | "verifying" | "installing" | "done" | "error";
+  downloaded: number;
+  total: number;
+  percent: number;
+  message: string;
+}
+
 export type ViewMode = "dashboard" | "profile" | "compare-profiles";
 
 export interface GitHubProfile {

@@ -22,6 +22,7 @@ import { ExportModal } from "./components/modals/ExportModal";
 import { SettingsModal } from "./components/modals/SettingsModal";
 import { SupportModal } from "./components/modals/SupportModal";
 import { QuickSwitcherModal } from "./components/modals/QuickSwitcherModal";
+import { UpdateProgressBar } from "./components/common/UpdateProgressBar";
 
 export function App() {
   const t = useT();
@@ -35,11 +36,13 @@ export function App() {
     viewMode,
     toast,
     updateInfo,
+    updateProgress,
     updateDismissed,
     installingUpdate,
     setToast,
     loadInitial,
     handleSyncProgress,
+    handleUpdateProgress,
     installUpdate,
     dismissUpdate,
   } = useAppStore();
@@ -57,10 +60,12 @@ export function App() {
   useEffect(() => {
     void loadInitial();
     const unsub = api.onSyncProgress(handleSyncProgress);
+    const unsubUpdate = api.onUpdateProgress(handleUpdateProgress);
     return () => {
       if (typeof unsub === "function") unsub();
+      if (typeof unsubUpdate === "function") unsubUpdate();
     };
-  }, [loadInitial, handleSyncProgress]);
+  }, [loadInitial, handleSyncProgress, handleUpdateProgress]);
 
   useEffect(() => {
     if (!toast) return;
@@ -166,45 +171,48 @@ export function App() {
 
       <main className="flex-1 overflow-y-auto p-6 space-y-5">
         {updateInfo?.available && !updateDismissed && (
-          <div className="rounded-lg border border-[#1f6feb]/50 bg-[#1f6feb]/10 px-4 py-2.5 flex items-center justify-between gap-3 text-xs">
-            <div className="flex items-center gap-2 min-w-0">
-              <span>
-                {t("updateAvailable")} <span className="font-semibold">{updateInfo.latestVersion}</span>
-                <span className="text-[var(--text-muted)]"> (current: {updateInfo.currentVersion})</span>
-              </span>
-              {updateInfo.releaseUrl && (
-                <a
-                  href={updateInfo.releaseUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  onClick={(e) => {
-                    e.preventDefault();
-                    openExternalUrl(updateInfo.releaseUrl);
-                  }}
-                  className="text-[#58a6ff] hover:underline shrink-0"
+          <div className="rounded-lg border border-[#1f6feb]/50 bg-[#1f6feb]/10 px-4 py-2.5 space-y-2 text-xs">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <span>
+                  {t("updateAvailable")} <span className="font-semibold">{updateInfo.latestVersion}</span>
+                  <span className="text-[var(--text-muted)]"> (current: {updateInfo.currentVersion})</span>
+                </span>
+                {updateInfo.releaseUrl && (
+                  <a
+                    href={updateInfo.releaseUrl}
+                    target="_blank"
+                    rel="noreferrer"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      openExternalUrl(updateInfo.releaseUrl);
+                    }}
+                    className="text-[#58a6ff] hover:underline shrink-0"
+                  >
+                    {t("releaseNotes")}
+                  </a>
+                )}
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
+                <button
+                  type="button"
+                  disabled={installingUpdate}
+                  onClick={() => void installUpdate()}
+                  className="px-2.5 py-1 rounded bg-[#238636] text-white font-medium disabled:opacity-50"
                 >
-                  {t("releaseNotes")}
-                </a>
-              )}
+                  {installingUpdate ? t("updating") : t("updateAndRestart")}
+                </button>
+                <button
+                  type="button"
+                  aria-label="Dismiss update"
+                  onClick={dismissUpdate}
+                  className="px-1.5 py-0.5 rounded hover:bg-[var(--bg-elevated)] text-sm leading-none"
+                >
+                  ×
+                </button>
+              </div>
             </div>
-            <div className="flex items-center gap-2 shrink-0">
-              <button
-                type="button"
-                disabled={installingUpdate}
-                onClick={() => void installUpdate()}
-                className="px-2.5 py-1 rounded bg-[#238636] text-white font-medium disabled:opacity-50"
-              >
-                {installingUpdate ? t("updating") : t("updateAndRestart")}
-              </button>
-              <button
-                type="button"
-                aria-label="Dismiss update"
-                onClick={dismissUpdate}
-                className="px-1.5 py-0.5 rounded hover:bg-[var(--bg-elevated)] text-sm leading-none"
-              >
-                ×
-              </button>
-            </div>
+            {installingUpdate && updateProgress && <UpdateProgressBar progress={updateProgress} />}
           </div>
         )}
 

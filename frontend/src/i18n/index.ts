@@ -68,6 +68,9 @@ const en = {
   releaseNotes: "Release notes",
   updateAndRestart: "Update & Restart",
   updating: "Updating…",
+  updateDownloading: "Downloading update...",
+  updateVerifying: "Verifying SHA-256...",
+  updateInstalling: "Installing & restarting...",
 
   // Empty state
   emptySubtitle:
@@ -467,6 +470,9 @@ const ru: Record<TranslationKey, string> = {
   releaseNotes: "Примечания к релизу",
   updateAndRestart: "Обновить и перезапустить",
   updating: "Обновление…",
+  updateDownloading: "Скачивание обновления...",
+  updateVerifying: "Проверка SHA-256...",
+  updateInstalling: "Установка и перезапуск...",
 
   // Empty state
   emptySubtitle: "Добавьте локальный или удалённый Git-репозиторий для анализа активности авторов, изменений кода и истории коммитов.",
@@ -863,6 +869,9 @@ const es: Record<TranslationKey, string> = {
   releaseNotes: "Notas de la versión",
   updateAndRestart: "Actualizar y reiniciar",
   updating: "Actualizando…",
+  updateDownloading: "Descargando actualización...",
+  updateVerifying: "Verificando SHA-256...",
+  updateInstalling: "Instalando y reiniciando...",
 
   // Empty state
   emptySubtitle: "Agrega un repositorio Git local o remoto para inspeccionar la actividad de colaboradores, cambios de código e historial de commits.",
@@ -1259,6 +1268,9 @@ const zh: Record<TranslationKey, string> = {
   releaseNotes: "发布说明",
   updateAndRestart: "更新并重启",
   updating: "更新中…",
+  updateDownloading: "正在下载更新...",
+  updateVerifying: "正在校验 SHA-256...",
+  updateInstalling: "正在安装并重启...",
 
   // Empty state
   emptySubtitle: "添加本地或远程 Git 仓库以查看贡献者活跃度、代码变更和提交历史。",

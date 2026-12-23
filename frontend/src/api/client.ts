@@ -19,6 +19,7 @@ import type {
   SyncProgress,
   TeamInsights,
   UpdateInfo,
+  UpdateProgress,
   Workspace,
   YearActivityPayload,
 } from "./types";
@@ -128,6 +129,13 @@ export const api = {
   onSyncProgress: (cb: (p: SyncProgress) => void) => {
     try {
       return EventsOn("sync:progress", cb);
+    } catch {
+      return () => {};
+    }
+  },
+  onUpdateProgress: (cb: (p: UpdateProgress) => void) => {
+    try {
+      return EventsOn("update:progress", cb);
     } catch {
       return () => {};
     }

@@ -28,6 +28,7 @@ vi.mock("./api/client", () => ({
     }),
     installUpdate: vi.fn().mockResolvedValue(undefined),
     onSyncProgress: vi.fn().mockReturnValue(() => {}),
+    onUpdateProgress: vi.fn(() => () => {}),
   },
 }));
 
@@ -64,6 +65,7 @@ describe("App empty state and banners", () => {
     vi.mocked(api.listGitHubProfiles).mockResolvedValue([]);
     vi.mocked(api.getAppVersion).mockResolvedValue("dev");
     vi.mocked(api.onSyncProgress).mockReturnValue(() => {});
+    vi.mocked(api.onUpdateProgress).mockReturnValue(() => {});
 
     useAppStore.setState({
       gitStatus: null,
@@ -82,6 +84,7 @@ describe("App empty state and banners", () => {
       activeAuthorKey: null,
       appVersion: "dev",
       updateInfo: null,
+      updateProgress: null,
       checkingUpdate: false,
       installingUpdate: false,
       updateDismissed: false,

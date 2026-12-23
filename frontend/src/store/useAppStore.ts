@@ -17,6 +17,7 @@ import type {
   Repository,
   SyncProgress,
   UpdateInfo,
+  UpdateProgress,
   ViewMode,
   Workspace,
 } from "../api/types";
@@ -62,6 +63,7 @@ interface AppStoreState {
 
   appVersion: string;
   updateInfo: UpdateInfo | null;
+  updateProgress: UpdateProgress | null;
   checkingUpdate: boolean;
   installingUpdate: boolean;
   updateDismissed: boolean;
@@ -101,6 +103,7 @@ interface AppStoreState {
   setActiveAuthorKey: (key: string | null) => void;
   setToast: (msg: string | null) => void;
   handleSyncProgress: (p: SyncProgress) => void;
+  handleUpdateProgress: (p: UpdateProgress) => void;
   applyTheme: (theme: string, customTheme?: string) => void;
   checkForUpdate: (silent?: boolean) => Promise<void>;
   installUpdate: () => Promise<void>;
@@ -185,6 +188,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
 
   appVersion: "dev",
   updateInfo: null,
+  updateProgress: null,
   checkingUpdate: false,
   installingUpdate: false,
   updateDismissed: false,
@@ -721,6 +725,22 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     }
   },
 
+  handleUpdateProgress: (p) => {
+    if (p.stage === "error") {
+      set({
+        updateProgress: p,
+        installingUpdate: false,
+        toast: p.message || "Update failed",
+      });
+      return;
+    }
+    if (p.stage === "done") {
+      set({ updateProgress: p, installingUpdate: false });
+      return;
+    }
+    set({ updateProgress: p });
+  },
+
   checkForUpdate: async (silent = false) => {
     set({ checkingUpdate: true });
     try {
@@ -748,7 +768,10 @@ export const useAppStore = create<AppStoreState>((set, get) => {
   installUpdate: async () => {
     const info = get().updateInfo;
     if (!info) return;
-    set({ installingUpdate: true });
+    set({
+      installingUpdate: true,
+      updateProgress: { stage: "downloading", downloaded: 0, total: 0, percent: 0, message: "" },
+    });
     try {
       await api.installUpdate(info);
     } catch (err) {
