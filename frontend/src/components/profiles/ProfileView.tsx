@@ -46,9 +46,9 @@ function formatDayUTC(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-function formatTooltipDate(dayBucket: string): string {
+function formatTooltipDate(dayBucket: string, locale = "en-US"): string {
   const ms = parseDayUTC(dayBucket);
-  return new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat(locale, {
     weekday: "short",
     month: "short",
     day: "numeric",
@@ -216,6 +216,7 @@ export function ProfileView() {
     selectOnlyRepo,
     setToast,
   } = useAppStore();
+  const locale = settings.language || "en";
 
   const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>("all");
   const [repoFilter, setRepoFilter] = useState<RepoFilter>("all");
@@ -588,7 +589,7 @@ export function ProfileView() {
   if (!profile) {
     return (
       <div className="h-full flex items-center justify-center text-sm text-[var(--text-muted)]">
-        Select a GitHub profile from the sidebar.
+        {t("selectProfileHint")}
       </div>
     );
   }
@@ -906,7 +907,7 @@ export function ProfileView() {
                 <span>{t("fromDate")}</span>
                 <input
                   type="date"
-                  aria-label="Activity from date"
+                  aria-label={t("activityFromDate")}
                   value={dateFrom}
                   onChange={(e) => {
                     setSelectedYear("all");
@@ -919,7 +920,7 @@ export function ProfileView() {
                 <span>{t("toDate")}</span>
                 <input
                   type="date"
-                  aria-label="Activity to date"
+                  aria-label={t("activityToDate")}
                   value={dateTo}
                   onChange={(e) => {
                     setSelectedYear("all");
@@ -1048,7 +1049,7 @@ export function ProfileView() {
             >
               <div className="flex flex-wrap items-center gap-2 min-w-0">
                 <span className="font-semibold text-[var(--text-primary)]">
-                  {formatTooltipDate(selectedDay)}
+                  {formatTooltipDate(selectedDay, locale)}
                 </span>
                 <span className="text-[var(--text-muted)]">·</span>
                 <span className="text-[#58a6ff] font-medium font-mono">
@@ -1077,7 +1078,7 @@ export function ProfileView() {
               </div>
               <button
                 type="button"
-                aria-label="Clear selected day"
+                aria-label={t("clearSelectedDay")}
                 onClick={() => setSelectedDay(null)}
                 className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
               >
@@ -1136,7 +1137,7 @@ export function ProfileView() {
                   />
                   <span>
                     <strong>{activeLanguagePreview.language}</strong> — {activeLanguagePreview.count}{" "}
-                    {activeLanguagePreview.count === 1 ? "repo" : "repos"} ({activeLanguagePreview.percentage}%)
+                    {activeLanguagePreview.count === 1 ? t("repoSingular") : t("reposLower")} ({activeLanguagePreview.percentage}%)
                   </span>
                 </div>
               )}
@@ -1307,7 +1308,7 @@ export function ProfileView() {
                     <span className="inline-flex items-center gap-1">
                       <GitFork className="w-3 h-3" /> {formatCount(r.forks)}
                     </span>
-                    {r.pushedAt && <span>Pushed {formatShortDate(r.pushedAt)}</span>}
+                    {r.pushedAt && <span>{t("pushedLabel")} {formatShortDate(r.pushedAt)}</span>}
                   </div>
                 </div>
 
@@ -1327,7 +1328,7 @@ export function ProfileView() {
                       onClick={() => void handleTrackRepo(r)}
                       className="text-xs font-medium px-3 py-1.5 rounded-md bg-[#1f6feb] text-white hover:bg-[#1f6feb]/90 disabled:opacity-60 cursor-pointer"
                     >
-                      {trackingRepoUrl === r.cloneUrl ? "Tracking..." : t("track")}
+                      {trackingRepoUrl === r.cloneUrl ? t("trackingBtn") : t("track")}
                     </button>
                   )}
                 </div>
@@ -1350,10 +1351,10 @@ export function ProfileView() {
             transform: "translateY(-100%)",
           }}
         >
-          <div className="font-semibold text-[var(--text-primary)]">{formatTooltipDate(hoveredCell.date)}</div>
+          <div className="font-semibold text-[var(--text-primary)]">{formatTooltipDate(hoveredCell.date, locale)}</div>
           <div className="text-[var(--text-muted)] mt-0.5">
             <strong className="text-[var(--text-primary)] font-mono">{hoveredCell.commits}</strong>{" "}
-            {hoveredCell.commits === 1 ? "contribution" : "contributions"}
+            {hoveredCell.commits === 1 ? t("contributionSingular") : t("contributionsLower")}
           </div>
           {hoveredCellRepos.length > 0 && (
             <div className="mt-1.5 pt-1 border-t border-[var(--border-default)] space-y-0.5">
@@ -1363,7 +1364,7 @@ export function ProfileView() {
                 </div>
               ))}
               {hoveredCellRepos.length > 4 && (
-                <div className="text-[10px] text-[var(--text-muted)]">+{hoveredCellRepos.length - 4} more</div>
+                <div className="text-[10px] text-[var(--text-muted)]">+{hoveredCellRepos.length - 4} {t("moreCount")}</div>
               )}
             </div>
           )}

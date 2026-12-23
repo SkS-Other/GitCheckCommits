@@ -116,7 +116,7 @@ export function ProfileCompareView() {
   if (selectedProfiles.length < 2) {
     return (
       <div className="h-full flex items-center justify-center text-sm text-[var(--text-muted)]">
-        Select 2 or more GitHub profiles in the sidebar to compare.
+        {t("selectProfilesToCompare")}
       </div>
     );
   }

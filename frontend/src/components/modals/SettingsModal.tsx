@@ -11,16 +11,16 @@ import {
 } from "../../utils/themes";
 import { useEscapeKey } from "./useEscapeKey";
 
-const CUSTOM_COLOR_FIELDS: { key: keyof CustomThemeColors; label: string }[] = [
-  { key: "bgCanvas", label: "Canvas" },
-  { key: "bgSurface", label: "Surface" },
-  { key: "bgElevated", label: "Elevated" },
-  { key: "borderDefault", label: "Border" },
-  { key: "textPrimary", label: "Text" },
-  { key: "textMuted", label: "Muted" },
-  { key: "accentBar", label: "Accent" },
-  { key: "statAdd", label: "Additions" },
-  { key: "statDel", label: "Deletions" },
+const CUSTOM_COLOR_FIELDS: { key: keyof CustomThemeColors; labelKey: "colorCanvas" | "colorSurface" | "colorElevated" | "colorBorder" | "colorText" | "colorMuted" | "colorAccent" | "colorAdditions" | "colorDeletions" }[] = [
+  { key: "bgCanvas", labelKey: "colorCanvas" },
+  { key: "bgSurface", labelKey: "colorSurface" },
+  { key: "bgElevated", labelKey: "colorElevated" },
+  { key: "borderDefault", labelKey: "colorBorder" },
+  { key: "textPrimary", labelKey: "colorText" },
+  { key: "textMuted", labelKey: "colorMuted" },
+  { key: "accentBar", labelKey: "colorAccent" },
+  { key: "statAdd", labelKey: "colorAdditions" },
+  { key: "statDel", labelKey: "colorDeletions" },
 ];
 
 export function SettingsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
@@ -105,7 +105,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
       applyTheme(next.theme, next.customTheme);
       const gitStatus = await api.checkGitAvailable();
       useAppStore.setState({ gitStatus });
-      setToast("Settings saved");
+      setToast(t("settingsSaved"));
       onClose();
     } catch (err) {
       setToast(String(err));
@@ -228,16 +228,16 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                   </button>
                 </div>
                 <div className="grid grid-cols-3 gap-2">
-                  {CUSTOM_COLOR_FIELDS.map(({ key, label }) => (
+                  {CUSTOM_COLOR_FIELDS.map(({ key, labelKey }) => (
                     <label key={key} className="flex items-center gap-1.5 cursor-pointer">
                       <input
                         type="color"
                         value={customColors[key]}
                         onChange={(e) => handleCustomColorChange(key, e.target.value)}
-                        aria-label={label}
+                        aria-label={t(labelKey)}
                         className="w-6 h-6 p-0 border border-[var(--border-default)] rounded cursor-pointer bg-transparent shrink-0"
                       />
-                      <span className="text-[11px] text-[var(--text-muted)] truncate">{label}</span>
+                      <span className="text-[11px] text-[var(--text-muted)] truncate">{t(labelKey)}</span>
                     </label>
                   ))}
                 </div>
@@ -296,7 +296,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
             <div className="flex items-center justify-between">
               <div>
                 <div className="font-medium">{t("updates")}</div>
-                <div className="text-[var(--text-muted)]">Current version: {formattedVersion}</div>
+                <div className="text-[var(--text-muted)]">{t("currentVersion")} {formattedVersion}</div>
               </div>
               <button
                 type="button"

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { FolderGit2, Search, User } from "lucide-react";
+import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { useEscapeKey } from "./useEscapeKey";
 
@@ -25,6 +26,7 @@ type SwitcherItem =
     };
 
 export function QuickSwitcherModal({ open, onClose }: QuickSwitcherModalProps) {
+  const t = useT();
   const { repos, profiles, selectOnlyRepo, selectOnlyProfile } = useAppStore();
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
@@ -52,7 +54,7 @@ export function QuickSwitcherModal({ open, onClose }: QuickSwitcherModalProps) {
         kind: "repo" as const,
         id: r.id,
         title: r.name,
-        subtitle: [r.ownerName, r.sourceType === "remote" ? "Remote" : "Local"].filter(Boolean).join(" • "),
+        subtitle: [r.ownerName, r.sourceType === "remote" ? t("remote") : t("local")].filter(Boolean).join(" • "),
         key: `repo-${r.id}`,
       }));
 
@@ -71,7 +73,7 @@ export function QuickSwitcherModal({ open, onClose }: QuickSwitcherModalProps) {
       }));
 
     return [...repoItems, ...profileItems];
-  }, [repos, profiles, query]);
+  }, [repos, profiles, query, t]);
 
   useEffect(() => {
     setActiveIndex(0);
@@ -121,7 +123,7 @@ export function QuickSwitcherModal({ open, onClose }: QuickSwitcherModalProps) {
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Quick switcher"
+        aria-label={t("quickSwitcherLabel")}
         className="w-full max-w-lg rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-xl overflow-hidden"
       >
         <div className="flex items-center gap-2 px-3 py-2.5 border-b border-[var(--border-default)]">
@@ -132,8 +134,8 @@ export function QuickSwitcherModal({ open, onClose }: QuickSwitcherModalProps) {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={handleKeyDown}
-            placeholder="Jump to repository or GitHub profile..."
-            aria-label="Jump to repository or GitHub profile"
+            placeholder={t("quickSwitcherPlaceholder")}
+            aria-label={t("quickSwitcherAriaLabel")}
             autoFocus
             className="flex-1 bg-transparent text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] outline-none"
           />
@@ -145,7 +147,7 @@ export function QuickSwitcherModal({ open, onClose }: QuickSwitcherModalProps) {
         <div className="max-h-72 overflow-y-auto p-1.5">
           {items.length === 0 ? (
             <div className="py-8 text-center text-xs text-[var(--text-muted)]">
-              No repositories or profiles match your search.
+              {t("quickSwitcherEmpty")}
             </div>
           ) : (
             items.map((item, idx) => {
@@ -173,7 +175,7 @@ export function QuickSwitcherModal({ open, onClose }: QuickSwitcherModalProps) {
                     )}
                   </div>
                   <span className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] shrink-0">
-                    {item.kind === "repo" ? "Repo" : "Profile"}
+                    {item.kind === "repo" ? t("repoBadge") : t("profileBadge")}
                   </span>
                 </button>
               );

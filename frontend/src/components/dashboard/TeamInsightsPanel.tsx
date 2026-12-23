@@ -16,7 +16,7 @@ import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { formatCount } from "../../utils/format";
 
-const WEEKDAYS = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
+const WEEKDAY_KEYS = ["dayMon", "dayTue", "dayWed", "dayThu", "dayFri", "daySat", "daySun"] as const;
 const HOURS = Array.from({ length: 24 }, (_, i) => i);
 
 function formatHour(hour: number): string {
@@ -103,8 +103,9 @@ export function TeamInsightsPanel() {
       ? t("chronotypeLark")
       : t("chronotypeBalanced");
 
+  const weekdays = WEEKDAY_KEYS.map((k) => t(k));
   const peakLabel = insights
-    ? `${WEEKDAYS[insights.peakWeekday] ?? "Mon"} ${formatHour(insights.peakHour)}`
+    ? `${weekdays[insights.peakWeekday] ?? weekdays[0]} ${formatHour(insights.peakHour)}`
     : "—";
 
   return (
@@ -162,7 +163,7 @@ export function TeamInsightsPanel() {
               <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
                 <span className="font-medium text-[var(--text-primary)]">{t("weekdayHourHeatmap")}</span>
                 <div className="flex items-center gap-1">
-                  <span>Less</span>
+                  <span>{t("heatmapLess")}</span>
                   {[0, 0.25, 0.5, 0.75, 1].map((r) => (
                     <span
                       key={r}
@@ -170,7 +171,7 @@ export function TeamInsightsPanel() {
                       style={{ backgroundColor: heatCellBg(r === 0 ? 0 : Math.max(1, Math.round(r * maxHeat)), maxHeat) }}
                     />
                   ))}
-                  <span>More</span>
+                  <span>{t("heatmapMore")}</span>
                 </div>
               </div>
 
@@ -190,8 +191,8 @@ export function TeamInsightsPanel() {
                     </div>
                   ))}
 
-                  {WEEKDAYS.map((day, dIdx) => (
-                    <div key={day} className="contents">
+                  {weekdays.map((day, dIdx) => (
+                    <div key={WEEKDAY_KEYS[dIdx]} className="contents">
                       <div className="text-[10px] text-[var(--text-muted)] pr-1 select-none">{day}</div>
                       {HOURS.map((h) => {
                         const count = insights.heatmap?.[dIdx]?.[h] ?? 0;
@@ -199,7 +200,7 @@ export function TeamInsightsPanel() {
                           <div
                             key={`${dIdx}-${h}`}
                             data-testid={`heat-cell-${dIdx}-${h}`}
-                            aria-label={`${day} ${formatHour(h)} — ${count} commits`}
+                            aria-label={`${day} ${formatHour(h)} — ${count} ${count === 1 ? t("commitSingular") : t("commitsLower")}`}
                             onMouseEnter={(e) =>
                               setHoveredCell({ dayIdx: dIdx, hour: h, count, x: e.clientX, y: e.clientY })
                             }
@@ -225,7 +226,7 @@ export function TeamInsightsPanel() {
                 <div className="mt-1 text-xl font-semibold font-mono text-[var(--text-primary)]">
                   {insights.churnRatio.toFixed(2)}×
                 </div>
-                <div className="text-[10px] text-[var(--text-muted)] mt-0.5">deletions / additions</div>
+                <div className="text-[10px] text-[var(--text-muted)] mt-0.5">{t("deletionsOverAdditions")}</div>
               </div>
               <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3">
                 <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
@@ -254,7 +255,7 @@ export function TeamInsightsPanel() {
                     <thead>
                       <tr className="text-left text-[var(--text-muted)] border-b border-[var(--border-default)]">
                         <th className="pb-1.5 font-medium">{t("fileColumn")}</th>
-                        <th className="pb-1.5 font-medium text-right whitespace-nowrap pl-2">Commits</th>
+                        <th className="pb-1.5 font-medium text-right whitespace-nowrap pl-2">{t("commitsColumn")}</th>
                         <th className="pb-1.5 font-medium text-right whitespace-nowrap pl-2">+/-</th>
                       </tr>
                     </thead>
@@ -342,8 +343,8 @@ export function TeamInsightsPanel() {
             transform: "translateY(-100%)",
           }}
         >
-          {WEEKDAYS[hoveredCell.dayIdx]} {formatHour(hoveredCell.hour)} —{" "}
-          <strong>{hoveredCell.count}</strong> {hoveredCell.count === 1 ? "commit" : "commits"}
+          {weekdays[hoveredCell.dayIdx]} {formatHour(hoveredCell.hour)} —{" "}
+          <strong>{hoveredCell.count}</strong> {hoveredCell.count === 1 ? t("commitSingular") : t("commitsLower")}
         </div>
       )}
     </section>

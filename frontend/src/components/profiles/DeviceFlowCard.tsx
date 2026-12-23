@@ -37,7 +37,7 @@ export function DeviceFlowCard() {
           className="shrink-0 inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[11px] hover:border-[#58a6ff] cursor-pointer"
         >
           {copied ? <Check className="w-3 h-3 text-[#3fb950]" /> : <Copy className="w-3 h-3" />}
-          <span>{copied ? t("copied") : "Copy"}</span>
+          <span>{copied ? t("copied") : t("copyBtn")}</span>
         </button>
       </div>
 

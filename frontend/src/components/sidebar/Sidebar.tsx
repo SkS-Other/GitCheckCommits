@@ -367,7 +367,7 @@ export function Sidebar({
               </div>
               <div className="text-[10px] text-[var(--text-muted)] truncate">
                 {r.ownerName ? `${r.ownerName} • ` : ""}
-                {r.sourceType === "remote" ? (r.cloneMode === "commits_only" ? "Remote (commits)" : "Remote") : "Local"} •{" "}
+                {r.sourceType === "remote" ? (r.cloneMode === "commits_only" ? t("remoteCommitsLabel") : t("remote")) : t("local")} •{" "}
                 {formatRelativeSync(r.lastSyncedAt)}
               </div>
             </div>
@@ -383,7 +383,7 @@ export function Sidebar({
             {busy ? (
               <button
                 onClick={() => void api.cancelSync(r.id).catch((err) => setToast(String(err)))}
-                title="Cancel sync"
+                title={t("cancelSync")}
                 className="text-[#f85149]"
               >
                 <XCircle className="w-3.5 h-3.5" />
@@ -391,7 +391,7 @@ export function Sidebar({
             ) : (
               <button
                 onClick={() => void api.syncRepo(r.id).catch((err) => setToast(String(err)))}
-                title="Sync"
+                title={t("sync")}
                 className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
                 <RefreshCw className="w-3.5 h-3.5" />
@@ -422,7 +422,7 @@ export function Sidebar({
                   }}
                   className="shrink-0 underline text-[#58a6ff]"
                 >
-                  Token
+                  {t("tokenBtn")}
                 </button>
               )}
             </div>
@@ -444,7 +444,7 @@ export function Sidebar({
                       setTokenDraft("");
                     }
                   }}
-                  placeholder="PAT (blank to clear)"
+                  placeholder={t("patBlankToClear")}
                   aria-label={`Personal Access Token for ${r.name}`}
                   autoFocus
                   className="min-w-0 flex-1 text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
@@ -454,7 +454,7 @@ export function Sidebar({
                   disabled={savingToken}
                   className="shrink-0 text-[10px] px-1.5 py-0.5 rounded bg-[#238636] text-white disabled:opacity-50"
                 >
-                  Save
+                  {t("save")}
                 </button>
                 <button
                   type="button"
@@ -464,7 +464,7 @@ export function Sidebar({
                   }}
                   className="shrink-0 text-[10px] px-1.5 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                 >
-                  Cancel
+                  {t("cancel")}
                 </button>
               </form>
             )}
@@ -477,13 +477,13 @@ export function Sidebar({
   if (collapsed) {
     return (
       <aside className="w-12 border-r border-[var(--border-default)] bg-[var(--bg-surface)] flex flex-col items-center py-3 gap-3 shrink-0">
-        <button onClick={() => setCollapsed(false)} title="Expand sidebar" className="p-2 rounded hover:bg-[var(--bg-elevated)]">
+        <button onClick={() => setCollapsed(false)} title={t("expandSidebar")} className="p-2 rounded hover:bg-[var(--bg-elevated)]">
           <PanelLeftOpen className="w-4 h-4" />
         </button>
-        <button onClick={handleAddLocal} title="Add local repo" className="p-2 rounded hover:bg-[var(--bg-elevated)]">
+        <button onClick={handleAddLocal} title={t("addLocalRepo")} className="p-2 rounded hover:bg-[var(--bg-elevated)]">
           <FolderPlus className="w-4 h-4" />
         </button>
-        <button onClick={onOpenAddRemote} title="Add remote URL" className="p-2 rounded hover:bg-[var(--bg-elevated)]">
+        <button onClick={onOpenAddRemote} title={t("addRemoteUrl")} className="p-2 rounded hover:bg-[var(--bg-elevated)]">
           <Globe className="w-4 h-4" />
         </button>
         {onOpenSupport && (
@@ -550,7 +550,7 @@ export function Sidebar({
                       setToast(String(err));
                     }
                   }}
-                  title="Delete workspace"
+                  title={t("deleteWorkspace")}
                   className="text-[var(--text-muted)] hover:text-[#f85149]"
                 >
                   ×
@@ -569,8 +569,8 @@ export function Sidebar({
               <button
                 type="button"
                 onClick={() => void autoGroupReposByOwner()}
-                title="Auto-group by owner"
-                aria-label="Auto-group by owner"
+                title={t("autoGroup")}
+                aria-label={t("autoGroup")}
                 className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
               >
                 <Wand2 className="w-3 h-3" />
@@ -583,8 +583,8 @@ export function Sidebar({
                 setNewGroupName("");
                 setIncludeSelectedInGroup(false);
               }}
-              title="New group"
-              aria-label="New group"
+              title={t("newGroup")}
+              aria-label={t("newGroup")}
               className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)]"
             >
               <FolderPlus className="w-3 h-3" />
@@ -608,8 +608,8 @@ export function Sidebar({
                 type="text"
                 value={repoSearch}
                 onChange={(e) => setRepoSearch(e.target.value)}
-                placeholder="Search repos..."
-                aria-label="Search repos"
+                placeholder={t("searchReposPlaceholder")}
+                aria-label={t("searchReposAria")}
                 className="w-full text-[11px] pl-6 pr-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
               />
             </div>
@@ -617,7 +617,7 @@ export function Sidebar({
               {(["all", "local", "remote", "errors"] as const).map((chip) => {
                 const active = repoQuickFilter === chip;
                 const label =
-                  chip === "all" ? "All" : chip === "local" ? "Local" : chip === "remote" ? "Remote" : "Errors";
+                  chip === "all" ? t("all") : chip === "local" ? t("local") : chip === "remote" ? t("remote") : t("errorsFilter");
                 return (
                   <button
                     key={chip}
@@ -649,7 +649,7 @@ export function Sidebar({
                   setNewGroupName("");
                 }
               }}
-              placeholder="Group name"
+              placeholder={t("groupNamePlaceholder")}
               autoFocus
               className="w-full text-xs px-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
             />
@@ -661,7 +661,7 @@ export function Sidebar({
                   onChange={(e) => setIncludeSelectedInGroup(e.target.checked)}
                   className="accent-[#1f6feb] rounded"
                 />
-                Include selected ({selectedRepoIds.length})
+                {t("includeSelected")} ({selectedRepoIds.length})
               </label>
             )}
             <div className="flex items-center justify-end gap-1">
@@ -673,14 +673,14 @@ export function Sidebar({
                 }}
                 className="text-[10px] px-2 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
               >
-                Cancel
+                {t("cancel")}
               </button>
               <button
                 type="submit"
                 disabled={!newGroupName.trim()}
                 className="text-[10px] px-2 py-0.5 rounded bg-[#238636] text-white disabled:opacity-50"
               >
-                Create
+                {t("create")}
               </button>
             </div>
           </form>
@@ -853,7 +853,7 @@ export function Sidebar({
                           void api.syncRepos(memberIds).catch((err) => setToast(String(err)));
                         }
                       }}
-                      title="Sync group"
+                      title={t("syncGroup")}
                       className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     >
                       <RefreshCw className="w-3 h-3" />
@@ -864,7 +864,7 @@ export function Sidebar({
                         setRenamingGroupId(g.id);
                         setRenameDraft(g.name);
                       }}
-                      title="Rename group"
+                      title={t("renameGroup")}
                       className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     >
                       <Pencil className="w-3 h-3" />
@@ -872,7 +872,7 @@ export function Sidebar({
                     <button
                       type="button"
                       onClick={() => void deleteRepoGroup(g.id)}
-                      title="Delete group"
+                      title={t("deleteGroup")}
                       className="text-[var(--text-muted)] hover:text-[#f85149]"
                     >
                       <Trash2 className="w-3 h-3" />
@@ -888,7 +888,7 @@ export function Sidebar({
               )}
               {!g.collapsed && (rawGroupCounts.get(g.id) ?? 0) === 0 && (
                 <div className="mx-2 my-1 px-2 py-2 rounded border border-dashed border-[var(--border-default)] text-[10px] text-center text-[var(--text-muted)]">
-                  Drop a repository here
+                  {t("dropRepoHere")}
                 </div>
               )}
             </div>
@@ -933,11 +933,11 @@ export function Sidebar({
             <input
               value={wsName}
               onChange={(e) => setWsName(e.target.value)}
-              placeholder="Save group as..."
+              placeholder={t("saveGroupAsPlaceholder")}
               className="flex-1 text-xs px-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
             />
             <button onClick={handleSaveWorkspace} className="text-xs px-2 py-1 rounded bg-[#238636] text-white">
-              Save
+              {t("save")}
             </button>
           </div>
         )}
@@ -948,14 +948,14 @@ export function Sidebar({
             <div className="flex items-center gap-1.5 shrink-0">
               {selectedProfileIds.length >= 2 && (
                 <span className="px-1.5 py-0.5 text-[9px] font-semibold rounded-full bg-[#1f6feb]/20 text-[#58a6ff] border border-[#1f6feb]/40">
-                  Compare
+                  {t("compare")}
                 </span>
               )}
               <button
                 type="button"
                 onClick={() => onOpenAddProfile?.()}
-                aria-label="Add GitHub profile"
-                title="Add GitHub profile"
+                aria-label={t("addGitHubProfile")}
+                title={t("addGitHubProfile")}
                 className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
               >
                 <UserPlus className="w-3 h-3" />
@@ -1013,7 +1013,7 @@ export function Sidebar({
                       <span className="text-xs font-medium truncate">{p.login}</span>
                       {p.isSelf && (
                         <span className="px-1 py-0.2 text-[9px] font-semibold uppercase rounded bg-[#238636]/20 text-[#3fb950] border border-[#238636]/50 shrink-0">
-                          ME
+                          {t("me")}
                         </span>
                       )}
                     </button>
@@ -1025,7 +1025,7 @@ export function Sidebar({
                       <button
                         type="button"
                         onClick={() => void syncGitHubProfile(p.id)}
-                        title="Sync profile"
+                        title={t("syncProfile")}
                         className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                       >
                         <RefreshCw className={`w-3 h-3 ${syncing ? "animate-spin" : ""}`} />
@@ -1034,7 +1034,7 @@ export function Sidebar({
                         <button
                           type="button"
                           onClick={() => void setSelfGitHubProfile(p.id)}
-                          title="Set as my profile"
+                          title={t("setAsMyProfile")}
                           className="text-[var(--text-muted)] hover:text-[#e3b341]"
                         >
                           <Star className="w-3 h-3" />
@@ -1043,7 +1043,7 @@ export function Sidebar({
                       <button
                         type="button"
                         onClick={() => void removeGitHubProfile(p.id)}
-                        title="Remove profile"
+                        title={t("removeProfile")}
                         className="text-[var(--text-muted)] hover:text-[#f85149]"
                       >
                         <Trash2 className="w-3 h-3" />

@@ -61,10 +61,10 @@ function formatDayUTC(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-function formatPeakDate(dayBucket: string): string {
+function formatPeakDate(dayBucket: string, locale = "en-US"): string {
   const [y, m, d] = dayBucket.split("-").map(Number);
   if (!y || !m || !d) return dayBucket;
-  return new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat(locale, {
     month: "short",
     day: "numeric",
     year: "numeric",
@@ -649,7 +649,7 @@ export function WrappedModal({
               type="button"
               disabled={exporting}
               onClick={() => goToSlide((((slideIndex + 3) % 4) as SlideIndex), "left")}
-              aria-label="Previous slide"
+              aria-label={t("previousSlide")}
               className="p-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] disabled:opacity-50 cursor-pointer"
             >
               <ChevronLeft className="w-4 h-4" />
@@ -680,7 +680,7 @@ export function WrappedModal({
               type="button"
               disabled={exporting}
               onClick={() => goToSlide((((slideIndex + 1) % 4) as SlideIndex), "right")}
-              aria-label="Next slide"
+              aria-label={t("nextSlide")}
               className="p-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] disabled:opacity-50 cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
@@ -888,7 +888,7 @@ export function WrappedModal({
                         {peakDay ? formatCount(animPeakCommits) : "0"}
                       </div>
                       <div className="text-sm text-white/65 mt-1">
-                        {peakDay ? formatPeakDate(peakDay.date) : "—"}
+                        {peakDay ? formatPeakDate(peakDay.date, locale) : "—"}
                       </div>
                     </div>
 
@@ -1063,7 +1063,7 @@ export function WrappedModal({
                         {yearStats.activeDays} / {yearStats.daysInYear} {t("activeDaysLabel")}
                       </span>
                       <div className="flex items-center gap-1.5 text-[10px] normal-case tracking-normal text-white/50">
-                        <span>Less</span>
+                        <span>{t("heatmapLess")}</span>
                         {[
                           "rgba(255,255,255,0.06)",
                           "#0e4429",
@@ -1077,7 +1077,7 @@ export function WrappedModal({
                             style={{ backgroundColor: color }}
                           />
                         ))}
-                        <span>More</span>
+                        <span>{t("heatmapMore")}</span>
                       </div>
                     </div>
 
@@ -1464,7 +1464,7 @@ export function WrappedModal({
                           {t("peakDayLabel")} · {t("favoriteWeekdayLabel")}
                         </div>
                         <div className="text-4xl font-black font-mono text-[#79c0ff]">
-                          {peakDay ? formatPeakDate(peakDay.date) : "—"}
+                          {peakDay ? formatPeakDate(peakDay.date, locale) : "—"}
                         </div>
                         <div className="text-base text-white/70 font-mono">
                           ({peakDay ? formatCount(peakDay.commits) : "0"}) ·{" "}
