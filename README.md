@@ -58,6 +58,19 @@ Built with **Go + Wails v2** over the OS native WebView (**WebView2** on Windows
   <em>Contributor Drill-Down (commits, per-file diffs, directories &amp; languages) &nbsp;•&nbsp; Author Aliases &amp; <code>.mailmap</code> manager</em>
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/profile-heatmap.jpg" width="49%" alt="GitCheckCommits GitHub profile view with 365-day GraphQL contribution heatmap, year filter, streaks, and sidebar repository groups" />
+  <img src="docs/screenshots/team-insights.jpg" width="49%" alt="GitCheckCommits Team Insights analytics showing 7x24 commit heatmap, Bus Factor, code churn ratio, hotspots, and directory ownership matrix" />
+  <br />
+  <em>GitHub Profile &amp; 365-day contribution heatmap (with sidebar repo groups) &nbsp;•&nbsp; Team Insights (7×24 heatmap, Bus Factor, churn, hotspots &amp; ownership)</em>
+</p>
+
+<p align="center">
+  <img src="docs/screenshots/wrapped-poster.jpg" width="760" alt="GitCheckCommits GitHub Wrapped 2026 shareable year-in-review poster with contributions, peak day, streak, top languages, and top repositories" />
+  <br />
+  <em>GitHub Wrapped 4-slide poster carousel — animated transitions, privacy toggle to hide private repos, 2x PNG slide, vertical collage &amp; 4-PNG folder export</em>
+</p>
+
 ---
 
 ## Features
