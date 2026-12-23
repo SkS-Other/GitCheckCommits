@@ -402,15 +402,26 @@ func TestDownloadAndVerifyWithProgress(t *testing.T) {
 		t.Fatalf("unexpected error: %v", err)
 	}
 
+	if len(events) == 0 || events[0].Message != "Connecting..." || events[0].Downloaded != 0 || events[0].Total != 0 {
+		t.Errorf("expected initial Connecting... event, got %+v", events)
+	}
+
+	var sawHeaderTotal bool
 	var sawDownload100 bool
 	var sawVerifying bool
 	for _, ev := range events {
+		if ev.Stage == "downloading" && ev.Downloaded == 0 && ev.Total == int64(len(payload)) {
+			sawHeaderTotal = true
+		}
 		if ev.Stage == "downloading" && ev.Percent == 100 {
 			sawDownload100 = true
 		}
 		if ev.Stage == "verifying" && ev.Percent == 100 {
 			sawVerifying = true
 		}
+	}
+	if !sawHeaderTotal {
+		t.Errorf("expected downloading event with header Total==%d before reading body, got %+v", len(payload), events)
 	}
 	if !sawDownload100 {
 		t.Errorf("expected downloading event with Percent==100, got %+v", events)

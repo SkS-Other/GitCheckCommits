@@ -189,13 +189,29 @@ pre,
   transition: none !important;
 }
 
+@keyframes update-indeterminate {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(350%);
+  }
+}
+
+.update-indeterminate {
+  width: 30%;
+  animation: update-indeterminate 1.2s ease-in-out infinite;
+  will-change: transform;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .wrapped-slide-in-right,
   .wrapped-slide-in-left,
   .wrapped-pop,
   .wrapped-grow-x,
   .wrapped-grow-y,
-  .wrapped-glow {
+  .wrapped-glow,
+  .update-indeterminate {
     animation: none !important;
   }
 }

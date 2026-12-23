@@ -8,22 +8,22 @@ function formatMB(bytes: number): string {
 export function UpdateProgressBar({ progress }: { progress: UpdateProgress }) {
   const t = useT();
 
+  const isConnecting =
+    progress.stage === "downloading" && progress.downloaded <= 0 && progress.total <= 0;
+
   const stageLabel =
     progress.stage === "verifying"
       ? t("updateVerifying")
       : progress.stage === "installing"
         ? t("updateInstalling")
-        : t("updateDownloading");
+        : isConnecting
+          ? t("updateConnecting")
+          : t("updateDownloading");
 
   const pct = Math.max(0, Math.min(100, Math.round(progress.percent)));
-  const indeterminate =
-    progress.stage === "verifying" || progress.stage === "installing" || progress.total <= 0;
-  const barWidth =
-    progress.stage === "verifying" || progress.stage === "installing"
-      ? 100
-      : progress.total > 0
-        ? pct
-        : 35;
+  const isDeterminate = progress.stage === "downloading" && progress.total > 0;
+  const isFinalStage = progress.stage === "verifying" || progress.stage === "installing";
+  const barWidth = isFinalStage ? 100 : isDeterminate ? pct : undefined;
 
   const rightText =
     progress.stage === "downloading"
@@ -31,7 +31,7 @@ export function UpdateProgressBar({ progress }: { progress: UpdateProgress }) {
         ? `${formatMB(progress.downloaded)} / ${formatMB(progress.total)} MB · ${pct}%`
         : progress.downloaded > 0
           ? `${formatMB(progress.downloaded)} MB`
-          : ""
+          : "..."
       : "100%";
 
   return (
@@ -41,17 +41,21 @@ export function UpdateProgressBar({ progress }: { progress: UpdateProgress }) {
         <span className="text-[var(--text-muted)] font-mono shrink-0">{rightText}</span>
       </div>
       <div
-        className="h-2 w-full rounded-full bg-[var(--bg-elevated)] overflow-hidden"
+        className="h-2 w-full rounded-full bg-[var(--bg-elevated)] overflow-hidden relative"
         role="progressbar"
-        aria-valuenow={pct}
+        aria-valuenow={isDeterminate ? pct : isFinalStage ? 100 : undefined}
         aria-valuemin={0}
         aria-valuemax={100}
       >
         <div
-          className={`h-full rounded-full bg-gradient-to-r from-[#1f6feb] via-[#58a6ff] to-[#3fb950] transition-[width] duration-150 ease-out${
-            indeterminate ? " animate-pulse" : ""
+          className={`h-full rounded-full bg-gradient-to-r from-[#1f6feb] via-[#58a6ff] to-[#3fb950]${
+            isDeterminate
+              ? " transition-[width] duration-150 ease-out"
+              : isFinalStage
+                ? " animate-pulse"
+                : " update-indeterminate"
           }`}
-          style={{ width: `${barWidth}%` }}
+          style={barWidth !== undefined ? { width: `${barWidth}%` } : undefined}
         />
       </div>
     </div>

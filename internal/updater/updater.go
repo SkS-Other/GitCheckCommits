@@ -277,12 +277,26 @@ func (c *Client) DownloadAndVerifyWithProgress(ctx context.Context, assetURL, ch
 		return err
 	}
 
+	emit := func(p UpdateProgress) {
+		if onProgress != nil {
+			onProgress(p)
+		}
+	}
+
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, assetURL, nil)
 	if err != nil {
 		return err
 	}
 	req.Header.Set("User-Agent", "GitCheckCommits")
 	req.Header.Set("Accept-Encoding", "identity")
+
+	emit(UpdateProgress{
+		Stage:      "downloading",
+		Downloaded: 0,
+		Total:      0,
+		Percent:    0,
+		Message:    "Connecting...",
+	})
 
 	resp, err := c.httpClient().Do(req)
 	if err != nil {
@@ -307,10 +321,14 @@ func (c *Client) DownloadAndVerifyWithProgress(ctx context.Context, assetURL, ch
 	var downloaded int64
 	lastEmit := time.Time{}
 
-	emit := func(p UpdateProgress) {
-		if onProgress != nil {
-			onProgress(p)
-		}
+	if total > 0 {
+		emit(UpdateProgress{
+			Stage:      "downloading",
+			Downloaded: 0,
+			Total:      total,
+			Percent:    0,
+			Message:    "Downloading update...",
+		})
 	}
 
 	calcPercent := func(done, tot int64) float64 {
