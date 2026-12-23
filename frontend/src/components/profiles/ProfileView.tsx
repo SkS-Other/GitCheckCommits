@@ -701,7 +701,7 @@ export function ProfileView() {
         </div>
         <div
           className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5"
-          title="Total commits across all locally tracked repositories belonging to this profile."
+          title={t("localTrackedCommitsTooltip")}
         >
           <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">{t("localTrackedCommits")}</div>
           <div className="mt-1 text-xl font-semibold text-[#3fb950]">{formatCount(detail?.localCommits ?? 0)}</div>
@@ -737,7 +737,7 @@ export function ProfileView() {
                       type="button"
                       title={
                         isPartial
-                          ? "Partial year — only the last 365 days are included from GitHub default calendar"
+                          ? t("partialYearTooltip")
                           : undefined
                       }
                       onClick={() => {
@@ -760,11 +760,11 @@ export function ProfileView() {
             {detail && detail.activity.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                 <span className="px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]">
-                  Current streak:{" "}
+                  {t("currentStreakLabel")}:{" "}
                   <strong className="text-[var(--text-primary)]">{contributionStats.currentStreak}d</strong>
                 </span>
                 <span className="px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]">
-                  Longest streak:{" "}
+                  {t("longestStreakLabel")}:{" "}
                   <strong className="text-[var(--text-primary)]">{contributionStats.longestStreak}d</strong>
                 </span>
               </div>

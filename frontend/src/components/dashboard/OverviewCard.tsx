@@ -89,16 +89,16 @@ export function OverviewCard({ onChartInstance }: { onChartInstance?: (inst: ech
           {busFactor !== null && (
             <span
               data-testid="bus-factor-badge"
-              title="Minimum number of top authors responsible for >=50% of contributions. Lower = higher knowledge concentration risk."
+              title={t("busFactorTooltip")}
               className={`inline-flex items-center px-2 py-0.5 rounded-full border font-medium ${busFactorClass}`}
             >
-              Bus Factor: {busFactor} (top author {topSharePct}%)
+              {t("busFactorLabel")}: {busFactor} ({t("topAuthorLabel")} {topSharePct}%)
             </span>
           )}
           {periodDeltaPct !== null && (
             <span
               data-testid="period-trend-badge"
-              title="Change in the second half of the selected period vs the first half."
+              title={t("periodTrendTooltip")}
               className={`inline-flex items-center px-2 py-0.5 rounded-full border font-medium ${trendClass}`}
             >
               {periodDeltaPct > 0 ? `+${periodDeltaPct}%` : `${periodDeltaPct}%`}
