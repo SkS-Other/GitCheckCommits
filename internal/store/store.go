@@ -34,6 +34,10 @@ func Open(dsn string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	if err := s.migrateProfileColumns(context.Background()); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	if err := s.seedDefaults(context.Background()); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -87,6 +91,39 @@ func (s *Store) migrateColumns(ctx context.Context) error {
 	}
 	if !existing["clone_mode"] {
 		if _, err := s.db.ExecContext(ctx, `ALTER TABLE repositories ADD COLUMN clone_mode TEXT NOT NULL DEFAULT 'full'`); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) migrateProfileColumns(ctx context.Context) error {
+	rows, err := s.db.QueryContext(ctx, `PRAGMA table_info(github_profiles)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	existing := make(map[string]bool)
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			return err
+		}
+		existing[strings.ToLower(name)] = true
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if !existing["provider"] {
+		if _, err := s.db.ExecContext(ctx, `ALTER TABLE github_profiles ADD COLUMN provider TEXT NOT NULL DEFAULT 'github'`); err != nil {
+			return err
+		}
+	}
+	if !existing["base_url"] {
+		if _, err := s.db.ExecContext(ctx, `ALTER TABLE github_profiles ADD COLUMN base_url TEXT NOT NULL DEFAULT ''`); err != nil {
 			return err
 		}
 	}

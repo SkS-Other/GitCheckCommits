@@ -112,6 +112,8 @@ CREATE TABLE IF NOT EXISTS settings (
 
 CREATE TABLE IF NOT EXISTS github_profiles (
     id                INTEGER PRIMARY KEY AUTOINCREMENT,
+    provider          TEXT NOT NULL DEFAULT 'github',
+    base_url          TEXT NOT NULL DEFAULT '',
     login             TEXT NOT NULL UNIQUE COLLATE NOCASE,
     display_name      TEXT NOT NULL DEFAULT '',
     avatar_url        TEXT NOT NULL DEFAULT '',

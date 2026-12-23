@@ -10,6 +10,8 @@ import (
 
 type GitHubProfile struct {
 	ID              int64  `json:"id"`
+	Provider        string `json:"provider"`
+	BaseURL         string `json:"baseUrl"`
 	Login           string `json:"login"`
 	DisplayName     string `json:"displayName"`
 	AvatarURL       string `json:"avatarUrl"`
@@ -65,7 +67,7 @@ type GitHubProfileDetail struct {
 	LocalCommits  int                     `json:"localCommits"`
 }
 
-const githubProfileSelectCols = `id, login, display_name, avatar_url, bio, company, location, blog, html_url,
+const githubProfileSelectCols = `id, provider, base_url, login, display_name, avatar_url, bio, company, location, blog, html_url,
 	public_repos, followers, following, github_created_at, is_self, has_token, last_synced_at, last_error, created_at`
 
 func (s *Store) ListGitHubProfiles(ctx context.Context) ([]GitHubProfile, error) {
@@ -99,6 +101,11 @@ func (s *Store) UpsertGitHubProfile(ctx context.Context, p GitHubProfile) (GitHu
 		return GitHubProfile{}, errors.New("github profile login cannot be empty")
 	}
 	p.Login = login
+	p.Provider = strings.TrimSpace(p.Provider)
+	if p.Provider == "" {
+		p.Provider = "github"
+	}
+	p.BaseURL = strings.TrimSpace(p.BaseURL)
 
 	now := time.Now().Unix()
 	if p.CreatedAt == 0 {
@@ -121,11 +128,11 @@ func (s *Store) UpsertGitHubProfile(ctx context.Context, p GitHubProfile) (GitHu
 	err = tx.QueryRowContext(ctx, `SELECT id FROM github_profiles WHERE login = ? COLLATE NOCASE`, login).Scan(&existingID)
 	if errors.Is(err, sql.ErrNoRows) {
 		res, err := tx.ExecContext(ctx, `INSERT INTO github_profiles(
-			login, display_name, avatar_url, bio, company, location, blog, html_url,
+			provider, base_url, login, display_name, avatar_url, bio, company, location, blog, html_url,
 			public_repos, followers, following, github_created_at, is_self, has_token,
 			last_synced_at, last_error, created_at
-		) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			p.Login, p.DisplayName, p.AvatarURL, p.Bio, p.Company, p.Location, p.Blog, p.HTMLURL,
+		) VALUES(?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			p.Provider, p.BaseURL, p.Login, p.DisplayName, p.AvatarURL, p.Bio, p.Company, p.Location, p.Blog, p.HTMLURL,
 			p.PublicRepos, p.Followers, p.Following, nullInt64Ptr(p.GitHubCreatedAt), boolToInt(p.IsSelf), boolToInt(p.HasToken),
 			nullInt64Ptr(p.LastSyncedAt), p.LastError, p.CreatedAt,
 		)
@@ -140,10 +147,12 @@ func (s *Store) UpsertGitHubProfile(ctx context.Context, p GitHubProfile) (GitHu
 		return GitHubProfile{}, err
 	} else {
 		if _, err := tx.ExecContext(ctx, `UPDATE github_profiles SET
+			provider = ?, base_url = ?,
 			display_name = ?, avatar_url = ?, bio = ?, company = ?, location = ?, blog = ?, html_url = ?,
 			public_repos = ?, followers = ?, following = ?, github_created_at = ?, is_self = ?, has_token = ?,
 			last_synced_at = ?, last_error = ?
 			WHERE id = ?`,
+			p.Provider, p.BaseURL,
 			p.DisplayName, p.AvatarURL, p.Bio, p.Company, p.Location, p.Blog, p.HTMLURL,
 			p.PublicRepos, p.Followers, p.Following, nullInt64Ptr(p.GitHubCreatedAt), boolToInt(p.IsSelf), boolToInt(p.HasToken),
 			nullInt64Ptr(p.LastSyncedAt), p.LastError, existingID,
@@ -421,10 +430,13 @@ func scanGitHubProfile(r rowScanner) (GitHubProfile, error) {
 	var ghCreated, synced sql.NullInt64
 	var isSelf, hasTok int
 	if err := r.Scan(
-		&p.ID, &p.Login, &p.DisplayName, &p.AvatarURL, &p.Bio, &p.Company, &p.Location, &p.Blog, &p.HTMLURL,
+		&p.ID, &p.Provider, &p.BaseURL, &p.Login, &p.DisplayName, &p.AvatarURL, &p.Bio, &p.Company, &p.Location, &p.Blog, &p.HTMLURL,
 		&p.PublicRepos, &p.Followers, &p.Following, &ghCreated, &isSelf, &hasTok, &synced, &p.LastError, &p.CreatedAt,
 	); err != nil {
 		return GitHubProfile{}, err
+	}
+	if p.Provider == "" {
+		p.Provider = "github"
 	}
 	p.IsSelf = isSelf == 1
 	p.HasToken = hasTok == 1

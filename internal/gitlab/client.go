@@ -1,0 +1,335 @@
+package gitlab
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"sort"
+	"strings"
+	"time"
+
+	"github.com/krl76/GitCheckCommits/internal/github"
+)
+
+const (
+	DefaultBaseURL   = "https://gitlab.com"
+	defaultTimeout   = 15 * time.Second
+	defaultUserAgent = "GitCheckCommits"
+)
+
+// Client fetches profile, project, and event data from the GitLab REST API v4.
+type Client struct {
+	BaseURL    string
+	HTTPClient *http.Client
+}
+
+// ParseProfileInput extracts a GitLab instance base URL and username from a handle or profile URL.
+func ParseProfileInput(input string) (baseURL, username string, err error) {
+	s := strings.TrimSpace(input)
+	if s == "" {
+		return "", "", fmt.Errorf("GitLab username cannot be empty")
+	}
+	s = strings.TrimPrefix(s, "@")
+	if s == "" {
+		return "", "", fmt.Errorf("GitLab username cannot be empty")
+	}
+
+	lower := strings.ToLower(s)
+	switch {
+	case strings.HasPrefix(lower, "http://") || strings.HasPrefix(lower, "https://"):
+		u, parseErr := url.Parse(s)
+		if parseErr != nil {
+			return "", "", fmt.Errorf("invalid GitLab profile URL %q: %w", input, parseErr)
+		}
+		if u.Host == "" {
+			return "", "", fmt.Errorf("invalid GitLab profile URL %q: missing host", input)
+		}
+		baseURL = strings.ToLower(u.Scheme) + "://" + u.Host
+		path := strings.Trim(u.Path, "/")
+		if path == "" {
+			return "", "", fmt.Errorf("GitLab profile URL %q is missing a username", input)
+		}
+		username = strings.SplitN(path, "/", 2)[0]
+
+	case strings.HasPrefix(lower, "gitlab.com/"):
+		u, parseErr := url.Parse("https://" + s)
+		if parseErr != nil {
+			return "", "", fmt.Errorf("invalid GitLab profile URL %q: %w", input, parseErr)
+		}
+		baseURL = DefaultBaseURL
+		path := strings.Trim(u.Path, "/")
+		if path == "" {
+			return "", "", fmt.Errorf("GitLab profile URL %q is missing a username", input)
+		}
+		username = strings.SplitN(path, "/", 2)[0]
+
+	default:
+		baseURL = DefaultBaseURL
+		username = s
+	}
+
+	username = strings.TrimSpace(strings.TrimPrefix(username, "@"))
+	if username == "" {
+		return "", "", fmt.Errorf("GitLab username cannot be empty")
+	}
+	if strings.ContainsAny(username, "/\\ \t\r\n") {
+		return "", "", fmt.Errorf("invalid GitLab username %q", username)
+	}
+	return baseURL, username, nil
+}
+
+// FetchProfile loads a GitLab user's profile, projects, and recent events.
+// When token is provided and belongs to username, private projects are included.
+func (c *Client) FetchProfile(ctx context.Context, baseURL, username, token string) (github.ProfilePayload, error) {
+	var out github.ProfilePayload
+	base := c.resolveBaseURL(baseURL)
+	tok := strings.TrimSpace(token)
+
+	var rawUser glUser
+	isAuthedSelf := false
+
+	if tok != "" {
+		var me glUser
+		status, err := c.getJSON(ctx, base, "/api/v4/user", tok, &me)
+		if err != nil {
+			if status == http.StatusUnauthorized {
+				return out, err
+			}
+		} else if strings.EqualFold(me.Username, username) {
+			rawUser = me
+			isAuthedSelf = true
+		}
+	}
+
+	if !isAuthedSelf {
+		var users []glUser
+		usersPath := "/api/v4/users?username=" + url.QueryEscape(username)
+		status, err := c.getJSON(ctx, base, usersPath, tok, &users)
+		if err != nil {
+			if status == http.StatusNotFound {
+				return out, fmt.Errorf("GitLab user %q not found", username)
+			}
+			return out, err
+		}
+		if len(users) == 0 {
+			return out, fmt.Errorf("GitLab user %q not found", username)
+		}
+		rawUser = users[0]
+	}
+
+	var projectsPath string
+	if isAuthedSelf {
+		projectsPath = "/api/v4/projects?membership=true&per_page=100&order_by=last_activity_at"
+	} else {
+		projectsPath = fmt.Sprintf("/api/v4/users/%d/projects?per_page=100&order_by=last_activity_at", rawUser.ID)
+	}
+
+	var rawProjects []glProject
+	if _, err := c.getJSON(ctx, base, projectsPath, tok, &rawProjects); err != nil {
+		return out, err
+	}
+
+	out.Repos = make([]github.RepoData, 0, len(rawProjects))
+	for _, p := range rawProjects {
+		out.Repos = append(out.Repos, github.RepoData{
+			RepoName:    p.Path,
+			FullName:    p.PathWithNamespace,
+			Description: p.Description,
+			Stars:       p.StarCount,
+			Forks:       p.ForksCount,
+			OpenIssues:  p.OpenIssuesCount,
+			IsPrivate:   p.Visibility != "public",
+			IsFork:      p.ForkedFromProject != nil,
+			CloneURL:    p.HTTPURLToRepo,
+			HTMLURL:     p.WebURL,
+			PushedAt:    parseTimestamp(p.LastActivityAt),
+		})
+	}
+
+	out.Profile = github.ProfileData{
+		Login:       rawUser.Username,
+		DisplayName: rawUser.Name,
+		AvatarURL:   rawUser.AvatarURL,
+		Bio:         rawUser.Bio,
+		Company:     rawUser.Organization,
+		Location:    rawUser.Location,
+		Blog:        rawUser.WebsiteURL,
+		HTMLURL:     rawUser.WebURL,
+		PublicRepos: len(out.Repos),
+		Followers:   rawUser.Followers,
+		Following:   rawUser.Following,
+		CreatedAt:   parseTimestamp(rawUser.CreatedAt),
+	}
+
+	eventsPath := fmt.Sprintf("/api/v4/users/%d/events?per_page=100", rawUser.ID)
+	var rawEvents []glEvent
+	status, err := c.getJSON(ctx, base, eventsPath, tok, &rawEvents)
+	if err != nil {
+		if status == http.StatusForbidden || status == http.StatusNotFound {
+			out.Activity = []github.ActivityDay{}
+			return out, nil
+		}
+		return out, err
+	}
+
+	out.Activity = aggregateEvents(rawEvents)
+	return out, nil
+}
+
+func (c *Client) resolveBaseURL(override string) string {
+	if s := strings.TrimSpace(override); s != "" {
+		return strings.TrimRight(s, "/")
+	}
+	if c != nil && strings.TrimSpace(c.BaseURL) != "" {
+		return strings.TrimRight(c.BaseURL, "/")
+	}
+	return DefaultBaseURL
+}
+
+func (c *Client) httpClient() *http.Client {
+	if c != nil && c.HTTPClient != nil {
+		return c.HTTPClient
+	}
+	return &http.Client{Timeout: defaultTimeout}
+}
+
+func (c *Client) getJSON(ctx context.Context, base, pathWithQuery, token string, dst any) (int, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, base+pathWithQuery, nil)
+	if err != nil {
+		return 0, fmt.Errorf("build GitLab request for %s: %w", pathWithQuery, err)
+	}
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", defaultUserAgent)
+	if tok := strings.TrimSpace(token); tok != "" {
+		req.Header.Set("PRIVATE-TOKEN", tok)
+	}
+
+	resp, err := c.httpClient().Do(req)
+	if err != nil {
+		return 0, fmt.Errorf("GitLab API request failed for %s: %w", pathWithQuery, err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		switch resp.StatusCode {
+		case http.StatusUnauthorized:
+			return resp.StatusCode, fmt.Errorf("GitLab authentication failed: invalid or expired token")
+		case http.StatusForbidden, http.StatusTooManyRequests:
+			return resp.StatusCode, fmt.Errorf("GitLab API rate limit or forbidden error")
+		case http.StatusNotFound:
+			return resp.StatusCode, fmt.Errorf("GitLab resource not found for %s", pathWithQuery)
+		default:
+			return resp.StatusCode, fmt.Errorf("GitLab API error %d for %s", resp.StatusCode, pathWithQuery)
+		}
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(dst); err != nil {
+		return resp.StatusCode, fmt.Errorf("decode GitLab response for %s: %w", pathWithQuery, err)
+	}
+	return resp.StatusCode, nil
+}
+
+func aggregateEvents(events []glEvent) []github.ActivityDay {
+	buckets := make(map[string]*github.ActivityDay)
+	for _, ev := range events {
+		t, err := time.Parse(time.RFC3339, ev.CreatedAt)
+		if err != nil {
+			continue
+		}
+		day := t.UTC().Format("2006-01-02")
+		action := strings.ToLower(strings.TrimSpace(ev.ActionName))
+
+		switch {
+		case strings.HasPrefix(action, "pushed") || (ev.PushData != nil && ev.PushData.CommitCount > 0):
+			commits := 0
+			if ev.PushData != nil {
+				commits = ev.PushData.CommitCount
+			}
+			if commits == 0 {
+				commits = 1
+			}
+			ensureBucket(buckets, day).Commits += commits
+		case ev.TargetType == "MergeRequest":
+			ensureBucket(buckets, day).PRs++
+		case ev.TargetType == "Issue":
+			ensureBucket(buckets, day).Issues++
+		}
+	}
+
+	keys := make([]string, 0, len(buckets))
+	for k := range buckets {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	out := make([]github.ActivityDay, 0, len(keys))
+	for _, k := range keys {
+		out = append(out, *buckets[k])
+	}
+	return out
+}
+
+func ensureBucket(buckets map[string]*github.ActivityDay, day string) *github.ActivityDay {
+	b, ok := buckets[day]
+	if !ok {
+		b = &github.ActivityDay{DayBucket: day}
+		buckets[day] = b
+	}
+	return b
+}
+
+func parseTimestamp(raw string) *int64 {
+	if strings.TrimSpace(raw) == "" {
+		return nil
+	}
+	t, err := time.Parse(time.RFC3339, raw)
+	if err != nil {
+		return nil
+	}
+	unix := t.Unix()
+	return &unix
+}
+
+type glUser struct {
+	ID           int64  `json:"id"`
+	Username     string `json:"username"`
+	Name         string `json:"name"`
+	AvatarURL    string `json:"avatar_url"`
+	Bio          string `json:"bio"`
+	Organization string `json:"organization"`
+	Location     string `json:"location"`
+	WebsiteURL   string `json:"website_url"`
+	WebURL       string `json:"web_url"`
+	Followers    int    `json:"followers"`
+	Following    int    `json:"following"`
+	CreatedAt    string `json:"created_at"`
+}
+
+type glProject struct {
+	Path              string          `json:"path"`
+	PathWithNamespace string          `json:"path_with_namespace"`
+	Description       string          `json:"description"`
+	StarCount         int             `json:"star_count"`
+	ForksCount        int             `json:"forks_count"`
+	OpenIssuesCount   int             `json:"open_issues_count"`
+	Visibility        string          `json:"visibility"`
+	ForkedFromProject *json.RawMessage `json:"forked_from_project"`
+	HTTPURLToRepo     string          `json:"http_url_to_repo"`
+	WebURL            string          `json:"web_url"`
+	LastActivityAt    string          `json:"last_activity_at"`
+}
+
+type glEvent struct {
+	ActionName string      `json:"action_name"`
+	TargetType string      `json:"target_type"`
+	CreatedAt  string      `json:"created_at"`
+	PushData   *glPushData `json:"push_data"`
+}
+
+type glPushData struct {
+	CommitCount int `json:"commit_count"`
+}

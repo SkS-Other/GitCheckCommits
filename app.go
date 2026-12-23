@@ -20,6 +20,7 @@ import (
 	"github.com/krl76/GitCheckCommits/internal/exporter"
 	"github.com/krl76/GitCheckCommits/internal/gitexec"
 	"github.com/krl76/GitCheckCommits/internal/github"
+	"github.com/krl76/GitCheckCommits/internal/gitlab"
 	"github.com/krl76/GitCheckCommits/internal/identity"
 	"github.com/krl76/GitCheckCommits/internal/keyring"
 	"github.com/krl76/GitCheckCommits/internal/repo"
@@ -64,6 +65,7 @@ type App struct {
 	repoMgr          *repo.Manager
 	analytics        *analytics.Engine
 	githubClient     *github.Client
+	gitlabClient     *gitlab.Client
 	deviceFlowMu     sync.Mutex
 	deviceFlowCancel context.CancelFunc
 	deviceFlowSeq    uint64
@@ -273,6 +275,13 @@ func (a *App) ghClient() *github.Client {
 	return &github.Client{}
 }
 
+func (a *App) glClient() *gitlab.Client {
+	if a.gitlabClient != nil {
+		return a.gitlabClient
+	}
+	return &gitlab.Client{}
+}
+
 func (a *App) setGitHubProfileToken(profileID int64, token string) error {
 	if ks, ok := a.tokens.(keyring.KeyTokenStore); ok {
 		return ks.SetKey(githubProfileKey(profileID), token)
@@ -327,6 +336,35 @@ func (a *App) AddGitHubProfile(loginOrURL string, token string, isSelf bool) (st
 	return updated, nil
 }
 
+func (a *App) AddGitLabProfile(usernameOrURL string, token string, isSelf bool) (store.GitHubProfile, error) {
+	baseURL, username, err := gitlab.ParseProfileInput(usernameOrURL)
+	if err != nil {
+		return store.GitHubProfile{}, err
+	}
+	tok := strings.TrimSpace(token)
+	p, err := a.store.UpsertGitHubProfile(a.ctx, store.GitHubProfile{
+		Provider: "gitlab",
+		BaseURL:  baseURL,
+		Login:    username,
+		IsSelf:   isSelf,
+		HasToken: tok != "",
+	})
+	if err != nil {
+		return store.GitHubProfile{}, err
+	}
+	if tok != "" {
+		if err := a.setGitHubProfileToken(p.ID, tok); err != nil {
+			return store.GitHubProfile{}, fmt.Errorf("failed to store GitLab token in OS keyring: %w", err)
+		}
+	}
+	_, _ = a.syncGitHubProfileInternal(p.ID)
+	updated, err := a.store.GetGitHubProfile(a.ctx, p.ID)
+	if err != nil {
+		return p, nil
+	}
+	return updated, nil
+}
+
 func (a *App) SyncGitHubProfile(profileID int64) (store.GitHubProfileDetail, error) {
 	return a.syncGitHubProfileInternal(profileID)
 }
@@ -337,7 +375,12 @@ func (a *App) syncGitHubProfileInternal(profileID int64) (store.GitHubProfileDet
 		return store.GitHubProfileDetail{}, err
 	}
 	token := a.getGitHubProfileToken(profileID)
-	payload, err := a.ghClient().FetchProfile(a.ctx, prof.Login, token)
+	var payload github.ProfilePayload
+	if prof.Provider == "gitlab" {
+		payload, err = a.glClient().FetchProfile(a.ctx, prof.BaseURL, prof.Login, token)
+	} else {
+		payload, err = a.ghClient().FetchProfile(a.ctx, prof.Login, token)
+	}
 	if err != nil {
 		_ = a.store.UpdateGitHubProfileError(a.ctx, profileID, err.Error())
 		return store.GitHubProfileDetail{}, err
