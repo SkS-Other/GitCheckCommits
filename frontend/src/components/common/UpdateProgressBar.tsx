@@ -26,9 +26,13 @@ export function UpdateProgressBar({ progress }: { progress: UpdateProgress }) {
         : 35;
 
   const rightText =
-    progress.stage === "downloading" && progress.total > 0
-      ? `${formatMB(progress.downloaded)} / ${formatMB(progress.total)} MB · ${pct}%`
-      : `${pct}%`;
+    progress.stage === "downloading"
+      ? progress.total > 0
+        ? `${formatMB(progress.downloaded)} / ${formatMB(progress.total)} MB · ${pct}%`
+        : progress.downloaded > 0
+          ? `${formatMB(progress.downloaded)} MB`
+          : ""
+      : "100%";
 
   return (
     <div className="w-full space-y-1.5">

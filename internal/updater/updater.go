@@ -158,6 +158,7 @@ func (c *Client) CheckForUpdate(ctx context.Context, currentVersion string) (Upd
 	}
 	req.Header.Set("Accept", "application/vnd.github+json")
 	req.Header.Set("User-Agent", "GitCheckCommits")
+	req.Header.Set("Accept-Encoding", "identity")
 	if c != nil && strings.TrimSpace(c.Token) != "" {
 		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(c.Token))
 	}
@@ -226,6 +227,7 @@ func (c *Client) checkForUpdateViaRedirect(ctx context.Context, currentVersion s
 		return UpdateInfo{}, err
 	}
 	req.Header.Set("User-Agent", "GitCheckCommits")
+	req.Header.Set("Accept-Encoding", "identity")
 
 	resp, err := redirectClient.Do(req)
 	if err != nil {
@@ -280,6 +282,7 @@ func (c *Client) DownloadAndVerifyWithProgress(ctx context.Context, assetURL, ch
 		return err
 	}
 	req.Header.Set("User-Agent", "GitCheckCommits")
+	req.Header.Set("Accept-Encoding", "identity")
 
 	resp, err := c.httpClient().Do(req)
 	if err != nil {
@@ -409,6 +412,7 @@ func (c *Client) fetchExpectedChecksum(ctx context.Context, checksumsURL, assetN
 		return "", err
 	}
 	req.Header.Set("User-Agent", "GitCheckCommits")
+	req.Header.Set("Accept-Encoding", "identity")
 
 	resp, err := c.httpClient().Do(req)
 	if err != nil {
