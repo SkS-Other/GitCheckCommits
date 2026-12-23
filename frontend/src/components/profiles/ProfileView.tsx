@@ -251,27 +251,45 @@ export function ProfileView() {
 
   const wrappedYear =
     selectedYear !== "all" ? Number(selectedYear) : new Date().getUTCFullYear();
+  const prevYear = wrappedYear - 1;
   const wrappedYearKey = profile ? `${profile.id}:${wrappedYear}` : null;
+  const prevYearKey = profile ? `${profile.id}:${prevYear}` : null;
   const wrappedYearData = wrappedYearKey ? yearCache[wrappedYearKey] : undefined;
+  const prevYearTotal = prevYearKey ? (yearCache[prevYearKey]?.total ?? null) : null;
 
   useEffect(() => {
-    if (!wrappedOpen || !profile || !profile.hasToken || !wrappedYearKey) return;
-    if (yearCache[wrappedYearKey] || inFlightYearRef.current.has(wrappedYearKey)) return;
-    inFlightYearRef.current.add(wrappedYearKey);
-    setLoadingYearKey(wrappedYearKey);
-    void api
-      .fetchGitHubYearActivity(profile.id, wrappedYear)
-      .then((payload) => {
-        setYearCache((prev) => ({ ...prev, [wrappedYearKey]: payload }));
-      })
-      .catch((err) => {
-        setToast(String(err));
-      })
-      .finally(() => {
-        inFlightYearRef.current.delete(wrappedYearKey);
-        setLoadingYearKey((curr) => (curr === wrappedYearKey ? null : curr));
-      });
-  }, [wrappedOpen, profile, wrappedYear, wrappedYearKey, yearCache, setToast]);
+    if (!wrappedOpen || !profile || !profile.hasToken) return;
+    if (wrappedYearKey && !yearCache[wrappedYearKey] && !inFlightYearRef.current.has(wrappedYearKey)) {
+      inFlightYearRef.current.add(wrappedYearKey);
+      setLoadingYearKey(wrappedYearKey);
+      void api
+        .fetchGitHubYearActivity(profile.id, wrappedYear)
+        .then((payload) => {
+          setYearCache((prev) => ({ ...prev, [wrappedYearKey]: payload }));
+        })
+        .catch((err) => {
+          setToast(String(err));
+        })
+        .finally(() => {
+          inFlightYearRef.current.delete(wrappedYearKey);
+          setLoadingYearKey((curr) => (curr === wrappedYearKey ? null : curr));
+        });
+    }
+    if (prevYearKey && !yearCache[prevYearKey] && !inFlightYearRef.current.has(prevYearKey)) {
+      inFlightYearRef.current.add(prevYearKey);
+      void api
+        .fetchGitHubYearActivity(profile.id, prevYear)
+        .then((payload) => {
+          setYearCache((prev) => ({ ...prev, [prevYearKey]: payload }));
+        })
+        .catch(() => {
+          // Best-effort previous year fetch for Wrapped comparison
+        })
+        .finally(() => {
+          inFlightYearRef.current.delete(prevYearKey);
+        });
+    }
+  }, [wrappedOpen, profile, wrappedYear, prevYear, wrappedYearKey, prevYearKey, yearCache, setToast]);
 
   const availableYears = useMemo(() => {
     const counts = new Map<string, Set<string>>();
@@ -1357,6 +1375,8 @@ export function ProfileView() {
         onClose={() => setWrappedOpen(false)}
         profile={profile}
         year={wrappedYear}
+        prevYear={prevYear}
+        prevYearTotal={prevYearTotal}
         activity={wrappedActivity}
         repos={detail?.repos ?? []}
         topRepos={wrappedYearData?.topRepos}
