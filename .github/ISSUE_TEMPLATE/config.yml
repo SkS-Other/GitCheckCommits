@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Discussions & Questions
+    url: https://github.com/krl76/GitCheckCommits/discussions
+    about: Ask questions, share ideas, or get help using GitCheckCommits.
+  - name: README & Documentation
+    url: https://github.com/krl76/GitCheckCommits/blob/main/README.md
+    about: Check setup instructions, supported modes, and FAQ before opening an issue.

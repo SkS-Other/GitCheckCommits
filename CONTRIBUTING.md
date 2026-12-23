@@ -1,0 +1,77 @@
+# Contributing to GitCheckCommits
+
+Thanks for your interest in contributing to **GitCheckCommits** — a cross-platform desktop analytics app built with **Go**, **Wails v2**, **React 19**, **TypeScript**, and **SQLite** (`modernc.org/sqlite`).
+
+For an overview of features, installation, and usage, see [README.md](README.md).
+
+## Local Development Setup
+
+### Prerequisites
+
+- **Go** `1.26+`
+- **Node.js** `22+` (with `npm`)
+- **Wails CLI v2**:
+  ```bash
+  go install github.com/wailsapp/wails/v2/cmd/wails@latest
+  ```
+- **Linux only:** WebKit2GTK and GTK3 development packages are required for Wails (for example, on Debian/Ubuntu: `sudo apt install libgtk-3-dev libwebkit2gtk-4.1-dev`).
+
+### Running Locally
+
+```bash
+git clone https://github.com/krl76/GitCheckCommits.git
+cd GitCheckCommits
+
+# Install frontend dependencies
+cd frontend
+npm install
+cd ..
+
+# Run in Wails dev mode
+wails dev
+```
+
+## Verification Before Opening a PR
+
+Run both backend and frontend checks locally and make sure everything passes:
+
+```bash
+go test -count=1 ./...
+go vet ./...
+cd frontend && npm test && npm run build
+```
+
+On Windows PowerShell 5.1, use `;` instead of `&&`:
+
+```powershell
+go test -count=1 ./...
+go vet ./...
+cd frontend; npm test; npm run build
+```
+
+## Commit Style
+
+Use [Conventional Commits](https://www.conventionalcommits.org/) with a clear, imperative summary:
+
+- `feat:` — new feature or user-facing capability
+- `fix:` — bug fix
+- `docs:` — documentation-only changes
+- `refactor:` — code restructuring without behavior changes
+- `test:` — adding or updating tests
+- `chore:` — tooling, dependencies, CI, or maintenance tasks
+
+Example: `fix: prevent duplicate author aliases on case-insensitive names`
+
+## Pull Request Guidelines
+
+- **Keep PRs small and focused.** One logical change per PR makes review faster and safer.
+- **Include tests** for any behavior change, bug fix, or new logic (Go unit tests and/or Vitest tests).
+- **Add screenshots for UI changes.** Show before/after when modifying layout, charts, or themes — **never include private repository names, emails, or personal data in screenshots**.
+- **Update translations.** If you add or change user-facing UI text, update all supported i18n locales: `en`, `ru`, `es`, and `zh`.
+- **Match existing conventions.** Follow the repo's Go formatting (`gofmt`), TypeScript strict checks (`tsc --noEmit`), and component patterns.
+
+## Security & Secrets
+
+- **Never commit** GitHub Personal Access Tokens (PATs), API keys, credentials, `.env` files, or local database dumps.
+- When reporting bugs with logs or screenshots, redact any tokens, private repo URLs, local paths with sensitive usernames, and email addresses.
+- Please report security vulnerabilities privately rather than in a public issue.

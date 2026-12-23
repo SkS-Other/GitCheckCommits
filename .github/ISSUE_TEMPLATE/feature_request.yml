@@ -1,0 +1,49 @@
+name: Feature Request
+description: Suggest an idea or improvement for GitCheckCommits
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / Motivation
+      description: What problem are you trying to solve, or what workflow feels missing?
+      placeholder: Describe the use case or pain point...
+    validations:
+      required: true
+
+  - type: textarea
+    id: solution
+    attributes:
+      label: Proposed Solution
+      description: Describe the feature or change you would like to see.
+      placeholder: How should it look or behave?
+    validations:
+      required: true
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives Considered
+      description: Optional. Any workarounds or alternative designs you considered?
+      placeholder: ...
+    validations:
+      required: false
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      description: Which part of GitCheckCommits does this relate to?
+      options:
+        - Dashboard
+        - Repo Groups
+        - GitHub Profiles
+        - Wrapped
+        - Author Aliases
+        - Noise Filter
+        - Auto-Update
+        - i18n/Themes
+        - Other
+    validations:
+      required: true

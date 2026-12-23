@@ -1,0 +1,70 @@
+name: Bug Report
+description: Report a bug or unexpected behavior in GitCheckCommits
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary & Steps to Reproduce
+      description: Briefly describe the bug and list the steps to reproduce it.
+      placeholder: |
+        1. Open ...
+        2. Select repository mode ...
+        3. Click ...
+        4. Observe error ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected-actual
+    attributes:
+      label: Expected vs Actual Behavior
+      description: What did you expect to happen, and what happened instead?
+      placeholder: |
+        Expected: ...
+        Actual: ...
+    validations:
+      required: true
+
+  - type: dropdown
+    id: os
+    attributes:
+      label: Operating System
+      options:
+        - Windows
+        - macOS
+        - Linux
+    validations:
+      required: true
+
+  - type: input
+    id: app-version
+    attributes:
+      label: App Version
+      description: Check the About/Settings view or release tag.
+      placeholder: e.g. v2.1.3
+    validations:
+      required: true
+
+  - type: dropdown
+    id: repo-mode
+    attributes:
+      label: Repository Mode
+      description: Which repository analysis mode were you using?
+      options:
+        - Local
+        - Remote full
+        - Remote commits-only
+        - GitHub profile
+    validations:
+      required: true
+
+  - type: textarea
+    id: screenshots-logs
+    attributes:
+      label: Screenshots & Logs
+      description: Optional. **Please blur or redact private repository names, emails, and any PATs/tokens before attaching.**
+      placeholder: Paste relevant error output or drag screenshots here.
+    validations:
+      required: false
