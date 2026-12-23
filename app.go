@@ -90,6 +90,7 @@ func newAppWithDeps(st *store.Store, runner *gitexec.Runner, tokens keyring.Toke
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	go updater.CleanupOldWindowsBinary()
 	cfgDir, err := os.UserConfigDir()
 	if err != nil {
 		cfgDir = "."

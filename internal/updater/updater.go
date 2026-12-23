@@ -284,3 +284,19 @@ func ApplyWindowsUpdate(exePath, newExePath string) error {
 	}
 	return nil
 }
+
+// CleanupOldWindowsBinary removes a leftover .old executable left by a prior update.
+func CleanupOldWindowsBinary() {
+	exe, err := os.Executable()
+	if err != nil {
+		return
+	}
+	oldPath := exe + ".old"
+	for i := 0; i < 5; i++ {
+		err := os.Remove(oldPath)
+		if err == nil || os.IsNotExist(err) {
+			return
+		}
+		time.Sleep(500 * time.Millisecond)
+	}
+}
