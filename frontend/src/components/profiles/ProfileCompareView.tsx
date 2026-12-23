@@ -176,6 +176,11 @@ export function ProfileCompareView() {
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
                       <span className="text-sm font-semibold truncate">@{p.login}</span>
+                      {p.provider === "gitlab" && (
+                        <span className="px-1 py-0.2 text-[9px] font-semibold uppercase rounded bg-[#fc6d26]/20 text-[#fc6d26] border border-[#fc6d26]/40 shrink-0">
+                          GL
+                        </span>
+                      )}
                       {p.isSelf && (
                         <span className="px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wider rounded-full bg-[#238636]/20 text-[#3fb950] border border-[#238636]/50">
                           {t("me")}

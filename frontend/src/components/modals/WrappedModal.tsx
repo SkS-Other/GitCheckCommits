@@ -686,10 +686,16 @@ export function WrappedModal({
     </div>
   );
 
+  const isGitLab = profile.provider === "gitlab";
+  const providerLabel = isGitLab ? "GitLab" : "GitHub";
+  const footerUrl = profile.htmlUrl
+    ? profile.htmlUrl.replace(/^https?:\/\//, "")
+    : `github.com/${profile.login}`;
+
   const footer = (
     <div className="flex items-center justify-between gap-4 text-xs text-white/45 font-mono">
       <span className="whitespace-nowrap shrink-0">{t("generatedWith")}</span>
-      <span className="whitespace-nowrap shrink-0">github.com/{profile.login}</span>
+      <span className="whitespace-nowrap shrink-0">{footerUrl}</span>
     </div>
   );
 
@@ -707,7 +713,7 @@ export function WrappedModal({
           <div className="flex items-center gap-2">
             <Sparkles className="w-4 h-4 text-[#d2a8ff]" />
             <h2 className="text-sm font-semibold">
-              GitHub {t("wrappedBtn")} {year}
+              {providerLabel} {t("wrappedBtn")} {year}
             </h2>
           </div>
 
@@ -905,7 +911,7 @@ export function WrappedModal({
                       )}
                       <div className="min-w-0">
                         <div className="text-sm uppercase tracking-[0.22em] text-[#79c0ff] font-semibold">
-                          GitHub {t("wrappedSubtitle")}
+                          {providerLabel.toUpperCase()} {t("wrappedSubtitle")}
                         </div>
                         <div className="text-4xl font-bold tracking-tight truncate mt-1">
                           {displayName}

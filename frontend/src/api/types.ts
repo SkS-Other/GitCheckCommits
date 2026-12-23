@@ -244,6 +244,8 @@ export type ViewMode = "dashboard" | "profile" | "compare-profiles";
 export interface GitHubProfile {
   id: number;
   login: string;
+  provider?: "github" | "gitlab";
+  baseUrl?: string;
   displayName: string;
   avatarUrl: string;
   bio: string;

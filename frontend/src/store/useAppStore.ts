@@ -84,6 +84,7 @@ interface AppStoreState {
   autoGroupReposByOwner: () => Promise<void>;
   setViewMode: (mode: ViewMode) => void;
   addGitHubProfile: (loginOrUrl: string, token: string, isSelf: boolean) => Promise<GitHubProfile | null>;
+  addGitLabProfile: (usernameOrUrl: string, token: string, isSelf: boolean) => Promise<GitHubProfile | null>;
   syncGitHubProfile: (id: number) => Promise<void>;
   updateGitHubProfileToken: (profileId: number, token: string) => Promise<void>;
   removeGitHubProfile: (id: number) => Promise<void>;
@@ -465,6 +466,19 @@ export const useAppStore = create<AppStoreState>((set, get) => {
   addGitHubProfile: async (loginOrUrl, token, isSelf) => {
     try {
       const created = await api.addGitHubProfile(loginOrUrl, token, isSelf);
+      const profiles = await api.listGitHubProfiles();
+      set({ profiles });
+      get().selectOnlyProfile(created.id);
+      return created;
+    } catch (err) {
+      set({ toast: String(err) });
+      return null;
+    }
+  },
+
+  addGitLabProfile: async (usernameOrUrl, token, isSelf) => {
+    try {
+      const created = await api.addGitLabProfile(usernameOrUrl, token, isSelf);
       const profiles = await api.listGitHubProfiles();
       set({ profiles });
       get().selectOnlyProfile(created.id);

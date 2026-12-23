@@ -1011,6 +1011,11 @@ export function Sidebar({
                         </div>
                       )}
                       <span className="text-xs font-medium truncate">{p.login}</span>
+                      {p.provider === "gitlab" && (
+                        <span className="px-1 py-0.2 text-[9px] font-semibold uppercase rounded bg-[#fc6d26]/20 text-[#fc6d26] border border-[#fc6d26]/40 shrink-0">
+                          GL
+                        </span>
+                      )}
                       {p.isSelf && (
                         <span className="px-1 py-0.2 text-[9px] font-semibold uppercase rounded bg-[#238636]/20 text-[#3fb950] border border-[#238636]/50 shrink-0">
                           {t("me")}

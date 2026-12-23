@@ -58,6 +58,8 @@ export const api = {
   listGitHubProfiles: () => b.ListGitHubProfiles() as Promise<GitHubProfile[]>,
   addGitHubProfile: (loginOrUrl: string, token: string, isSelf: boolean) =>
     b.AddGitHubProfile(loginOrUrl, token, isSelf) as Promise<GitHubProfile>,
+  addGitLabProfile: (usernameOrUrl: string, token: string, isSelf: boolean) =>
+    b.AddGitLabProfile(usernameOrUrl, token, isSelf) as Promise<GitHubProfile>,
   syncGitHubProfile: (profileId: number) =>
     b.SyncGitHubProfile(profileId) as Promise<GitHubProfileDetail>,
   getGitHubProfileDetail: (profileId: number) =>

@@ -677,6 +677,11 @@ export function ProfileView() {
               <div className="flex flex-wrap items-center gap-2">
                 <h1 className="text-lg font-semibold truncate">{displayName}</h1>
                 <span className="text-sm text-[var(--text-muted)]">@{profile.login}</span>
+                {profile.provider === "gitlab" && (
+                  <span className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded-full bg-[#fc6d26]/20 text-[#fc6d26] border border-[#fc6d26]/40">
+                    GitLab
+                  </span>
+                )}
                 {profile.isSelf ? (
                   <span className="px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider rounded-full bg-[#238636]/20 text-[#3fb950] border border-[#238636]/50">
                     {t("me")}
@@ -741,10 +746,10 @@ export function ProfileView() {
                 }}
                 className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff]"
               >
-                <ExternalLink className="w-3.5 h-3.5" /> GitHub
+                <ExternalLink className="w-3.5 h-3.5" /> {profile.provider === "gitlab" ? "GitLab" : "GitHub"}
               </a>
             )}
-            {!profile.hasToken && (
+            {!profile.hasToken && profile.provider !== "gitlab" && (
               <button
                 type="button"
                 disabled={deviceFlowBusy}
@@ -813,8 +818,8 @@ export function ProfileView() {
                     setTokenDraft("");
                   }
                 }}
-                placeholder={t("tokenPlaceholder")}
-                aria-label={t("tokenPlaceholder")}
+                placeholder={profile.provider === "gitlab" ? t("gitlabPatPlaceholder") : t("tokenPlaceholder")}
+                aria-label={profile.provider === "gitlab" ? t("gitlabPatPlaceholder") : t("tokenPlaceholder")}
                 autoFocus
                 className="flex-1 min-w-[200px] text-xs px-2.5 py-1.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
               />
@@ -849,7 +854,7 @@ export function ProfileView() {
             <AlertTriangle className="w-4 h-4 shrink-0" />
             <span>{profile.lastError}</span>
           </div>
-          {/401|invalid|expired/i.test(profile.lastError) && (
+          {profile.provider !== "gitlab" && /401|invalid|expired/i.test(profile.lastError) && (
             <button
               type="button"
               disabled={deviceFlowBusy}
