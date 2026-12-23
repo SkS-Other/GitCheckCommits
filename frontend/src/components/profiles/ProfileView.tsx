@@ -63,10 +63,27 @@ function formatCompactRange(from: string, to: string): string {
   const f = from.split("-");
   const t = to.split("-");
   if (f.length !== 3 || t.length !== 3) return `${from} – ${to}`;
+  if (from === to) {
+    return `${f[2]}.${f[1]}.${f[0]}`;
+  }
   if (f[0] === t[0]) {
     return `${f[2]}.${f[1]} – ${t[2]}.${t[1]}.${t[0]}`;
   }
   return `${f[2]}.${f[1]}.${f[0]} – ${t[2]}.${t[1]}.${t[0]}`;
+}
+
+function formatStreakRange(start: string | null, end: string | null, locale: string): string | undefined {
+  if (!start || !end) return undefined;
+  const fmt = new Intl.DateTimeFormat(locale, {
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+  const startLabel = fmt.format(new Date(parseDayUTC(start)));
+  if (start === end) return startLabel;
+  const endLabel = fmt.format(new Date(parseDayUTC(end)));
+  return `${startLabel} → ${endLabel}`;
 }
 
 function repoPushedDay(pushedAt: number | null | undefined): string | null {
@@ -88,14 +105,27 @@ function getCssVar(name: string, fallback: string): string {
 
 interface ContributionStats {
   currentStreak: number;
+  currentStreakStart: string | null;
+  currentStreakEnd: string | null;
   longestStreak: number;
+  longestStreakStart: string | null;
+  longestStreakEnd: string | null;
   maxCommits: number;
   weeks: Array<Array<{ date: string; commits: number } | null>>;
 }
 
 function computeContributionStats(activity: GitHubProfileActivity[]): ContributionStats {
   if (activity.length === 0) {
-    return { currentStreak: 0, longestStreak: 0, maxCommits: 0, weeks: [] };
+    return {
+      currentStreak: 0,
+      currentStreakStart: null,
+      currentStreakEnd: null,
+      longestStreak: 0,
+      longestStreakStart: null,
+      longestStreakEnd: null,
+      maxCommits: 0,
+      weeks: [],
+    };
   }
 
   const byDay = new Map<string, number>();
@@ -111,7 +141,10 @@ function computeContributionStats(activity: GitHubProfileActivity[]): Contributi
   const lastMs = parseDayUTC(sortedDays[sortedDays.length - 1]);
 
   let longestStreak = 0;
+  let longestStreakStart: string | null = null;
+  let longestStreakEnd: string | null = null;
   let running = 0;
+  let runningStart: string | null = null;
   let prevActiveMs: number | null = null;
   for (const day of sortedDays) {
     const commits = byDay.get(day) ?? 0;
@@ -121,23 +154,34 @@ function computeContributionStats(activity: GitHubProfileActivity[]): Contributi
         running += 1;
       } else {
         running = 1;
+        runningStart = day;
       }
-      if (running > longestStreak) longestStreak = running;
+      if (running > longestStreak) {
+        longestStreak = running;
+        longestStreakStart = runningStart;
+        longestStreakEnd = day;
+      }
       prevActiveMs = ms;
     } else {
       running = 0;
+      runningStart = null;
       prevActiveMs = null;
     }
   }
 
   let currentStreak = 0;
+  let currentStreakStart: string | null = null;
+  let currentStreakEnd: string | null = null;
   let cursorMs = lastMs;
   if ((byDay.get(formatDayUTC(cursorMs)) ?? 0) === 0) {
     cursorMs -= DAY_MS;
   }
   while (cursorMs >= firstMs) {
-    if ((byDay.get(formatDayUTC(cursorMs)) ?? 0) > 0) {
+    const day = formatDayUTC(cursorMs);
+    if ((byDay.get(day) ?? 0) > 0) {
       currentStreak += 1;
+      if (currentStreakEnd === null) currentStreakEnd = day;
+      currentStreakStart = day;
       cursorMs -= DAY_MS;
     } else {
       break;
@@ -169,7 +213,16 @@ function computeContributionStats(activity: GitHubProfileActivity[]): Contributi
     weeks.push(currentWeek);
   }
 
-  return { currentStreak, longestStreak, maxCommits, weeks };
+  return {
+    currentStreak,
+    currentStreakStart,
+    currentStreakEnd,
+    longestStreak,
+    longestStreakStart,
+    longestStreakEnd,
+    maxCommits,
+    weeks,
+  };
 }
 
 function heatmapCellColor(commits: number, maxCommits: number): string {
@@ -233,9 +286,13 @@ export function ProfileView() {
 
   const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>("all");
   const [repoFilter, setRepoFilter] = useState<RepoFilter>("all");
-  const [sortBy, setSortBy] = useState<RepoSort>("stars");
+  const [sortBy, setSortBy] = useState<RepoSort>("pushed");
   const [selectedLanguage, setSelectedLanguage] = useState<string | null>(null);
   const [hoveredLangState, setHoveredLangState] = useState<{ card: "period" | "all"; language: string } | null>(null);
+  const [expandedLangCards, setExpandedLangCards] = useState<Record<"period" | "all", boolean>>({
+    period: false,
+    all: false,
+  });
   const [selectedYear, setSelectedYear] = useState<string>("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -599,17 +656,22 @@ export function ProfileView() {
     const hoveredForCard = hoveredLangState?.card === cardId ? hoveredLangState.language : null;
     const focusTarget = hoveredForCard ?? selectedLanguage;
     const preview = focusTarget ? (items.find((l) => l.language === focusTarget) ?? null) : null;
+    const isExpanded = expandedLangCards[cardId];
+    const visibleItems = isExpanded ? items : items.slice(0, 10);
+    const hiddenCount = items.length - visibleItems.length;
     return (
       <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold">{title}</h2>
+        <div className="flex items-center justify-between gap-2 min-w-0">
+          <h2 className="text-sm font-semibold truncate" title={title}>{title}</h2>
           {selectedLanguage && (
             <button
               type="button"
               onClick={() => setSelectedLanguage(null)}
-              className="inline-flex items-center gap-1 text-[11px] text-[#58a6ff] hover:underline cursor-pointer"
+              title={t("clearFilter")}
+              aria-label={t("clearFilter")}
+              className="inline-flex items-center justify-center p-1 rounded text-[#58a6ff] hover:bg-[var(--bg-elevated)] shrink-0 cursor-pointer"
             >
-              <X className="w-3 h-3" /> {t("clearFilter")}
+              <X className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
@@ -667,7 +729,7 @@ export function ProfileView() {
               className="flex flex-wrap gap-1.5"
               onMouseLeave={() => setHoveredLangState((prev) => (prev?.card === cardId ? null : prev))}
             >
-              {items.slice(0, 10).map((l) => {
+              {visibleItems.map((l) => {
                 const isActive = selectedLanguage === l.language;
                 const focusLang = hoveredForCard ?? selectedLanguage;
                 const isDimmed = Boolean(focusLang && focusLang !== l.language);
@@ -690,6 +752,29 @@ export function ProfileView() {
                   </button>
                 );
               })}
+              {hiddenCount > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedLangCards((prev) => ({ ...prev, [cardId]: true }))
+                  }
+                  className="inline-flex items-center text-[11px] px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)]/60 text-[#58a6ff] hover:border-[#58a6ff] cursor-pointer"
+                >
+                  +{hiddenCount}
+                </button>
+              )}
+              {isExpanded && items.length > 10 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setExpandedLangCards((prev) => ({ ...prev, [cardId]: false }))
+                  }
+                  aria-label="Collapse languages"
+                  className="inline-flex items-center text-[11px] px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)]/60 text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[#58a6ff] cursor-pointer"
+                >
+                  −
+                </button>
+              )}
             </div>
             {selectedLanguage && matchingRepos.length > 0 && (
               <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)]/70 p-2 space-y-1.5">
@@ -765,9 +850,17 @@ export function ProfileView() {
     });
   }, [detail?.repos, ownershipFilter, profileLoginLower]);
 
+  const periodRepoSet = useMemo(() => {
+    if ((selectedYear === "all" && !hasCustomRange) || activeTopRepos.length === 0) {
+      return null;
+    }
+    return new Set(activeTopRepos.map((tr) => tr.fullName.toLowerCase()));
+  }, [selectedYear, hasCustomRange, activeTopRepos]);
+
   const filteredRepos = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     const list = ownershipScopedRepos.filter((r) => {
+      if (periodRepoSet && !periodRepoSet.has((r.fullName || "").toLowerCase())) return false;
       if (repoFilter === "sources" && r.isFork) return false;
       if (repoFilter === "forks" && !r.isFork) return false;
       if (repoFilter === "private" && !r.isPrivate) return false;
@@ -786,7 +879,7 @@ export function ProfileView() {
       if (sortBy === "forks") return b.forks - a.forks || b.stars - a.stars;
       return b.stars - a.stars || b.forks - a.forks;
     });
-  }, [ownershipScopedRepos, repoFilter, selectedLanguage, searchText, sortBy]);
+  }, [ownershipScopedRepos, periodRepoSet, repoFilter, selectedLanguage, searchText, sortBy]);
 
   const toggleLanguage = (lang: string) => {
     setSelectedLanguage((prev) => (prev === lang ? null : lang));
@@ -895,7 +988,6 @@ export function ProfileView() {
   const selectedDayCommits = selectedDay ? (commitsByDay.get(selectedDay) ?? 0) : 0;
   const selectedDayRepos = selectedDay ? (reposByPushedDay.get(selectedDay) ?? []) : [];
   const hoveredCellRepos = hoveredCell ? (reposByPushedDay.get(hoveredCell.date) ?? []) : [];
-  const hasActiveDateRange = selectedYear !== "all" || Boolean(dateFrom) || Boolean(dateTo);
 
   return (
     <div className="space-y-5">
@@ -1230,11 +1322,25 @@ export function ProfileView() {
                 >
                   {formatCount(filteredActivityTotal)} {t("commitsLower")}
                 </span>
-                <span className="px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]">
+                <span
+                  title={formatStreakRange(
+                    contributionStats.currentStreakStart,
+                    contributionStats.currentStreakEnd,
+                    locale
+                  )}
+                  className="px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+                >
                   {t("currentStreakLabel")}:{" "}
                   <strong className="text-[var(--text-primary)]">{contributionStats.currentStreak}d</strong>
                 </span>
-                <span className="px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]">
+                <span
+                  title={formatStreakRange(
+                    contributionStats.longestStreakStart,
+                    contributionStats.longestStreakEnd,
+                    locale
+                  )}
+                  className="px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]"
+                >
                   {t("longestStreakLabel")}:{" "}
                   <strong className="text-[var(--text-primary)]">{contributionStats.longestStreak}d</strong>
                 </span>
@@ -1254,19 +1360,6 @@ export function ProfileView() {
                 }}
                 locale={locale}
               />
-              {hasActiveDateRange && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedYear("all");
-                    setDateFrom("");
-                    setDateTo("");
-                  }}
-                  className="inline-flex items-center gap-0.5 text-[11px] px-1.5 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
-                >
-                  <X className="w-3 h-3" /> {t("clearFilter")}
-                </button>
-              )}
             </div>
           )}
 

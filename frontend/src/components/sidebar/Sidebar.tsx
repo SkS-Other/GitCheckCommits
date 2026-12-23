@@ -612,10 +612,13 @@ export function Sidebar({
             </button>
             {selectedRepoIds.length > 0 && (
               <button
+                type="button"
                 onClick={() => void api.syncRepos(selectedRepoIds).catch((err) => setToast(String(err)))}
-                className="text-[11px] text-[#58a6ff] hover:underline flex items-center gap-1"
+                title={t("sync")}
+                aria-label={t("sync")}
+                className="p-0.5 rounded text-[#58a6ff] hover:bg-[var(--bg-elevated)]"
               >
-                <RefreshCw className="w-3 h-3" /> {t("sync")}
+                <RefreshCw className="w-3 h-3" />
               </button>
             )}
           </div>
@@ -634,7 +637,7 @@ export function Sidebar({
                 className="w-full text-[11px] pl-6 pr-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
               />
             </div>
-            <div className="flex flex-wrap gap-1">
+            <div className="grid grid-cols-4 gap-0.5 p-0.5 rounded-md bg-[var(--bg-canvas)]/70 border border-[var(--border-default)]">
               {(["all", "local", "remote", "errors"] as const).map((chip) => {
                 const active = repoQuickFilter === chip;
                 const label =
@@ -643,11 +646,12 @@ export function Sidebar({
                   <button
                     key={chip}
                     type="button"
+                    title={label}
                     onClick={() => setRepoQuickFilter(chip)}
-                    className={`text-[10px] px-1.5 py-0.5 rounded-full border cursor-pointer ${
+                    className={`text-[10px] py-1 px-1 rounded truncate cursor-pointer transition-colors ${
                       active
-                        ? "border-[#1f6feb] bg-[#1f6feb]/20 text-[#58a6ff]"
-                        : "border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                        ? "bg-[#1f6feb]/20 text-[#58a6ff] font-medium"
+                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                     }`}
                   >
                     {label}
