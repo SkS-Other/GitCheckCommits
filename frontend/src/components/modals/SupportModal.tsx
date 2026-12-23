@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Check, Copy, ExternalLink, Heart, Star, X } from "lucide-react";
 import { useT } from "../../i18n";
+import { openExternalUrl } from "../../utils/openExternal";
 import { useEscapeKey } from "./useEscapeKey";
 
 const GITHUB_REPO_URL = "https://github.com/krl76/GitCheckCommits";
@@ -69,6 +70,10 @@ export function SupportModal({ open, onClose }: { open: boolean; onClose: () => 
           href={GITHUB_REPO_URL}
           target="_blank"
           rel="noreferrer"
+          onClick={(e) => {
+            e.preventDefault();
+            openExternalUrl(GITHUB_REPO_URL);
+          }}
           className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-md bg-[var(--accent-bar)] hover:bg-[var(--accent-bar-hover)] text-white font-medium transition-colors"
         >
           <Star className="w-4 h-4 fill-current" />

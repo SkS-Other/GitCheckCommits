@@ -162,13 +162,19 @@ describe("ProfileView", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Track" }));
       await Promise.resolve();
+    });
+
+    await act(async () => {
+      fireEvent.click(screen.getByRole("menuitem", { name: /Full stats/i }));
+      await Promise.resolve();
       await Promise.resolve();
     });
 
     expect(api.trackGitHubProfileRepo).toHaveBeenCalledWith(
       1,
       "https://github.com/octocat/hello-world.git",
-      "hello-world"
+      "hello-world",
+      "full"
     );
     expect(api.syncRepo).toHaveBeenCalledWith(55);
   });

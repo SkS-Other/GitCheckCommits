@@ -170,9 +170,31 @@ export function WrappedModal({
   const exporting = exportMode !== null;
   const [exportMenuOpen, setExportMenuOpen] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [avatarDataUrl, setAvatarDataUrl] = useState<string | null>(null);
   const [slideIndex, setSlideIndex] = useState<SlideIndex>(0);
   const [slideDir, setSlideDir] = useState<"left" | "right">("right");
   const [hidePrivate, setHidePrivate] = useState(false);
+
+  useEffect(() => {
+    setAvatarFailed(false);
+    setAvatarDataUrl(null);
+    if (!open || !profile.avatarUrl) return;
+    if (typeof api.fetchImageDataURL !== "function") return;
+    let cancelled = false;
+    void api
+      .fetchImageDataURL(profile.avatarUrl)
+      .then((dataUrl) => {
+        if (!cancelled && dataUrl) setAvatarDataUrl(dataUrl);
+      })
+      .catch(() => {
+        // Fall back silently to remote avatarUrl
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [open, profile.avatarUrl]);
+
+  const avatarSrc = avatarDataUrl || profile.avatarUrl;
 
   const goToSlide = (next: SlideIndex, explicitDir?: "left" | "right") => {
     if (exporting || next === slideIndex) return;
@@ -581,9 +603,9 @@ export function WrappedModal({
       style={{ animationDelay: "60ms" }}
     >
       <div className="flex items-center gap-4 min-w-0">
-        {profile.avatarUrl && !avatarFailed ? (
+        {avatarSrc && !avatarFailed ? (
           <img
-            src={profile.avatarUrl}
+            src={avatarSrc}
             alt={displayName}
             onError={() => setAvatarFailed(true)}
             className="w-14 h-14 rounded-full border-2 border-white/25 object-cover shrink-0 shadow-lg"
@@ -823,9 +845,9 @@ export function WrappedModal({
                     style={{ animationDelay: "60ms" }}
                   >
                     <div className="flex items-center gap-6 min-w-0">
-                      {profile.avatarUrl && !avatarFailed ? (
+                      {avatarSrc && !avatarFailed ? (
                         <img
-                          src={profile.avatarUrl}
+                          src={avatarSrc}
                           alt={displayName}
                           onError={() => setAvatarFailed(true)}
                           className="w-24 h-24 rounded-full border-2 border-white/25 object-cover shrink-0 shadow-xl"

@@ -23,10 +23,11 @@ import {
   X,
 } from "lucide-react";
 import { api } from "../../api/client";
-import type { GitHubProfileActivity, GitHubProfileRepo, YearActivityPayload } from "../../api/types";
+import type { CloneMode, GitHubProfileActivity, GitHubProfileRepo, YearActivityPayload } from "../../api/types";
 import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { formatCount, formatRelativeSync, formatShortDate, getInitials } from "../../utils/format";
+import { openExternalUrl } from "../../utils/openExternal";
 import { EChartBox } from "../charts/EChartBox";
 import { WrappedModal } from "../modals/WrappedModal";
 import { DeviceFlowCard } from "./DeviceFlowCard";
@@ -230,7 +231,9 @@ export function ProfileView() {
   const [hoveredCell, setHoveredCell] = useState<{ date: string; commits: number; x: number; y: number } | null>(null);
   const [searchText, setSearchText] = useState("");
   const [trackingRepoUrl, setTrackingRepoUrl] = useState<string | null>(null);
+  const [trackMenuRepoUrl, setTrackMenuRepoUrl] = useState<string | null>(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
+  const [avatarDataUrl, setAvatarDataUrl] = useState<string | null>(null);
   const [editingToken, setEditingToken] = useState(false);
   const [tokenDraft, setTokenDraft] = useState("");
   const [savingToken, setSavingToken] = useState(false);
@@ -240,12 +243,50 @@ export function ProfileView() {
   const [topReposOpen, setTopReposOpen] = useState(true);
   const [wrappedOpen, setWrappedOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
+  const trackMenuRef = useRef<HTMLDivElement>(null);
   const inFlightYearRef = useRef<Set<string>>(new Set());
 
   const activeProfileId = selectedProfileIds[0];
   const profile = profiles.find((p) => p.id === activeProfileId);
   const detail = profile ? profileDetails[profile.id] : undefined;
   const syncing = profile ? Boolean(syncingProfileIds[profile.id]) : false;
+
+  useEffect(() => {
+    setAvatarFailed(false);
+    setAvatarDataUrl(null);
+    if (!profile?.avatarUrl) return;
+    if (typeof api.fetchImageDataURL !== "function") return;
+    let cancelled = false;
+    void api
+      .fetchImageDataURL(profile.avatarUrl)
+      .then((dataUrl) => {
+        if (!cancelled && dataUrl) setAvatarDataUrl(dataUrl);
+      })
+      .catch(() => {
+        // Fall back silently to remote avatarUrl
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [profile?.avatarUrl]);
+
+  useEffect(() => {
+    if (!trackMenuRepoUrl) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (trackMenuRef.current && !trackMenuRef.current.contains(e.target as Node)) {
+        setTrackMenuRepoUrl(null);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setTrackMenuRepoUrl(null);
+    };
+    window.addEventListener("mousedown", onPointerDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onPointerDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [trackMenuRepoUrl]);
 
   const activeYearKey = profile && selectedYear !== "all" ? `${profile.id}:${selectedYear}` : null;
   const activeYearData = activeYearKey ? yearCache[activeYearKey] : undefined;
@@ -518,12 +559,14 @@ export function ProfileView() {
     }
   };
 
-  const handleTrackRepo = async (repo: GitHubProfileRepo) => {
+  const handleTrackRepo = async (repo: GitHubProfileRepo, cloneMode: CloneMode = "full") => {
     if (!profile) return;
+    setTrackMenuRepoUrl(null);
     setTrackingRepoUrl(repo.cloneUrl);
     try {
-      const added = await api.trackGitHubProfileRepo(profile.id, repo.cloneUrl, repo.repoName);
+      const added = await api.trackGitHubProfileRepo(profile.id, repo.cloneUrl, repo.repoName, cloneMode);
       await refreshRepos();
+      selectOnlyRepo(added.id);
       setToast(`Tracking ${repo.repoName}`);
       void api.syncRepo(added.id).catch((err) => setToast(String(err)));
     } catch (err) {
@@ -595,6 +638,7 @@ export function ProfileView() {
   }
 
   const displayName = profile.displayName || profile.login;
+  const avatarSrc = avatarDataUrl || profile.avatarUrl;
   const blogHref =
     profile.blog && !/^https?:\/\//i.test(profile.blog) ? `https://${profile.blog}` : profile.blog;
   const filterCounts = {
@@ -616,9 +660,9 @@ export function ProfileView() {
       <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-4 min-w-0">
-            {profile.avatarUrl && !avatarFailed ? (
+            {avatarSrc && !avatarFailed ? (
               <img
-                src={profile.avatarUrl}
+                src={avatarSrc}
                 alt={displayName}
                 onError={() => setAvatarFailed(true)}
                 className="w-16 h-16 rounded-full border border-[var(--border-default)] object-cover shrink-0"
@@ -671,6 +715,10 @@ export function ProfileView() {
                     href={blogHref}
                     target="_blank"
                     rel="noreferrer"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      openExternalUrl(blogHref);
+                    }}
                     className="inline-flex items-center gap-1 text-[#58a6ff] hover:underline"
                   >
                     <LinkIcon className="w-3.5 h-3.5" /> {profile.blog}
@@ -687,6 +735,10 @@ export function ProfileView() {
                 href={profile.htmlUrl}
                 target="_blank"
                 rel="noreferrer"
+                onClick={(e) => {
+                  e.preventDefault();
+                  openExternalUrl(profile.htmlUrl);
+                }}
                 className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff]"
               >
                 <ExternalLink className="w-3.5 h-3.5" /> GitHub
@@ -1279,6 +1331,10 @@ export function ProfileView() {
                         href={r.htmlUrl}
                         target="_blank"
                         rel="noreferrer"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          openExternalUrl(r.htmlUrl);
+                        }}
                         className="text-sm font-medium text-[#58a6ff] hover:underline truncate"
                       >
                         {r.fullName || r.repoName}
@@ -1322,14 +1378,55 @@ export function ProfileView() {
                       {t("tracked")} ({r.localCommits})
                     </button>
                   ) : (
-                    <button
-                      type="button"
-                      disabled={trackingRepoUrl === r.cloneUrl}
-                      onClick={() => void handleTrackRepo(r)}
-                      className="text-xs font-medium px-3 py-1.5 rounded-md bg-[#1f6feb] text-white hover:bg-[#1f6feb]/90 disabled:opacity-60 cursor-pointer"
-                    >
-                      {trackingRepoUrl === r.cloneUrl ? t("trackingBtn") : t("track")}
-                    </button>
+                    <div className="relative" ref={trackMenuRepoUrl === r.cloneUrl ? trackMenuRef : undefined}>
+                      <button
+                        type="button"
+                        disabled={trackingRepoUrl === r.cloneUrl}
+                        aria-haspopup="menu"
+                        aria-expanded={trackMenuRepoUrl === r.cloneUrl}
+                        onClick={() =>
+                          setTrackMenuRepoUrl((prev) => (prev === r.cloneUrl ? null : r.cloneUrl))
+                        }
+                        className="inline-flex items-center gap-1 text-xs font-medium px-3 py-1.5 rounded-md bg-[#1f6feb] text-white hover:bg-[#1f6feb]/90 disabled:opacity-60 cursor-pointer"
+                      >
+                        {trackingRepoUrl === r.cloneUrl ? t("trackingBtn") : t("track")}
+                        {trackingRepoUrl !== r.cloneUrl && <ChevronDown className="w-3 h-3 opacity-80" />}
+                      </button>
+
+                      {trackMenuRepoUrl === r.cloneUrl && (
+                        <div
+                          role="menu"
+                          className="absolute right-0 mt-1.5 w-64 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-xl p-1 z-30 space-y-0.5"
+                        >
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => void handleTrackRepo(r, "full")}
+                            className="w-full text-left px-2.5 py-2 rounded-md hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+                          >
+                            <div className="text-xs font-medium text-[var(--text-primary)]">
+                              {t("trackFullTitle")}
+                            </div>
+                            <div className="text-[10px] text-[var(--text-muted)] leading-snug mt-0.5">
+                              {t("trackFullDesc")}
+                            </div>
+                          </button>
+                          <button
+                            type="button"
+                            role="menuitem"
+                            onClick={() => void handleTrackRepo(r, "commits_only")}
+                            className="w-full text-left px-2.5 py-2 rounded-md hover:bg-[var(--bg-elevated)] cursor-pointer transition-colors"
+                          >
+                            <div className="text-xs font-medium text-[var(--text-primary)]">
+                              {t("trackCommitsOnlyTitle")}
+                            </div>
+                            <div className="text-[10px] text-[var(--text-muted)] leading-snug mt-0.5">
+                              {t("trackCommitsOnlyDesc")}
+                            </div>
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   )}
                 </div>
               </div>

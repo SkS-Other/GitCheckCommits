@@ -1,9 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import type * as echarts from "echarts";
-import { AlertTriangle, FolderGit2 } from "lucide-react";
+import { AlertTriangle, FolderGit2, Loader2 } from "lucide-react";
 import { api } from "./api/client";
 import { useT } from "./i18n";
 import { useAppStore, isCommitsOnlySelection } from "./store/useAppStore";
+import { formatCount } from "./utils/format";
+import { openExternalUrl } from "./utils/openExternal";
 import { Sidebar } from "./components/sidebar/Sidebar";
 import { FilterHeader } from "./components/dashboard/FilterHeader";
 import { OverviewCard } from "./components/dashboard/OverviewCard";
@@ -29,6 +31,7 @@ export function App() {
     repos,
     selectedRepoIds,
     dashboard,
+    syncProgress,
     viewMode,
     toast,
     updateInfo,
@@ -95,6 +98,61 @@ export function App() {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [selectedRepoIds, setToast]);
 
+  const activeSyncItems = selectedRepoIds
+    .map((id) => ({ id, repo: repos.find((r) => r.id === id), progress: syncProgress[id] }))
+    .filter(
+      (item): item is { id: number; repo: (typeof repos)[number] | undefined; progress: NonNullable<(typeof syncProgress)[number]> } =>
+        Boolean(item.progress && ["cloning", "fetching", "indexing"].includes(item.progress.stage))
+    );
+
+  const stageLabel = (stage: string) => {
+    if (stage === "cloning") return "Cloning";
+    if (stage === "fetching") return "Fetching";
+    if (stage === "indexing") return "Indexing";
+    return stage;
+  };
+
+  const renderSyncCard = () =>
+    activeSyncItems.length > 0 ? (
+      <div className="space-y-2.5" data-testid="active-sync-banner">
+        {activeSyncItems.map(({ id, repo, progress }) => (
+          <div
+            key={id}
+            className="rounded-lg border border-[#1f6feb]/50 bg-[#1f6feb]/10 px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs shadow-sm"
+          >
+            <div className="flex items-center gap-3 min-w-0">
+              <Loader2 className="w-4 h-4 animate-spin text-[#58a6ff] shrink-0" />
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-semibold text-[var(--text-primary)] truncate">
+                    {t("syncingRepoLabel")} {repo?.name ?? `#${id}`}
+                  </span>
+                  <span className="px-2 py-0.5 rounded-full text-[10px] font-medium uppercase tracking-wider bg-[#1f6feb]/20 text-[#58a6ff] border border-[#1f6feb]/40">
+                    {stageLabel(progress.stage)}
+                  </span>
+                  {progress.processedCommits > 0 && (
+                    <span className="font-mono text-[11px] text-[var(--text-primary)]">
+                      {formatCount(progress.processedCommits)} {t("commitsProcessedLabel")}
+                    </span>
+                  )}
+                </div>
+                {progress.message && (
+                  <div className="text-[11px] text-[var(--text-muted)] truncate">{progress.message}</div>
+                )}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => void api.cancelSync(id).catch((err) => setToast(String(err)))}
+              className="shrink-0 px-2.5 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-muted)] hover:text-[#f85149] hover:border-[#f85149]/60 cursor-pointer"
+            >
+              {t("cancel")}
+            </button>
+          </div>
+        ))}
+      </div>
+    ) : null;
+
   return (
     <div className="h-screen flex overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <Sidebar
@@ -119,6 +177,10 @@ export function App() {
                   href={updateInfo.releaseUrl}
                   target="_blank"
                   rel="noreferrer"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    openExternalUrl(updateInfo.releaseUrl);
+                  }}
                   className="text-[#58a6ff] hover:underline shrink-0"
                 >
                   {t("releaseNotes")}
@@ -170,10 +232,17 @@ export function App() {
           </div>
         ) : (
           <div ref={dashboardRef} className="space-y-5">
+            {renderSyncCard()}
             <FilterHeader onOpenExport={() => setExportOpen(true)} onOpenNoise={() => setNoiseOpen(true)} />
-            <OverviewCard onChartInstance={(inst) => (overviewChartRef.current = inst)} />
-            {dashboard && !isCommitsOnlySelection(repos, selectedRepoIds) && <TeamInsightsPanel />}
-            <ContributorGrid onOpenAliases={() => setAliasesOpen(true)} />
+            {activeSyncItems.length > 0 && (!dashboard || dashboard.totalCommits === 0) ? null : (
+              <>
+                <OverviewCard onChartInstance={(inst) => (overviewChartRef.current = inst)} />
+                {dashboard && (
+                  <TeamInsightsPanel commitsOnly={isCommitsOnlySelection(repos, selectedRepoIds)} />
+                )}
+                <ContributorGrid onOpenAliases={() => setAliasesOpen(true)} />
+              </>
+            )}
           </div>
         )}
       </main>

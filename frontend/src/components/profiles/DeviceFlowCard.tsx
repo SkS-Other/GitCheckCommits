@@ -2,6 +2,7 @@ import { useState } from "react";
 import { Check, Copy, ExternalLink, Loader2 } from "lucide-react";
 import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
+import { openExternalUrl } from "../../utils/openExternal";
 
 export function DeviceFlowCard() {
   const t = useT();
@@ -45,6 +46,10 @@ export function DeviceFlowCard() {
         href={deviceFlow.verificationUri}
         target="_blank"
         rel="noreferrer"
+        onClick={(e) => {
+          e.preventDefault();
+          openExternalUrl(deviceFlow.verificationUri);
+        }}
         className="w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[#238636] text-white font-medium hover:bg-[#238636]/90"
       >
         <ExternalLink className="w-3.5 h-3.5" />

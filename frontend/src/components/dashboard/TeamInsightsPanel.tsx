@@ -38,7 +38,7 @@ function busFactorStyle(bf: number): string {
   return "border-[#3fb950]/50 bg-[#3fb950]/15 text-[#3fb950]";
 }
 
-export function TeamInsightsPanel() {
+export function TeamInsightsPanel({ commitsOnly = false }: { commitsOnly?: boolean }) {
   const t = useT();
   const { selectedRepoIds, branchMode, branchName, fromUnix, toUnix, dashboard, buildQuery } = useAppStore();
   const [insights, setInsights] = useState<TeamInsights | null>(null);
@@ -158,8 +158,8 @@ export function TeamInsightsPanel() {
       {expanded && insights && insights.totalCommits > 0 && (
         <div className="px-4 pb-4 pt-2 border-t border-[var(--border-default)] space-y-4">
           {/* Top row: Heatmap + Churn KPIs */}
-          <div className="grid grid-cols-1 xl:grid-cols-4 gap-4 items-start">
-            <div className="xl:col-span-3 space-y-2 min-w-0">
+          <div className={`grid grid-cols-1 ${commitsOnly ? "" : "xl:grid-cols-4"} gap-4 items-start`}>
+            <div className={`${commitsOnly ? "" : "xl:col-span-3"} space-y-2 min-w-0`}>
               <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)]">
                 <span className="font-medium text-[var(--text-primary)]">{t("weekdayHourHeatmap")}</span>
                 <div className="flex items-center gap-1">
@@ -218,30 +218,52 @@ export function TeamInsightsPanel() {
               </div>
             </div>
 
-            <div className="grid grid-cols-2 xl:grid-cols-1 gap-2.5">
-              <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3">
-                <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                  {t("churnRatioLabel")}
+            {!commitsOnly && (
+              <div className="grid grid-cols-2 xl:grid-cols-1 gap-2.5">
+                <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3">
+                  <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                    {t("churnRatioLabel")}
+                  </div>
+                  <div className="mt-1 text-xl font-semibold font-mono text-[var(--text-primary)]">
+                    {insights.churnRatio.toFixed(2)}×
+                  </div>
+                  <div className="text-[10px] text-[var(--text-muted)] mt-0.5">{t("deletionsOverAdditions")}</div>
                 </div>
-                <div className="mt-1 text-xl font-semibold font-mono text-[var(--text-primary)]">
-                  {insights.churnRatio.toFixed(2)}×
+                <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3">
+                  <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
+                    {t("avgCommitSizeLabel")}
+                  </div>
+                  <div className="mt-1 text-xl font-semibold font-mono text-[#58a6ff]">
+                    {insights.avgCommitSize.toFixed(1)}
+                  </div>
+                  <div className="text-[10px] text-[var(--text-muted)] mt-0.5">{t("linesPerCommit")}</div>
                 </div>
-                <div className="text-[10px] text-[var(--text-muted)] mt-0.5">{t("deletionsOverAdditions")}</div>
               </div>
-              <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3">
-                <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)]">
-                  {t("avgCommitSizeLabel")}
-                </div>
-                <div className="mt-1 text-xl font-semibold font-mono text-[#58a6ff]">
-                  {insights.avgCommitSize.toFixed(1)}
-                </div>
-                <div className="text-[10px] text-[var(--text-muted)] mt-0.5">{t("linesPerCommit")}</div>
-              </div>
-            </div>
+            )}
           </div>
 
-          {/* Bottom row: Hotspots & Code Ownership */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          {commitsOnly ? (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2 text-[11px]">
+              <div className="flex flex-wrap items-center gap-3 font-mono text-[var(--text-primary)]">
+                <span>
+                  <strong className="text-[#58a6ff]">{formatCount(insights.totalCommits)}</strong>{" "}
+                  <span className="font-sans text-[var(--text-muted)]">
+                    {insights.totalCommits === 1 ? t("commitSingular") : t("commitsLower")}
+                  </span>
+                </span>
+                <span className="text-[var(--text-muted)]">·</span>
+                <span>
+                  <span className="font-sans text-[var(--text-muted)]">{t("peakLabel")}:</span>{" "}
+                  <strong>{peakLabel}</strong>
+                </span>
+              </div>
+              <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full border border-[#d29922]/40 bg-[#d29922]/10 text-[#d29922] text-[10px]">
+                <ShieldAlert className="w-3 h-3 shrink-0" />
+                {t("commitsOnlyInsightsNote")}
+              </span>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] p-3 space-y-2 min-w-0">
               <div className="flex items-center gap-1.5 text-xs font-semibold">
                 <FileCode2 className="w-3.5 h-3.5 text-[#f0883e]" />
@@ -327,6 +349,7 @@ export function TeamInsightsPanel() {
               )}
             </div>
           </div>
+          )}
         </div>
       )}
 

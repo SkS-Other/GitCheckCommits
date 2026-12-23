@@ -395,6 +395,15 @@ const en = {
   viewDetails: "View details",
   mergeAlias: "Merge alias",
   exportCardPng: "Export card PNG",
+
+  // Track mode menu, sync card, commits-only insights
+  trackFullTitle: "Full stats (clone)",
+  trackFullDesc: "Commits, lines +/-, files, languages, hotspots & ownership",
+  trackCommitsOnlyTitle: "Commits only (fast)",
+  trackCommitsOnlyDesc: "Lightweight history, no full blob download",
+  syncingRepoLabel: "Syncing",
+  commitsProcessedLabel: "commits processed",
+  commitsOnlyInsightsNote: "Line-level churn, commit size, hotspots, and ownership require a full clone.",
 };
 
 export type TranslationKey = keyof typeof en;
@@ -784,6 +793,15 @@ const ru: Record<TranslationKey, string> = {
   viewDetails: "Подробнее",
   mergeAlias: "Объединить алиас",
   exportCardPng: "Экспорт карточки PNG",
+
+  // Track mode menu, sync card, commits-only insights
+  trackFullTitle: "Полная статистика (клон)",
+  trackFullDesc: "Коммиты, строки +/-, файлы, языки, hotspots и владение",
+  trackCommitsOnlyTitle: "Только коммиты (быстро)",
+  trackCommitsOnlyDesc: "Лёгкая история без скачивания файлов",
+  syncingRepoLabel: "Синхронизация",
+  commitsProcessedLabel: "коммитов обработано",
+  commitsOnlyInsightsNote: "Статистика строк, размер коммитов, горячие файлы и владение доступны только при полном клоне.",
 };
 
 const es: Record<TranslationKey, string> = {
@@ -1171,6 +1189,15 @@ const es: Record<TranslationKey, string> = {
   viewDetails: "Ver detalles",
   mergeAlias: "Fusionar alias",
   exportCardPng: "Exportar tarjeta PNG",
+
+  // Track mode menu, sync card, commits-only insights
+  trackFullTitle: "Estadísticas completas (clon)",
+  trackFullDesc: "Commits, líneas +/-, archivos, lenguajes, hotspots y propiedad",
+  trackCommitsOnlyTitle: "Solo commits (rápido)",
+  trackCommitsOnlyDesc: "Historial ligero sin descargar todos los archivos",
+  syncingRepoLabel: "Sincronizando",
+  commitsProcessedLabel: "commits procesados",
+  commitsOnlyInsightsNote: "El churn de líneas, tamaño medio, archivos críticos y propiedad requieren un clon completo.",
 };
 
 const zh: Record<TranslationKey, string> = {
@@ -1558,6 +1585,15 @@ const zh: Record<TranslationKey, string> = {
   viewDetails: "查看详情",
   mergeAlias: "合并别名",
   exportCardPng: "导出卡片 PNG",
+
+  // Track mode menu, sync card, commits-only insights
+  trackFullTitle: "完整统计（克隆）",
+  trackFullDesc: "提交、增删行数、文件、语言、热点与代码归属",
+  trackCommitsOnlyTitle: "仅提交（快速）",
+  trackCommitsOnlyDesc: "轻量历史记录，不下载完整文件内容",
+  syncingRepoLabel: "正在同步",
+  commitsProcessedLabel: "条提交已处理",
+  commitsOnlyInsightsNote: "代码变动比、提交大小、热点文件和代码归属需要完整克隆。",
 };
 
 const TRANSLATIONS: Record<Language, Record<TranslationKey, string>> = {

@@ -94,8 +94,9 @@ export const api = {
   getTeamInsights: (q: AnalyticsQuery) => b.GetTeamInsights(q) as Promise<TeamInsights>,
   updateGitHubProfileToken: (profileId: number, token: string) =>
     b.UpdateGitHubProfileToken(profileId, token) as Promise<GitHubProfileDetail>,
-  trackGitHubProfileRepo: (profileId: number, cloneUrl: string, repoName: string) =>
-    b.TrackGitHubProfileRepo(profileId, cloneUrl, repoName) as Promise<Repository>,
+  trackGitHubProfileRepo: (profileId: number, cloneUrl: string, repoName: string, cloneMode: CloneMode = "full") =>
+    b.TrackGitHubProfileRepo(profileId, cloneUrl, repoName, cloneMode) as Promise<Repository>,
+  fetchImageDataURL: (url: string) => b.FetchImageDataURL(url) as Promise<string>,
   setSelfGitHubProfile: (profileId: number) =>
     b.SetSelfGitHubProfile(profileId) as Promise<void>,
   removeGitHubProfile: (profileId: number) =>
