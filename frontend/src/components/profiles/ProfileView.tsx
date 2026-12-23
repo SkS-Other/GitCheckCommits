@@ -447,12 +447,15 @@ export function ProfileView() {
       }
     }
     const currentYr = new Date().getUTCFullYear();
-    const yearSet = new Set<string>([
-      String(currentYr),
-      String(currentYr - 1),
-      String(currentYr - 2),
-      ...counts.keys(),
-    ]);
+    const createdYr =
+      profile?.githubCreatedAt && profile.githubCreatedAt > 0
+        ? new Date(profile.githubCreatedAt * 1000).getUTCFullYear()
+        : currentYr - 2;
+    const startYr = Math.max(currentYr - 14, Math.min(currentYr - 2, createdYr));
+    const yearSet = new Set<string>([...counts.keys()]);
+    for (let y = currentYr; y >= startYr; y -= 1) {
+      yearSet.add(String(y));
+    }
     return Array.from(yearSet)
       .map((year) => {
         const dayCount = counts.get(year)?.size ?? 0;
