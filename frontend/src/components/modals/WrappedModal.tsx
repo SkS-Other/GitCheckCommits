@@ -52,6 +52,8 @@ export function WrappedModal({
 }: WrappedModalProps) {
   const t = useT();
   const { setToast } = useAppStore();
+  const language = useAppStore((s) => s.settings.language);
+  const locale = language || "en";
   const posterRef = useRef<HTMLDivElement>(null);
   const [exporting, setExporting] = useState(false);
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -69,6 +71,73 @@ export function WrappedModal({
     }
     return bestDay ? { date: bestDay, commits: bestCount } : null;
   }, [activity]);
+
+  const yearStats = useMemo(() => {
+    const byDay = new Map<string, number>();
+    const byMonth = new Map<number, number>();
+    const byWeekday = new Map<number, number>();
+
+    for (const a of activity) {
+      const commits = a.commits;
+      byDay.set(a.dayBucket, (byDay.get(a.dayBucket) ?? 0) + commits);
+      if (commits <= 0) continue;
+      const [y, m, d] = a.dayBucket.split("-").map(Number);
+      if (!y || !m || !d) continue;
+      const monthIdx = m - 1;
+      byMonth.set(monthIdx, (byMonth.get(monthIdx) ?? 0) + commits);
+      const dow = new Date(Date.UTC(y, monthIdx, d)).getUTCDay();
+      byWeekday.set(dow, (byWeekday.get(dow) ?? 0) + commits);
+    }
+
+    let activeDays = 0;
+    for (const c of byDay.values()) {
+      if (c > 0) activeDays += 1;
+    }
+
+    const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+    const daysInYear = isLeap ? 366 : 365;
+
+    let bestMonthIdx: number | null = null;
+    let bestMonthCommits = 0;
+    for (const [mIdx, count] of byMonth.entries()) {
+      if (count > bestMonthCommits) {
+        bestMonthCommits = count;
+        bestMonthIdx = mIdx;
+      }
+    }
+    const bestMonthLabel =
+      bestMonthIdx !== null
+        ? `${new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" }).format(
+            new Date(Date.UTC(year, bestMonthIdx, 1))
+          )} · ${formatCount(bestMonthCommits)}`
+        : "—";
+
+    let bestDow: number | null = null;
+    let bestDowCommits = 0;
+    for (const [dow, count] of byWeekday.entries()) {
+      if (count > bestDowCommits) {
+        bestDowCommits = count;
+        bestDow = dow;
+      }
+    }
+    // 2023-01-01 was a Sunday (UTC day 0)
+    const favoriteWeekday =
+      bestDow !== null
+        ? new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(
+            new Date(Date.UTC(2023, 0, 1 + bestDow))
+          )
+        : "—";
+
+    const avgActiveDay = Math.round(totalContributions / Math.max(1, activeDays));
+
+    return {
+      activeDays,
+      daysInYear,
+      bestMonthLabel,
+      favoriteWeekday,
+      avgActiveDay,
+    };
+  }, [activity, year, locale, totalContributions]);
 
   const top3Languages = useMemo(() => languages.slice(0, 3), [languages]);
 
@@ -175,7 +244,7 @@ export function WrappedModal({
                 transformOrigin: "top left",
                 background:
                   "radial-gradient(circle at 12% 18%, rgba(56,139,253,0.35), transparent 44%), radial-gradient(circle at 86% 20%, rgba(163,113,247,0.32), transparent 42%), radial-gradient(circle at 70% 88%, rgba(46,160,67,0.28), transparent 46%), linear-gradient(135deg, #0b1020 0%, #0d1117 55%, #111827 100%)",
-                padding: "56px 64px",
+                padding: "44px 60px",
               }}
             >
               {/* Top Header */}
@@ -245,6 +314,48 @@ export function WrappedModal({
                   </div>
                   <div className="text-5xl font-bold font-mono mt-2 text-[#d2a8ff]">
                     {longestStreak}d
+                  </div>
+                </div>
+              </div>
+
+              {/* Compact 4-Column Mini Stats Strip */}
+              <div className="grid grid-cols-4 gap-4" data-testid="wrapped-mini-stats">
+                <div className="rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3">
+                  <div className="text-[11px] uppercase tracking-[0.16em] text-white/55">
+                    {t("activeDaysLabel")}
+                  </div>
+                  <div className="text-xl font-bold font-mono mt-1 text-white">
+                    {yearStats.activeDays}{" "}
+                    <span className="text-sm font-normal text-white/50">
+                      / {yearStats.daysInYear}
+                    </span>
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3">
+                  <div className="text-[11px] uppercase tracking-[0.16em] text-white/55">
+                    {t("bestMonthLabel")}
+                  </div>
+                  <div className="text-xl font-bold font-mono mt-1 text-[#79c0ff] truncate">
+                    {yearStats.bestMonthLabel}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3">
+                  <div className="text-[11px] uppercase tracking-[0.16em] text-white/55">
+                    {t("favoriteWeekdayLabel")}
+                  </div>
+                  <div className="text-xl font-bold font-mono mt-1 text-[#d2a8ff]">
+                    {yearStats.favoriteWeekday}
+                  </div>
+                </div>
+
+                <div className="rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3">
+                  <div className="text-[11px] uppercase tracking-[0.16em] text-white/55">
+                    {t("avgActiveDayLabel")}
+                  </div>
+                  <div className="text-xl font-bold font-mono mt-1 text-[#56d364]">
+                    {formatCount(yearStats.avgActiveDay)}
                   </div>
                 </div>
               </div>

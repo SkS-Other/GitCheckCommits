@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { EChartsOption } from "echarts";
 import { toPng } from "html-to-image";
 import {
@@ -239,6 +239,7 @@ export function ProfileView() {
   const [topReposOpen, setTopReposOpen] = useState(true);
   const [wrappedOpen, setWrappedOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
+  const inFlightYearRef = useRef<Set<string>>(new Set());
 
   const activeProfileId = selectedProfileIds[0];
   const profile = profiles.find((p) => p.id === activeProfileId);
@@ -247,6 +248,30 @@ export function ProfileView() {
 
   const activeYearKey = profile && selectedYear !== "all" ? `${profile.id}:${selectedYear}` : null;
   const activeYearData = activeYearKey ? yearCache[activeYearKey] : undefined;
+
+  const wrappedYear =
+    selectedYear !== "all" ? Number(selectedYear) : new Date().getUTCFullYear();
+  const wrappedYearKey = profile ? `${profile.id}:${wrappedYear}` : null;
+  const wrappedYearData = wrappedYearKey ? yearCache[wrappedYearKey] : undefined;
+
+  useEffect(() => {
+    if (!wrappedOpen || !profile || !profile.hasToken || !wrappedYearKey) return;
+    if (yearCache[wrappedYearKey] || inFlightYearRef.current.has(wrappedYearKey)) return;
+    inFlightYearRef.current.add(wrappedYearKey);
+    setLoadingYearKey(wrappedYearKey);
+    void api
+      .fetchGitHubYearActivity(profile.id, wrappedYear)
+      .then((payload) => {
+        setYearCache((prev) => ({ ...prev, [wrappedYearKey]: payload }));
+      })
+      .catch((err) => {
+        setToast(String(err));
+      })
+      .finally(() => {
+        inFlightYearRef.current.delete(wrappedYearKey);
+        setLoadingYearKey((curr) => (curr === wrappedYearKey ? null : curr));
+      });
+  }, [wrappedOpen, profile, wrappedYear, wrappedYearKey, yearCache, setToast]);
 
   const availableYears = useMemo(() => {
     const counts = new Map<string, Set<string>>();
@@ -400,6 +425,16 @@ export function ProfileView() {
   const contributionStats = useMemo(
     () => computeContributionStats(filteredActivity),
     [filteredActivity]
+  );
+
+  const wrappedActivity = wrappedYearData ? wrappedYearData.activity : filteredActivity;
+  const wrappedTotal = wrappedYearData ? wrappedYearData.total : filteredActivityTotal;
+  const wrappedContributionStats = useMemo(
+    () =>
+      wrappedYearData
+        ? computeContributionStats(wrappedYearData.activity)
+        : contributionStats,
+    [wrappedYearData, contributionStats]
   );
 
   const profileLoginLower = (profile?.login ?? "").toLowerCase();
@@ -1321,16 +1356,12 @@ export function ProfileView() {
         open={wrappedOpen}
         onClose={() => setWrappedOpen(false)}
         profile={profile}
-        year={
-          selectedYear !== "all"
-            ? Number(selectedYear)
-            : Number(availableYears[0]?.year ?? new Date().getUTCFullYear())
-        }
-        activity={filteredActivity}
+        year={wrappedYear}
+        activity={wrappedActivity}
         repos={detail?.repos ?? []}
-        topRepos={activeYearData?.topRepos}
-        totalContributions={filteredActivityTotal}
-        longestStreak={contributionStats.longestStreak}
+        topRepos={wrappedYearData?.topRepos}
+        totalContributions={wrappedTotal}
+        longestStreak={wrappedContributionStats.longestStreak}
         languages={languages.items}
       />
     </div>
