@@ -235,7 +235,7 @@ export function ProfileView() {
   const [repoFilter, setRepoFilter] = useState<RepoFilter>("all");
   const [sortBy, setSortBy] = useState<RepoSort>("stars");
   const [selectedLanguage, setSelectedLanguage] = useState<string | null>(null);
-  const [hoveredLanguage, setHoveredLanguage] = useState<string | null>(null);
+  const [hoveredLangState, setHoveredLangState] = useState<{ card: "period" | "all"; language: string } | null>(null);
   const [selectedYear, setSelectedYear] = useState<string>("all");
   const [dateFrom, setDateFrom] = useState("");
   const [dateTo, setDateTo] = useState("");
@@ -590,12 +590,14 @@ export function ProfileView() {
   }, [selectedLanguage, activeTopRepos, repoMetaByFullName, profile?.provider, profile?.baseUrl]);
 
   const renderLanguageCard = (
+    cardId: "period" | "all",
     title: string,
     items: typeof languages.items,
     unitLabel: (count: number) => string,
     matchingRepos: typeof selectedLanguageRepos = []
   ) => {
-    const focusTarget = hoveredLanguage ?? selectedLanguage;
+    const hoveredForCard = hoveredLangState?.card === cardId ? hoveredLangState.language : null;
+    const focusTarget = hoveredForCard ?? selectedLanguage;
     const preview = focusTarget ? (items.find((l) => l.language === focusTarget) ?? null) : null;
     return (
       <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
@@ -617,11 +619,11 @@ export function ProfileView() {
           <>
             <div
               className="h-3 w-full rounded-full overflow-hidden flex bg-[var(--bg-elevated)]"
-              onMouseLeave={() => setHoveredLanguage(null)}
+              onMouseLeave={() => setHoveredLangState((prev) => (prev?.card === cardId ? null : prev))}
             >
               {items.map((l) => {
                 const isActive = selectedLanguage === l.language;
-                const focusLang = hoveredLanguage ?? selectedLanguage;
+                const focusLang = hoveredForCard ?? selectedLanguage;
                 const isDimmed = Boolean(focusLang && focusLang !== l.language);
                 return (
                   <button
@@ -630,7 +632,7 @@ export function ProfileView() {
                     aria-label={`Filter by ${l.language}`}
                     aria-pressed={isActive}
                     onClick={() => toggleLanguage(l.language)}
-                    onMouseEnter={() => setHoveredLanguage(l.language)}
+                    onMouseEnter={() => setHoveredLangState({ card: cardId, language: l.language })}
                     style={{ width: `${l.percentage}%`, backgroundColor: l.color }}
                     className={`h-full cursor-pointer transition-opacity ${
                       isDimmed ? "opacity-35" : "opacity-100"
@@ -680,10 +682,13 @@ export function ProfileView() {
                 </div>
               </div>
             )}
-            <div className="flex flex-wrap gap-1.5" onMouseLeave={() => setHoveredLanguage(null)}>
+            <div
+              className="flex flex-wrap gap-1.5"
+              onMouseLeave={() => setHoveredLangState((prev) => (prev?.card === cardId ? null : prev))}
+            >
               {items.slice(0, 10).map((l) => {
                 const isActive = selectedLanguage === l.language;
-                const focusLang = hoveredLanguage ?? selectedLanguage;
+                const focusLang = hoveredForCard ?? selectedLanguage;
                 const isDimmed = Boolean(focusLang && focusLang !== l.language);
                 return (
                   <button
@@ -691,7 +696,7 @@ export function ProfileView() {
                     key={l.language}
                     aria-pressed={isActive}
                     onClick={() => toggleLanguage(l.language)}
-                    onMouseEnter={() => setHoveredLanguage(l.language)}
+                    onMouseEnter={() => setHoveredLangState({ card: cardId, language: l.language })}
                     className={`inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-full border cursor-pointer transition-all ${
                       isActive
                         ? "border-[#1f6feb] bg-[#1f6feb]/20 text-[#58a6ff] ring-1 ring-[#1f6feb]"
@@ -1385,20 +1390,23 @@ export function ProfileView() {
           {(selectedYear !== "all" || hasCustomRange) && yearLanguages.length > 0 ? (
             <>
               {renderLanguageCard(
+                "period",
                 `${t("languages")} (${activePeriodLabel})`,
                 yearLanguages,
                 (count) => (count === 1 ? t("commitSingular") : t("commitsLower")),
                 selectedLanguageRepos
               )}
               {renderLanguageCard(
+                "all",
                 `${t("languages")} (${t("allReposLabel")})`,
                 languages.items,
                 (count) => (count === 1 ? t("repoSingular") : t("reposLower")),
-                selectedLanguageRepos
+                []
               )}
             </>
           ) : (
             renderLanguageCard(
+              "all",
               t("languages"),
               languages.items,
               (count) => (count === 1 ? t("repoSingular") : t("reposLower")),
