@@ -71,6 +71,21 @@ type ActivityDay struct {
 	Issues    int
 }
 
+// YearRepoContribution holds per-repository commit totals for a calendar year.
+type YearRepoContribution struct {
+	FullName  string `json:"fullName"`
+	Commits   int    `json:"commits"`
+	IsPrivate bool   `json:"isPrivate"`
+}
+
+// YearActivityPayload holds full-year GitHub contribution calendar and top repos.
+type YearActivityPayload struct {
+	Year     int                    `json:"year"`
+	Activity []ActivityDay          `json:"activity"`
+	TopRepos []YearRepoContribution `json:"topRepos"`
+	Total    int                    `json:"total"`
+}
+
 // ProfilePayload bundles a user's profile, repositories, and aggregated activity.
 type ProfilePayload struct {
 	Profile  ProfileData
@@ -356,6 +371,157 @@ func (c *Client) fetchContributionsGraphQL(ctx context.Context, login, token str
 		return days[i].DayBucket < days[j].DayBucket
 	})
 	return days, nil
+}
+
+const yearContributionsGraphQLQuery = `query($login: String!, $from: DateTime!, $to: DateTime!) {
+  user(login: $login) {
+    contributionsCollection(from: $from, to: $to) {
+      contributionCalendar {
+        totalContributions
+        weeks {
+          contributionDays {
+            date
+            contributionCount
+          }
+        }
+      }
+      commitContributionsByRepository(maxRepositories: 25) {
+        repository {
+          nameWithOwner
+          isPrivate
+        }
+        contributions {
+          totalCount
+        }
+      }
+    }
+  }
+}`
+
+// FetchContributionsForYear loads a full calendar year of contribution data via GitHub GraphQL.
+func (c *Client) FetchContributionsForYear(ctx context.Context, login, token string, year int) (YearActivityPayload, error) {
+	out := YearActivityPayload{
+		Year:     year,
+		Activity: make([]ActivityDay, 0),
+		TopRepos: make([]YearRepoContribution, 0),
+	}
+
+	from := fmt.Sprintf("%04d-01-01T00:00:00Z", year)
+	to := fmt.Sprintf("%04d-12-31T23:59:59Z", year)
+
+	payload, err := json.Marshal(struct {
+		Query     string            `json:"query"`
+		Variables map[string]string `json:"variables"`
+	}{
+		Query: yearContributionsGraphQLQuery,
+		Variables: map[string]string{
+			"login": login,
+			"from":  from,
+			"to":    to,
+		},
+	})
+	if err != nil {
+		return out, fmt.Errorf("encode GitHub GraphQL request: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL()+"/graphql", bytes.NewReader(payload))
+	if err != nil {
+		return out, fmt.Errorf("build GitHub GraphQL request: %w", err)
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", acceptHeader)
+	req.Header.Set("User-Agent", defaultUserAgent)
+	if tok := strings.TrimSpace(token); tok != "" {
+		req.Header.Set("Authorization", "Bearer "+tok)
+	}
+
+	resp, err := c.httpClient().Do(req)
+	if err != nil {
+		return out, fmt.Errorf("GitHub GraphQL request failed: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode >= 400 {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		return out, fmt.Errorf("GitHub GraphQL error %d", resp.StatusCode)
+	}
+
+	var gqlResp struct {
+		Data struct {
+			User *struct {
+				ContributionsCollection struct {
+					ContributionCalendar struct {
+						TotalContributions int `json:"totalContributions"`
+						Weeks              []struct {
+							ContributionDays []struct {
+								Date              string `json:"date"`
+								ContributionCount int    `json:"contributionCount"`
+							} `json:"contributionDays"`
+						} `json:"weeks"`
+					} `json:"contributionCalendar"`
+					CommitContributionsByRepository []struct {
+						Repository struct {
+							NameWithOwner string `json:"nameWithOwner"`
+							IsPrivate     bool   `json:"isPrivate"`
+						} `json:"repository"`
+						Contributions struct {
+							TotalCount int `json:"totalCount"`
+						} `json:"contributions"`
+					} `json:"commitContributionsByRepository"`
+				} `json:"contributionsCollection"`
+			} `json:"user"`
+		} `json:"data"`
+		Errors []struct {
+			Message string `json:"message"`
+		} `json:"errors"`
+	}
+
+	if err := json.NewDecoder(resp.Body).Decode(&gqlResp); err != nil {
+		return out, fmt.Errorf("decode GitHub GraphQL response: %w", err)
+	}
+	if len(gqlResp.Errors) > 0 {
+		return out, fmt.Errorf("GitHub GraphQL error: %s", gqlResp.Errors[0].Message)
+	}
+	if gqlResp.Data.User == nil {
+		return out, fmt.Errorf("GitHub GraphQL user %q not found", login)
+	}
+
+	cc := gqlResp.Data.User.ContributionsCollection
+	out.Total = cc.ContributionCalendar.TotalContributions
+
+	for _, week := range cc.ContributionCalendar.Weeks {
+		for _, d := range week.ContributionDays {
+			if strings.TrimSpace(d.Date) == "" {
+				continue
+			}
+			out.Activity = append(out.Activity, ActivityDay{
+				DayBucket: d.Date,
+				Commits:   d.ContributionCount,
+			})
+		}
+	}
+	sort.Slice(out.Activity, func(i, j int) bool {
+		return out.Activity[i].DayBucket < out.Activity[j].DayBucket
+	})
+
+	for _, r := range cc.CommitContributionsByRepository {
+		if strings.TrimSpace(r.Repository.NameWithOwner) == "" {
+			continue
+		}
+		out.TopRepos = append(out.TopRepos, YearRepoContribution{
+			FullName:  r.Repository.NameWithOwner,
+			Commits:   r.Contributions.TotalCount,
+			IsPrivate: r.Repository.IsPrivate,
+		})
+	}
+	sort.Slice(out.TopRepos, func(i, j int) bool {
+		if out.TopRepos[i].Commits != out.TopRepos[j].Commits {
+			return out.TopRepos[i].Commits > out.TopRepos[j].Commits
+		}
+		return out.TopRepos[i].FullName < out.TopRepos[j].FullName
+	})
+
+	return out, nil
 }
 
 func aggregateEvents(events []ghEvent) []ActivityDay {

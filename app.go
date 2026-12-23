@@ -395,6 +395,15 @@ func (a *App) GetGitHubProfileDetail(profileID int64) (store.GitHubProfileDetail
 	return a.store.GetGitHubProfileDetail(a.ctx, profileID)
 }
 
+func (a *App) FetchGitHubYearActivity(profileID int64, year int) (github.YearActivityPayload, error) {
+	prof, err := a.store.GetGitHubProfile(a.ctx, profileID)
+	if err != nil {
+		return github.YearActivityPayload{}, err
+	}
+	token := a.getGitHubProfileToken(profileID)
+	return a.ghClient().FetchContributionsForYear(a.ctx, prof.Login, token, year)
+}
+
 func (a *App) SetSelfGitHubProfile(profileID int64) error {
 	return a.store.SetSelfGitHubProfile(a.ctx, profileID)
 }
@@ -494,6 +503,18 @@ func (a *App) CancelGitHubDeviceFlow() {
 
 func (a *App) GetDashboard(q analytics.AnalyticsQuery) (analytics.DashboardResponse, error) {
 	return a.analytics.GetDashboard(a.ctx, q)
+}
+
+func (a *App) GetTeamInsights(q analytics.AnalyticsQuery) (analytics.TeamInsights, error) {
+	commits, err := a.store.QueryCommitsWithFiles(a.ctx, q.RepoIDs, q.BranchMode, q.BranchName, q.ExcludeMerges, q.FromUnix, q.ToUnix)
+	if err != nil {
+		return analytics.TeamInsights{}, err
+	}
+	aliases, err := a.store.ListAliasGroups(a.ctx)
+	if err != nil {
+		return analytics.TeamInsights{}, err
+	}
+	return analytics.ComputeTeamInsights(commits, aliases), nil
 }
 
 func (a *App) GetContributorDetail(q analytics.ContributorDetailQuery) (analytics.ContributorDetailResponse, error) {

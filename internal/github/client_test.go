@@ -526,3 +526,118 @@ func TestFetchProfileErrors(t *testing.T) {
 		})
 	}
 }
+
+func TestFetchContributionsForYear(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/graphql" {
+			t.Errorf("unexpected path %q", r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		if r.Method != http.MethodPost {
+			t.Errorf("expected POST, got %s", r.Method)
+		}
+		if got := r.Header.Get("Authorization"); got != "Bearer ghp_year" {
+			t.Errorf("Authorization = %q, want Bearer ghp_year", got)
+		}
+		var reqBody struct {
+			Query     string            `json:"query"`
+			Variables map[string]string `json:"variables"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+			t.Fatalf("decode request: %v", err)
+		}
+		if reqBody.Variables["login"] != "krl76" {
+			t.Errorf("login = %q, want krl76", reqBody.Variables["login"])
+		}
+		if reqBody.Variables["from"] != "2024-01-01T00:00:00Z" || reqBody.Variables["to"] != "2024-12-31T23:59:59Z" {
+			t.Errorf("unexpected date bounds: from=%q to=%q", reqBody.Variables["from"], reqBody.Variables["to"])
+		}
+		if !strings.Contains(reqBody.Query, "commitContributionsByRepository") {
+			t.Errorf("query missing commitContributionsByRepository: %q", reqBody.Query)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"data": {
+				"user": {
+					"contributionsCollection": {
+						"contributionCalendar": {
+							"totalContributions": 15,
+							"weeks": [
+								{
+									"contributionDays": [
+										{"date": "2024-06-02", "contributionCount": 10},
+										{"date": "2024-01-05", "contributionCount": 5}
+									]
+								}
+							]
+						},
+						"commitContributionsByRepository": [
+							{
+								"repository": {"nameWithOwner": "krl76/alpha", "isPrivate": false},
+								"contributions": {"totalCount": 3}
+							},
+							{
+								"repository": {"nameWithOwner": "krl76/secret", "isPrivate": true},
+								"contributions": {"totalCount": 12}
+							}
+						]
+					}
+				}
+			}
+		}`))
+	}))
+	defer srv.Close()
+
+	client := &Client{BaseURL: srv.URL}
+	got, err := client.FetchContributionsForYear(context.Background(), "krl76", "ghp_year", 2024)
+	if err != nil {
+		t.Fatalf("FetchContributionsForYear failed: %v", err)
+	}
+	if got.Year != 2024 || got.Total != 15 {
+		t.Fatalf("unexpected header: year=%d total=%d", got.Year, got.Total)
+	}
+	if len(got.Activity) != 2 || got.Activity[0].DayBucket != "2024-01-05" || got.Activity[1].DayBucket != "2024-06-02" {
+		t.Fatalf("expected ascending activity days, got %+v", got.Activity)
+	}
+	if len(got.TopRepos) != 2 || got.TopRepos[0].FullName != "krl76/secret" || !got.TopRepos[0].IsPrivate || got.TopRepos[0].Commits != 12 {
+		t.Fatalf("expected descending topRepos, got %+v", got.TopRepos)
+	}
+
+	t.Run("errors", func(t *testing.T) {
+		cases := []struct {
+			name    string
+			handler func(w http.ResponseWriter)
+			want    string
+		}{
+			{
+				name:    "http 500",
+				handler: func(w http.ResponseWriter) { http.Error(w, "boom", http.StatusInternalServerError) },
+				want:    "GitHub GraphQL error 500",
+			},
+			{
+				name:    "graphql error",
+				handler: func(w http.ResponseWriter) { _, _ = w.Write([]byte(`{"errors":[{"message":"Forbidden"}]}`)) },
+				want:    "Forbidden",
+			},
+			{
+				name:    "nil user",
+				handler: func(w http.ResponseWriter) { _, _ = w.Write([]byte(`{"data":{"user":null}}`)) },
+				want:    "not found",
+			},
+		}
+		for _, tc := range cases {
+			t.Run(tc.name, func(t *testing.T) {
+				es := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					tc.handler(w)
+				}))
+				defer es.Close()
+				ec := &Client{BaseURL: es.URL}
+				_, err := ec.FetchContributionsForYear(context.Background(), "ghost", "tok", 2024)
+				if err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("got err=%v, want substring %q", err, tc.want)
+				}
+			})
+		}
+	})
+}
