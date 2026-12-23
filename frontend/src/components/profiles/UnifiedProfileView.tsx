@@ -587,7 +587,7 @@ export function UnifiedProfileView() {
           { label: t("publicRepos"), value: formatCount(combinedStats.publicRepos) },
           { label: t("totalStars"), value: formatCount(combinedStats.totalStars) },
           { label: t("followersFollowing").split(" / ")[0], value: formatCount(combinedStats.followers) },
-          { label: t("recentCommitsGithub").replace(" (GitHub)", ""), value: formatCount(combinedStats.recentCommits) },
+          { label: t("recentCommitsGithub").replace(/\s*\(GitHub\)/i, ""), value: formatCount(combinedStats.recentCommits) },
           { label: t("localTrackedCommits"), value: formatCount(combinedStats.localCommits) },
         ].map((kpi) => (
           <div

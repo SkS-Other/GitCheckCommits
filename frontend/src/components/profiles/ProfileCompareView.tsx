@@ -121,6 +121,10 @@ export function ProfileCompareView() {
     );
   }
 
+  const allGitLab = selectedProfiles.every((p) => p.provider === "gitlab");
+  const allGitHub = selectedProfiles.every((p) => p.provider !== "gitlab");
+  const compareProviderLabel = allGitLab ? "GitLab" : allGitHub ? "GitHub" : "Git";
+
   return (
     <div className="space-y-5">
       <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 flex flex-wrap items-center justify-between gap-3">
@@ -129,7 +133,7 @@ export function ProfileCompareView() {
             {selectedProfiles.map((p) => `@${p.login}`).join(" vs ")}
           </h1>
           <p className="text-xs text-[var(--text-muted)]">
-            Side-by-side comparison of {selectedProfiles.length} GitHub profiles
+            Side-by-side comparison of {selectedProfiles.length} {compareProviderLabel} profiles
           </p>
         </div>
 
@@ -213,7 +217,12 @@ export function ProfileCompareView() {
                     </div>
                   </div>
                   <div className="rounded border border-[var(--border-default)] bg-[var(--bg-canvas)]/60 p-2">
-                    <div className="text-[10px] text-[var(--text-muted)]">{t("recentCommitsGithub")}</div>
+                    <div className="text-[10px] text-[var(--text-muted)]">
+                      {t("recentCommitsGithub").replace(
+                        /GitHub/i,
+                        p.provider === "gitlab" ? "GitLab" : "GitHub"
+                      )}
+                    </div>
                     <div className="font-semibold text-sm text-[#58a6ff]">
                       {formatCount(detail?.recentCommits ?? 0)}
                     </div>

@@ -978,6 +978,8 @@ export function ProfileView() {
   }
 
   const displayName = profile.displayName || profile.login;
+  const isGitLab = profile.provider === "gitlab";
+  const providerLabel = isGitLab ? "GitLab" : "GitHub";
   const avatarSrc = avatarDataUrl || profile.avatarUrl;
   const blogHref =
     profile.blog && !/^https?:\/\//i.test(profile.blog) ? `https://${profile.blog}` : profile.blog;
@@ -1262,7 +1264,9 @@ export function ProfileView() {
           </div>
         </div>
         <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5">
-          <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">{t("recentCommitsGithub")}</div>
+          <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">
+            {t("recentCommitsGithub").replace(/GitHub/i, providerLabel)}
+          </div>
           <div className="mt-1 text-xl font-semibold text-[#58a6ff]">{formatCount(detail?.recentCommits ?? 0)}</div>
         </div>
         <div
@@ -1297,7 +1301,7 @@ export function ProfileView() {
                     <button
                       key={year}
                       type="button"
-                      title={isPartial ? t("partialYearTooltip") : undefined}
+                      title={isPartial ? t("partialYearTooltip").replace(/GitHub/i, providerLabel) : undefined}
                       onClick={() => handleSelectYear(year)}
                       className={`px-2 py-0.5 rounded-full border cursor-pointer transition-colors ${
                         selectedYear === year
@@ -1311,7 +1315,7 @@ export function ProfileView() {
                   {((loadingYearKey === activeYearKey && activeYearKey) ||
                     (loadingRangeKey === activeRangeKey && activeRangeKey)) && (
                     <span className="inline-flex items-center gap-1 text-[11px] text-[#58a6ff] ml-1">
-                      <Loader2 className="w-3 h-3 animate-spin" /> {t("loadingYearActivity")}
+                      <Loader2 className="w-3 h-3 animate-spin" /> {t("loadingYearActivity").replace(/GitHub/i, providerLabel)}
                     </span>
                   )}
                 </div>

@@ -447,3 +447,158 @@ func TestFetchContributionsForYear(t *testing.T) {
 		t.Fatalf("unexpected topRepos[1]: %+v", res.TopRepos[1])
 	}
 }
+
+func TestAggregateEventsFiltersAndDedup(t *testing.T) {
+	events := []glEvent{
+		{
+			ActionName: "pushed to",
+			CreatedAt:  "2026-05-10T10:00:00Z",
+			ProjectID:  1,
+			PushData: &glPushData{
+				Action:      "pushed",
+				RefType:     "branch",
+				CommitTo:    "abc123",
+				CommitCount: 3,
+			},
+		},
+		{
+			// Duplicate commit_to SHA should be ignored.
+			ActionName: "pushed to",
+			CreatedAt:  "2026-05-10T10:05:00Z",
+			ProjectID:  1,
+			PushData: &glPushData{
+				Action:      "pushed",
+				RefType:     "branch",
+				CommitTo:    "abc123",
+				CommitCount: 3,
+			},
+		},
+		{
+			// Tag push should be skipped.
+			ActionName: "pushed new",
+			CreatedAt:  "2026-05-10T11:00:00Z",
+			ProjectID:  1,
+			PushData: &glPushData{
+				Action:      "created",
+				RefType:     "tag",
+				CommitTo:    "tag999",
+				CommitCount: 10,
+			},
+		},
+		{
+			// Removed branch event should be skipped.
+			ActionName: "deleted",
+			CreatedAt:  "2026-05-10T12:00:00Z",
+			ProjectID:  1,
+			PushData: &glPushData{
+				Action:      "removed",
+				RefType:     "branch",
+				CommitTo:    "",
+				CommitCount: 5,
+			},
+		},
+		{
+			// Newly created branch pointing to huge history (>50 commits) should be skipped.
+			ActionName: "pushed new",
+			CreatedAt:  "2026-05-10T13:00:00Z",
+			ProjectID:  1,
+			PushData: &glPushData{
+				Action:      "created",
+				RefType:     "branch",
+				CommitTo:    "hugebranch",
+				CommitCount: 36157,
+			},
+		},
+		{
+			// Newly created branch with normal commit count (<=50) should be counted.
+			ActionName: "pushed new",
+			CreatedAt:  "2026-05-10T14:00:00Z",
+			ProjectID:  1,
+			PushData: &glPushData{
+				Action:      "created",
+				RefType:     "branch",
+				CommitTo:    "smallbranch",
+				CommitCount: 4,
+			},
+		},
+	}
+
+	activity, total, projCommits := aggregateEventsWithOptions(events, 2026)
+	if total != 7 {
+		t.Fatalf("total = %d, want 7 (3 unique + 4 small created branch)", total)
+	}
+	if projCommits[1] != 7 {
+		t.Fatalf("projCommits[1] = %d, want 7", projCommits[1])
+	}
+	if len(activity) != 1 || activity[0].DayBucket != "2026-05-10" || activity[0].Commits != 7 {
+		t.Fatalf("unexpected activity: %+v", activity)
+	}
+}
+
+func TestFetchProfilePaginatesEvents(t *testing.T) {
+	var pages []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v4/users":
+			_ = json.NewEncoder(w).Encode([]map[string]any{
+				{"id": 55, "username": "alice", "name": "Alice"},
+			})
+		case "/api/v4/users/55/projects":
+			_ = json.NewEncoder(w).Encode([]any{})
+		case "/api/v4/users/55/events":
+			page := r.URL.Query().Get("page")
+			pages = append(pages, page)
+			if page == "1" {
+				events := make([]map[string]any, 0, 100)
+				for i := 0; i < 100; i++ {
+					events = append(events, map[string]any{
+						"action_name": "pushed to",
+						"created_at":  "2026-06-01T10:00:00Z",
+						"push_data": map[string]any{
+							"commit_count": 1,
+							"commit_to":    fmt.Sprintf("sha-p1-%d", i),
+						},
+					})
+				}
+				_ = json.NewEncoder(w).Encode(events)
+				return
+			}
+			if page == "2" {
+				_ = json.NewEncoder(w).Encode([]map[string]any{
+					{
+						"action_name": "pushed to",
+						"created_at":  "2026-05-01T10:00:00Z",
+						"push_data": map[string]any{
+							"commit_count": 2,
+							"commit_to":    "sha-p2-0",
+						},
+					},
+				})
+				return
+			}
+			t.Errorf("unexpected extra page request: %s", page)
+			_ = json.NewEncoder(w).Encode([]any{})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	client := &Client{HTTPClient: srv.Client()}
+	payload, err := client.FetchProfile(context.Background(), srv.URL, "alice", "")
+	if err != nil {
+		t.Fatalf("FetchProfile failed: %v", err)
+	}
+	if len(pages) != 2 || pages[0] != "1" || pages[1] != "2" {
+		t.Fatalf("expected event pages [1 2], got %v", pages)
+	}
+	if len(payload.Activity) != 2 {
+		t.Fatalf("expected 2 activity days, got %+v", payload.Activity)
+	}
+	if payload.Activity[0].DayBucket != "2026-05-01" || payload.Activity[0].Commits != 2 {
+		t.Fatalf("unexpected activity[0]: %+v", payload.Activity[0])
+	}
+	if payload.Activity[1].DayBucket != "2026-06-01" || payload.Activity[1].Commits != 100 {
+		t.Fatalf("unexpected activity[1]: %+v", payload.Activity[1])
+	}
+}

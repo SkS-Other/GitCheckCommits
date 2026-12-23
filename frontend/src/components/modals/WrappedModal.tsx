@@ -82,6 +82,38 @@ function formatPeakDate(dayBucket: string, locale = "en-US"): string {
   }).format(new Date(Date.UTC(y, m - 1, d)));
 }
 
+function formatStreakPeriod(
+  startMs: number | null,
+  endMs: number | null,
+  locale = "en-US"
+): string {
+  if (startMs === null || endMs === null) return "";
+  const startDate = new Date(startMs);
+  const endDate = new Date(endMs);
+  if (startMs === endMs) {
+    return new Intl.DateTimeFormat(locale, {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      timeZone: "UTC",
+    }).format(startDate);
+  }
+  const sameYear = startDate.getUTCFullYear() === endDate.getUTCFullYear();
+  const startStr = new Intl.DateTimeFormat(
+    locale,
+    sameYear
+      ? { day: "numeric", month: "short", timeZone: "UTC" }
+      : { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" }
+  ).format(startDate);
+  const endStr = new Intl.DateTimeFormat(locale, {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(endDate);
+  return `${startStr} – ${endStr}`;
+}
+
 function heatmapColor(commits: number, maxCommits: number): string {
   if (commits <= 0) return "rgba(255,255,255,0.06)";
   if (maxCommits <= 4) {
@@ -306,11 +338,36 @@ export function WrappedModal({
     activeDayTimestamps.sort((a, b) => a - b);
 
     // Longest break (consecutive 0-commit days between first and last active day)
+    // and exact start/end dates of the longest streak.
     let longestBreak = 0;
-    for (let i = 1; i < activeDayTimestamps.length; i++) {
-      const gapDays = Math.round((activeDayTimestamps[i] - activeDayTimestamps[i - 1]) / DAY_MS) - 1;
-      if (gapDays > longestBreak) longestBreak = gapDays;
+    let longestStreakLen = 0;
+    let longestStreakStartMs: number | null = null;
+    let longestStreakEndMs: number | null = null;
+    let runLen = 0;
+    let runStartMs = 0;
+    for (let i = 0; i < activeDayTimestamps.length; i++) {
+      const ms = activeDayTimestamps[i];
+      if (i > 0) {
+        const gapDays = Math.round((ms - activeDayTimestamps[i - 1]) / DAY_MS) - 1;
+        if (gapDays > longestBreak) longestBreak = gapDays;
+      }
+      if (i > 0 && Math.round((ms - activeDayTimestamps[i - 1]) / DAY_MS) === 1) {
+        runLen += 1;
+      } else {
+        runLen = 1;
+        runStartMs = ms;
+      }
+      if (runLen > longestStreakLen) {
+        longestStreakLen = runLen;
+        longestStreakStartMs = runStartMs;
+        longestStreakEndMs = ms;
+      }
     }
+    const longestStreakPeriod = formatStreakPeriod(
+      longestStreakStartMs,
+      longestStreakEndMs,
+      locale
+    );
 
     const isLeap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
     const daysInYear = isLeap ? 366 : 365;
@@ -402,6 +459,7 @@ export function WrappedModal({
       weekendCommits,
       weekdayCommits,
       longestBreak,
+      longestStreakPeriod,
       maxDayCommits,
       heatmapWeeks,
     };
@@ -940,42 +998,67 @@ export function WrappedModal({
                   {/* Center Metrics */}
                   <div className="grid grid-cols-3 gap-6">
                     <div
-                      className="rounded-2xl border border-white/15 bg-white/[0.05] backdrop-blur-sm p-6 wrapped-pop"
+                      className="rounded-2xl border border-white/15 bg-white/[0.05] backdrop-blur-sm p-6 min-w-0 wrapped-pop"
                       style={{ animationDelay: "120ms" }}
                     >
                       <div className="text-xs uppercase tracking-[0.18em] text-white/60">
                         {t("totalContributions")}
                       </div>
-                      <div className="text-5xl font-bold font-mono mt-2 text-[#56d364] whitespace-nowrap">
+                      <div
+                        className="font-bold font-mono mt-2 text-[#56d364] whitespace-nowrap leading-tight pb-1 pr-1 tabular-nums"
+                        style={{ fontSize: "44px" }}
+                      >
                         {formatCount(animTotalContributions)}
                       </div>
+                      {top3Repos[0] && (
+                        <div
+                          className="text-sm text-white/65 mt-1 truncate font-mono"
+                          title={`${top3Repos[0].displayName} · ${top3Repos[0].metric}`}
+                        >
+                          {top3Repos[0].displayName} · {top3Repos[0].metric}
+                        </div>
+                      )}
                     </div>
 
                     <div
-                      className="rounded-2xl border border-white/15 bg-white/[0.05] backdrop-blur-sm p-6 wrapped-pop"
+                      className="rounded-2xl border border-white/15 bg-white/[0.05] backdrop-blur-sm p-6 min-w-0 wrapped-pop"
                       style={{ animationDelay: "180ms" }}
                     >
                       <div className="text-xs uppercase tracking-[0.18em] text-white/60">
                         {t("peakDayLabel")}
                       </div>
-                      <div className="text-4xl font-bold font-mono mt-2 text-[#79c0ff] whitespace-nowrap">
+                      <div
+                        className="font-bold font-mono mt-2 text-[#79c0ff] whitespace-nowrap leading-tight pb-1 pr-1 tabular-nums"
+                        style={{ fontSize: "44px" }}
+                      >
                         {peakDay ? formatCount(animPeakCommits) : "0"}
                       </div>
-                      <div className="text-sm text-white/65 mt-1">
+                      <div className="text-sm text-white/65 mt-1 truncate">
                         {peakDay ? formatPeakDate(peakDay.date, locale) : "—"}
                       </div>
                     </div>
 
                     <div
-                      className="rounded-2xl border border-white/15 bg-white/[0.05] backdrop-blur-sm p-6 wrapped-pop"
+                      className="rounded-2xl border border-white/15 bg-white/[0.05] backdrop-blur-sm p-6 min-w-0 wrapped-pop"
                       style={{ animationDelay: "240ms" }}
                     >
                       <div className="text-xs uppercase tracking-[0.18em] text-white/60">
                         {t("longestStreakLabel")}
                       </div>
-                      <div className="text-5xl font-bold font-mono mt-2 text-[#d2a8ff] whitespace-nowrap">
+                      <div
+                        className="font-bold font-mono mt-2 text-[#d2a8ff] whitespace-nowrap leading-tight pb-1 pr-1 tabular-nums"
+                        style={{ fontSize: "44px" }}
+                      >
                         {animLongestStreak}d
                       </div>
+                      {yearStats.longestStreakPeriod && (
+                        <div
+                          className="text-sm text-white/65 mt-1 truncate"
+                          title={yearStats.longestStreakPeriod}
+                        >
+                          {yearStats.longestStreakPeriod}
+                        </div>
+                      )}
                     </div>
                   </div>
 

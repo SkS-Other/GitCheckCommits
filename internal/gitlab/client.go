@@ -145,15 +145,25 @@ func (c *Client) FetchProfile(ctx context.Context, baseURL, username, token stri
 		CreatedAt:   parseTimestamp(rawUser.CreatedAt),
 	}
 
-	eventsPath := fmt.Sprintf("/api/v4/users/%d/events?per_page=100", rawUser.ID)
 	var rawEvents []glEvent
-	status, err := c.getJSON(ctx, base, eventsPath, tok, &rawEvents)
-	if err != nil {
-		if status == http.StatusForbidden || status == http.StatusNotFound {
-			out.Activity = []github.ActivityDay{}
-			return out, nil
+	for page := 1; page <= maxEventPagesPerYear; page++ {
+		eventsPath := fmt.Sprintf("/api/v4/users/%d/events?per_page=%d&page=%d", rawUser.ID, eventsPerPage, page)
+		var pageEvents []glEvent
+		status, err := c.getJSON(ctx, base, eventsPath, tok, &pageEvents)
+		if err != nil {
+			if status == http.StatusForbidden || status == http.StatusNotFound {
+				if page == 1 {
+					out.Activity = []github.ActivityDay{}
+					return out, nil
+				}
+				break
+			}
+			return out, err
 		}
-		return out, err
+		rawEvents = append(rawEvents, pageEvents...)
+		if len(pageEvents) < eventsPerPage {
+			break
+		}
 	}
 
 	out.Activity = aggregateEvents(rawEvents)
@@ -198,52 +208,8 @@ func (c *Client) FetchContributionsForYear(ctx context.Context, baseURL, usernam
 		}
 	}
 
-	buckets := make(map[string]*github.ActivityDay)
-	projectCommits := make(map[int64]int)
-	for _, ev := range allEvents {
-		t, err := time.Parse(time.RFC3339, ev.CreatedAt)
-		if err != nil {
-			continue
-		}
-		utc := t.UTC()
-		if utc.Year() != year {
-			continue
-		}
-		day := utc.Format("2006-01-02")
-		action := strings.ToLower(strings.TrimSpace(ev.ActionName))
-
-		switch {
-		case strings.HasPrefix(action, "pushed") || (ev.PushData != nil && ev.PushData.CommitCount > 0):
-			commits := 0
-			if ev.PushData != nil {
-				commits = ev.PushData.CommitCount
-			}
-			if commits == 0 {
-				commits = 1
-			}
-			ensureBucket(buckets, day).Commits += commits
-			out.Total += commits
-			if ev.ProjectID > 0 {
-				projectCommits[ev.ProjectID] += commits
-			}
-		case ev.TargetType == "MergeRequest":
-			ensureBucket(buckets, day).PRs++
-		case ev.TargetType == "Issue":
-			ensureBucket(buckets, day).Issues++
-		}
-	}
-
-	keys := make([]string, 0, len(buckets))
-	for k := range buckets {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-
-	out.Activity = make([]github.ActivityDay, 0, len(keys))
-	for _, k := range keys {
-		out.Activity = append(out.Activity, *buckets[k])
-	}
-
+	var projectCommits map[int64]int
+	out.Activity, out.Total, projectCommits = aggregateEventsWithOptions(allEvents, year)
 	out.TopRepos = c.resolveTopRepos(ctx, base, tok, projectCommits)
 	return out, nil
 }
@@ -426,26 +392,64 @@ func (c *Client) getJSON(ctx context.Context, base, pathWithQuery, token string,
 	return resp.StatusCode, nil
 }
 
+const maxCreatedBranchCommits = 50
+
 func aggregateEvents(events []glEvent) []github.ActivityDay {
+	activity, _, _ := aggregateEventsWithOptions(events, 0)
+	return activity
+}
+
+// aggregateEventsWithOptions aggregates GitLab events into daily activity buckets.
+// When filterYear > 0, only events whose UTC year matches filterYear are included.
+// Push events are filtered to skip tag pushes, branch/tag removals, duplicate commit_to SHAs,
+// and newly created branches that report existing repository history (> maxCreatedBranchCommits).
+func aggregateEventsWithOptions(events []glEvent, filterYear int) ([]github.ActivityDay, int, map[int64]int) {
 	buckets := make(map[string]*github.ActivityDay)
+	projectCommits := make(map[int64]int)
+	seenCommits := make(map[string]struct{})
+	totalCommits := 0
+
 	for _, ev := range events {
 		t, err := time.Parse(time.RFC3339, ev.CreatedAt)
 		if err != nil {
 			continue
 		}
-		day := t.UTC().Format("2006-01-02")
+		utc := t.UTC()
+		if filterYear > 0 && utc.Year() != filterYear {
+			continue
+		}
+		day := utc.Format("2006-01-02")
 		action := strings.ToLower(strings.TrimSpace(ev.ActionName))
 
 		switch {
 		case strings.HasPrefix(action, "pushed") || (ev.PushData != nil && ev.PushData.CommitCount > 0):
 			commits := 0
 			if ev.PushData != nil {
+				pushAction := strings.ToLower(strings.TrimSpace(ev.PushData.Action))
+				refType := strings.ToLower(strings.TrimSpace(ev.PushData.RefType))
+				if pushAction == "removed" || refType == "tag" {
+					continue
+				}
+				commitTo := strings.TrimSpace(ev.PushData.CommitTo)
+				if commitTo != "" {
+					if _, dup := seenCommits[commitTo]; dup {
+						continue
+					}
+					seenCommits[commitTo] = struct{}{}
+				}
+				if pushAction == "created" && ev.PushData.CommitCount > maxCreatedBranchCommits {
+					continue
+				}
 				commits = ev.PushData.CommitCount
 			}
 			if commits == 0 {
 				commits = 1
 			}
 			ensureBucket(buckets, day).Commits += commits
+			totalCommits += commits
+			if ev.ProjectID > 0 {
+				projectCommits[ev.ProjectID] += commits
+			}
 		case ev.TargetType == "MergeRequest":
 			ensureBucket(buckets, day).PRs++
 		case ev.TargetType == "Issue":
@@ -463,7 +467,7 @@ func aggregateEvents(events []glEvent) []github.ActivityDay {
 	for _, k := range keys {
 		out = append(out, *buckets[k])
 	}
-	return out
+	return out, totalCommits, projectCommits
 }
 
 func ensureBucket(buckets map[string]*github.ActivityDay, day string) *github.ActivityDay {
@@ -526,5 +530,8 @@ type glEvent struct {
 }
 
 type glPushData struct {
-	CommitCount int `json:"commit_count"`
+	CommitCount int    `json:"commit_count"`
+	Action      string `json:"action"`
+	RefType     string `json:"ref_type"`
+	CommitTo    string `json:"commit_to"`
 }
