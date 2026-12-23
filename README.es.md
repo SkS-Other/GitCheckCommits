@@ -56,14 +56,14 @@ Construida con **Go + Wails v2** sobre el WebView nativo (**WebView2** en Window
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/profile-heatmap.jpg" width="49%" alt="Vista de perfil de GitHub en GitCheckCommits con mapa de calor de 365 días por GraphQL, filtro por año, rachas y grupos de repositorios" />
-  <img src="docs/screenshots/team-insights.jpg" width="49%" alt="Panel Team Insights de GitCheckCommits con mapa de calor 7x24, Bus Factor, code churn, hotspots y matriz de propiedad de código" />
+  <img src="docs/screenshots/profile-heatmap.png" width="49%" alt="Vista de perfil de GitHub en GitCheckCommits con mapa de calor de 365 días por GraphQL, filtro por año, rachas y grupos de repositorios" />
+  <img src="docs/screenshots/team-insights.png" width="49%" alt="Panel Team Insights de GitCheckCommits con mapa de calor 7x24, Bus Factor, code churn, hotspots y matriz de propiedad de código" />
   <br />
   <em>Perfil de GitHub y mapa de calor de 365 días &nbsp;•&nbsp; Team Insights (mapa 7×24, Bus Factor, churn, hotspots y propiedad)</em>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/wrapped-poster.jpg" width="760" alt="Póster GitHub Wrapped 2026 generado por GitCheckCommits con contribuciones, día pico, racha, lenguajes y repositorios principales" />
+  <img src="docs/screenshots/wrapped-poster.png" width="760" alt="Póster GitHub Wrapped 2026 generado por GitCheckCommits con contribuciones, día pico, racha, lenguajes y repositorios principales" />
   <br />
   <em>Carrusel GitHub Wrapped de 4 diapositivas — animaciones fluidas, ocultar repos privados, PNG 2x, collage vertical y exportación de 4 PNG</em>
 </p>

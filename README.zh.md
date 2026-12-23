@@ -56,14 +56,14 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/profile-heatmap.jpg" width="49%" alt="GitCheckCommits GitHub 主页视图：365 天 GraphQL 贡献热力图、年份筛选、连续提交与侧边栏仓库分组" />
-  <img src="docs/screenshots/team-insights.jpg" width="49%" alt="GitCheckCommits 团队洞察面板：7x24 热力图、Bus Factor、代码变动率、热点文件与目录归属矩阵" />
+  <img src="docs/screenshots/profile-heatmap.png" width="49%" alt="GitCheckCommits GitHub 主页视图：365 天 GraphQL 贡献热力图、年份筛选、连续提交与侧边栏仓库分组" />
+  <img src="docs/screenshots/team-insights.png" width="49%" alt="GitCheckCommits 团队洞察面板：7x24 热力图、Bus Factor、代码变动率、热点文件与目录归属矩阵" />
   <br />
   <em>GitHub 主页与 365 天贡献热力图（含仓库分组） &nbsp;•&nbsp; 团队洞察（7×24 热力图、Bus Factor、变动率、热点与代码归属）</em>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/wrapped-poster.jpg" width="760" alt="GitCheckCommits 生成的 GitHub Wrapped 2026 年度回顾海报：提交数、峰值日、最长连续、热门语言与仓库" />
+  <img src="docs/screenshots/wrapped-poster.png" width="760" alt="GitCheckCommits 生成的 GitHub Wrapped 2026 年度回顾海报：提交数、峰值日、最长连续、热门语言与仓库" />
   <br />
   <em>GitHub Wrapped 4 页海报轮播 — 丝滑动画、隐藏私有仓库、导出 2x PNG、长图拼图与一键导出 4 张图片</em>
 </p>

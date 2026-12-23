@@ -59,14 +59,14 @@
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/profile-heatmap.jpg" width="49%" alt="Профиль GitHub в GitCheckCommits с 365-дневным heatmap контрибуций через GraphQL, фильтром по годам, сериями и группами репозиториев" />
-  <img src="docs/screenshots/team-insights.jpg" width="49%" alt="Панель Team Insights в GitCheckCommits: тепловая карта 7x24, Bus Factor, churn ratio, горячие файлы и матрица владения кодом" />
+  <img src="docs/screenshots/profile-heatmap.png" width="49%" alt="Профиль GitHub в GitCheckCommits с 365-дневным heatmap контрибуций через GraphQL, фильтром по годам, сериями и группами репозиториев" />
+  <img src="docs/screenshots/team-insights.png" width="49%" alt="Панель Team Insights в GitCheckCommits: тепловая карта 7x24, Bus Factor, churn ratio, горячие файлы и матрица владения кодом" />
   <br />
   <em>Профиль GitHub и 365-дневный heatmap (с группами репо в сайдбаре) &nbsp;•&nbsp; Team Insights (карта 7×24, Bus Factor, churn, hotspots и владение кодом)</em>
 </p>
 
 <p align="center">
-  <img src="docs/screenshots/wrapped-poster.jpg" width="760" alt="Постер GitHub Wrapped 2026 в GitCheckCommits с итогами года, пиковым днём, серией, топ-языками и топ-репозиториями" />
+  <img src="docs/screenshots/wrapped-poster.png" width="760" alt="Постер GitHub Wrapped 2026 в GitCheckCommits с итогами года, пиковым днём, серией, топ-языками и топ-репозиториями" />
   <br />
   <em>Карусель постеров GitHub Wrapped (4 слайда) — плавные анимации, скрытие приватных репо, экспорт PNG 2x, вертикальный коллаж и выгрузка всех 4 слайдов</em>
 </p>
