@@ -358,9 +358,18 @@ export function WrappedModal({
       const dataUrl = await toPng(posterRef.current, {
         width: 1200,
         height: 675,
+        canvasWidth: 2400,
+        canvasHeight: 1350,
         pixelRatio: 2,
         backgroundColor: "#0b1020",
         skipFonts: true,
+        style: {
+          transform: "none",
+          margin: "0",
+          maxWidth: "none",
+          width: "1200px",
+          height: "675px",
+        },
         onImageErrorHandler: () => true,
       });
       const slug = SLIDE_SLUGS[slideIndex];
