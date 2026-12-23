@@ -18,6 +18,7 @@ import type {
   Repository,
   SyncProgress,
   TeamInsights,
+  UnifiedProfile,
   UpdateInfo,
   UpdateProgress,
   Workspace,
@@ -104,6 +105,10 @@ export const api = {
     b.SetSelfGitHubProfile(profileId) as Promise<void>,
   removeGitHubProfile: (profileId: number) =>
     b.RemoveGitHubProfile(profileId) as Promise<void>,
+  listUnifiedProfiles: () => b.ListUnifiedProfiles() as Promise<UnifiedProfile[]>,
+  createUnifiedProfile: (displayName: string, memberIds: number[]) =>
+    b.CreateUnifiedProfile(displayName, memberIds) as Promise<UnifiedProfile>,
+  deleteUnifiedProfile: (id: number) => b.DeleteUnifiedProfile(id) as Promise<void>,
   startGitHubDeviceFlow: () => b.StartGitHubDeviceFlow() as Promise<DeviceCodeResponse>,
   completeGitHubDeviceFlow: (deviceCode: string, intervalSec: number) =>
     b.CompleteGitHubDeviceFlow(deviceCode, intervalSec) as Promise<GitHubProfile>,

@@ -14,6 +14,7 @@ import { ContributorGrid } from "./components/dashboard/ContributorGrid";
 import { ContributorDrawer } from "./components/drilldown/ContributorDrawer";
 import { ProfileView } from "./components/profiles/ProfileView";
 import { ProfileCompareView } from "./components/profiles/ProfileCompareView";
+import { UnifiedProfileView } from "./components/profiles/UnifiedProfileView";
 import { AddRemoteModal } from "./components/modals/AddRemoteModal";
 import { AddProfileModal } from "./components/modals/AddProfileModal";
 import { AliasManagerModal } from "./components/modals/AliasManagerModal";
@@ -232,6 +233,8 @@ export function App() {
           <ProfileView />
         ) : viewMode === "compare-profiles" ? (
           <ProfileCompareView />
+        ) : viewMode === "unified-profile" ? (
+          <UnifiedProfileView />
         ) : repos.length === 0 || selectedRepoIds.length === 0 ? (
           <div className="h-full flex flex-col items-center justify-center text-center max-w-md mx-auto space-y-3">
             <FolderGit2 className="w-12 h-12 text-[var(--text-muted)]" />

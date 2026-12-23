@@ -16,6 +16,7 @@ import type {
   RepoGroup,
   Repository,
   SyncProgress,
+  UnifiedProfile,
   UpdateInfo,
   UpdateProgress,
   ViewMode,
@@ -33,6 +34,8 @@ interface AppStoreState {
   selectedRepoIds: number[];
   profiles: GitHubProfile[];
   selectedProfileIds: number[];
+  unifiedProfiles: UnifiedProfile[];
+  activeUnifiedProfileId: number | null;
   profileDetails: Record<number, GitHubProfileDetail>;
   syncingProfileIds: Record<number, boolean>;
   deviceFlow: DeviceCodeResponse | null;
@@ -94,6 +97,9 @@ interface AppStoreState {
   cancelGitHubDeviceFlow: () => void;
   selectOnlyProfile: (id: number) => void;
   toggleProfileSelection: (id: number) => void;
+  createUnifiedProfile: (displayName: string, memberIds: number[]) => Promise<UnifiedProfile | null>;
+  deleteUnifiedProfile: (id: number) => Promise<void>;
+  selectUnifiedProfile: (id: number) => void;
   setBranchFilter: (mode: BranchMode, name?: string) => void;
   setPeriodPreset: (preset: PeriodPreset) => void;
   setBrushRange: (fromUnix: number | null, toUnix: number | null) => void;
@@ -160,6 +166,8 @@ export const useAppStore = create<AppStoreState>((set, get) => {
   selectedRepoIds: [],
   profiles: [],
   selectedProfileIds: [],
+  unifiedProfiles: [],
+  activeUnifiedProfileId: null,
   profileDetails: {},
   syncingProfileIds: {},
   deviceFlow: null,
@@ -218,7 +226,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
 
   loadInitial: async () => {
     try {
-      const [gitStatus, settings, repos, repoGroups, workspaces, aliases, noiseRules, profiles, appVersion] = await Promise.all([
+      const [gitStatus, settings, repos, repoGroups, workspaces, aliases, noiseRules, profiles, unifiedProfiles, appVersion] = await Promise.all([
         api.checkGitAvailable(),
         api.getSettings(),
         api.listRepos(),
@@ -227,6 +235,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
         api.listAliases(),
         api.listNoiseRules(),
         api.listGitHubProfiles(),
+        api.listUnifiedProfiles().catch(() => []),
         api.getAppVersion().catch(() => "dev"),
       ]);
       get().applyTheme(settings.theme, settings.customTheme);
@@ -243,6 +252,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
         aliases,
         noiseRules,
         profiles,
+        unifiedProfiles,
         appVersion,
       });
       if (selected.length > 0) {
@@ -258,12 +268,13 @@ export const useAppStore = create<AppStoreState>((set, get) => {
 
   refreshRepos: async () => {
     try {
-      const [repos, repoGroups, workspaces, aliases, profiles] = await Promise.all([
+      const [repos, repoGroups, workspaces, aliases, profiles, unifiedProfiles] = await Promise.all([
         api.listRepos(),
         api.listRepoGroups(),
         api.listWorkspaces(),
         api.listAliases(),
         api.listGitHubProfiles(),
+        api.listUnifiedProfiles().catch(() => []),
       ]);
       const validIds = new Set(repos.map((r) => r.id));
       let selected = get().selectedRepoIds.filter((id) => validIds.has(id));
@@ -279,6 +290,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
         workspaces,
         aliases,
         profiles,
+        unifiedProfiles,
         selectedRepoIds: selected,
         branches,
         metric: commitsOnly && state.metric !== "commits" ? "commits" : state.metric,
@@ -646,7 +658,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
   },
 
   selectOnlyProfile: (id) => {
-    set({ selectedProfileIds: [id], viewMode: "profile" });
+    set({ selectedProfileIds: [id], activeUnifiedProfileId: null, viewMode: "profile" });
     if (!get().profileDetails[id]) {
       void api
         .getGitHubProfileDetail(id)
@@ -664,7 +676,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     const next = cur.includes(id) ? cur.filter((pid) => pid !== id) : [...cur, id];
     const nextViewMode: ViewMode =
       next.length === 0 ? "dashboard" : next.length === 1 ? "profile" : "compare-profiles";
-    set({ selectedProfileIds: next, viewMode: nextViewMode });
+    set({ selectedProfileIds: next, activeUnifiedProfileId: null, viewMode: nextViewMode });
     const cache = get().profileDetails;
     for (const pid of next) {
       if (!cache[pid]) {
@@ -673,6 +685,54 @@ export const useAppStore = create<AppStoreState>((set, get) => {
           .then((detail) => {
             set((state) => ({
               profileDetails: { ...state.profileDetails, [pid]: detail },
+            }));
+          })
+          .catch((err) => set({ toast: String(err) }));
+      }
+    }
+  },
+
+  createUnifiedProfile: async (displayName, memberIds) => {
+    const trimmed = displayName.trim();
+    if (!trimmed || memberIds.length < 2) return null;
+    try {
+      const created = await api.createUnifiedProfile(trimmed, memberIds);
+      const unifiedProfiles = await api.listUnifiedProfiles().catch(() => []);
+      set({ unifiedProfiles });
+      get().selectUnifiedProfile(created.id);
+      return created;
+    } catch (err) {
+      set({ toast: String(err) });
+      return null;
+    }
+  },
+
+  deleteUnifiedProfile: async (id) => {
+    try {
+      await api.deleteUnifiedProfile(id);
+      const wasActive = get().activeUnifiedProfileId === id && get().viewMode === "unified-profile";
+      if (wasActive) {
+        set({ activeUnifiedProfileId: null, viewMode: "dashboard" });
+      }
+      const unifiedProfiles = await api.listUnifiedProfiles().catch(() => []);
+      set({ unifiedProfiles });
+    } catch (err) {
+      set({ toast: String(err) });
+    }
+  },
+
+  selectUnifiedProfile: (id) => {
+    const unified = get().unifiedProfiles.find((u) => u.id === id);
+    set({ activeUnifiedProfileId: id, viewMode: "unified-profile" });
+    if (!unified) return;
+    const cache = get().profileDetails;
+    for (const memberId of unified.memberIds) {
+      if (!cache[memberId]) {
+        void api
+          .getGitHubProfileDetail(memberId)
+          .then((detail) => {
+            set((state) => ({
+              profileDetails: { ...state.profileDetails, [memberId]: detail },
             }));
           })
           .catch((err) => set({ toast: String(err) }));

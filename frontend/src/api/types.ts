@@ -239,7 +239,15 @@ export interface UpdateProgress {
   message: string;
 }
 
-export type ViewMode = "dashboard" | "profile" | "compare-profiles";
+export type ViewMode = "dashboard" | "profile" | "compare-profiles" | "unified-profile";
+
+export interface UnifiedProfile {
+  id: number;
+  displayName: string;
+  avatarUrl: string;
+  memberIds: number[];
+  createdAt: number;
+}
 
 export interface GitHubProfile {
   id: number;

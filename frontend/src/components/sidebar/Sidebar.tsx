@@ -84,6 +84,10 @@ export function Sidebar({
   const [renamingGroupId, setRenamingGroupId] = useState<number | null>(null);
   const [renameDraft, setRenameDraft] = useState("");
 
+  // Combine unified profile inline state
+  const [combiningProfiles, setCombiningProfiles] = useState(false);
+  const [unifiedNameDraft, setUnifiedNameDraft] = useState("");
+
   // Drag & drop state
   const dragRef = useRef<DragPayload | null>(null);
   const [draggingId, setDraggingId] = useState<DragPayload | null>(null);
@@ -102,6 +106,9 @@ export function Sidebar({
     selectedRepoIds,
     profiles,
     selectedProfileIds,
+    unifiedProfiles,
+    activeUnifiedProfileId,
+    viewMode,
     syncingProfileIds,
     workspaces,
     aliases,
@@ -122,6 +129,9 @@ export function Sidebar({
     setSelfGitHubProfile,
     selectOnlyProfile,
     toggleProfileSelection,
+    createUnifiedProfile,
+    deleteUnifiedProfile,
+    selectUnifiedProfile,
     refreshRepos,
     refreshDashboard,
     setToast,
@@ -232,6 +242,17 @@ export function Sidebar({
     setRenameDraft("");
     if (!trimmed || trimmed === group.name) return;
     await updateRepoGroup(group.id, { name: trimmed });
+  };
+
+  const handleCombineProfiles = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = unifiedNameDraft.trim();
+    if (!trimmed || selectedProfileIds.length < 2) return;
+    const created = await createUnifiedProfile(trimmed, selectedProfileIds);
+    if (created) {
+      setUnifiedNameDraft("");
+      setCombiningProfiles(false);
+    }
   };
 
   const showRepoSearch = repos.length >= 4;
@@ -945,11 +966,26 @@ export function Sidebar({
         <div className="pt-3 mt-2 border-t border-[var(--border-default)] space-y-1">
           <div className="px-1 text-[11px] uppercase tracking-wider text-[var(--text-muted)] flex items-center justify-between gap-1">
             <span className="truncate">{t("profiles")} ({profiles.length})</span>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex items-center gap-1 shrink-0">
               {selectedProfileIds.length >= 2 && (
-                <span className="px-1.5 py-0.5 text-[9px] font-semibold rounded-full bg-[#1f6feb]/20 text-[#58a6ff] border border-[#1f6feb]/40">
-                  {t("compare")}
-                </span>
+                <>
+                  <span className="px-1.5 py-0.5 text-[9px] font-semibold rounded-full bg-[#1f6feb]/20 text-[#58a6ff] border border-[#1f6feb]/40">
+                    {t("compare")}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCombiningProfiles((v) => !v);
+                      if (!unifiedNameDraft) {
+                        const first = profiles.find((p) => p.id === selectedProfileIds[0]);
+                        setUnifiedNameDraft(first ? first.displayName || first.login : "");
+                      }
+                    }}
+                    className="px-1.5 py-0.5 text-[9px] font-semibold rounded-full bg-gradient-to-r from-[#1f6feb]/25 to-[#fc6d26]/25 text-[var(--text-primary)] border border-[#58a6ff]/40 hover:border-[#58a6ff] cursor-pointer"
+                  >
+                    {t("combineProfiles")}
+                  </button>
+                </>
               )}
               <button
                 type="button"
@@ -962,6 +998,108 @@ export function Sidebar({
               </button>
             </div>
           </div>
+
+          {combiningProfiles && selectedProfileIds.length >= 2 && (
+            <form
+              onSubmit={(e) => void handleCombineProfiles(e)}
+              className="px-1 py-1.5 space-y-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)]/60"
+            >
+              <input
+                type="text"
+                value={unifiedNameDraft}
+                onChange={(e) => setUnifiedNameDraft(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Escape") {
+                    setCombiningProfiles(false);
+                    setUnifiedNameDraft("");
+                  }
+                }}
+                placeholder={t("unifiedNamePlaceholder")}
+                autoFocus
+                className="w-full text-xs px-2 py-1 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+              />
+              <div className="flex items-center justify-end gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCombiningProfiles(false);
+                    setUnifiedNameDraft("");
+                  }}
+                  className="text-[10px] px-2 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                >
+                  {t("cancel")}
+                </button>
+                <button
+                  type="submit"
+                  disabled={!unifiedNameDraft.trim()}
+                  className="text-[10px] px-2 py-0.5 rounded bg-[#238636] text-white disabled:opacity-50"
+                >
+                  {t("save")}
+                </button>
+              </div>
+            </form>
+          )}
+
+          {unifiedProfiles.length > 0 && (
+            <div className="space-y-0.5 pb-1 mb-1 border-b border-[var(--border-default)]/50">
+              {unifiedProfiles.map((u) => {
+                const isActive = viewMode === "unified-profile" && activeUnifiedProfileId === u.id;
+                const memberProfiles = u.memberIds
+                  .map((id) => profiles.find((p) => p.id === id))
+                  .filter((p): p is NonNullable<typeof p> => Boolean(p));
+                const hasGH = memberProfiles.some((p) => p.provider !== "gitlab");
+                const hasGL = memberProfiles.some((p) => p.provider === "gitlab");
+                const badgeText = hasGH && hasGL ? "GH+GL" : t("unifiedBadge");
+                return (
+                  <div
+                    key={u.id}
+                    data-testid={`unified-profile-row-${u.id}`}
+                    className={`group rounded-md px-2 py-1.5 border ${
+                      isActive
+                        ? "border-[#58a6ff]/70 bg-gradient-to-r from-[#1f6feb]/15 to-[#fc6d26]/10"
+                        : "border-transparent hover:bg-[var(--bg-elevated)]/60"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => selectUnifiedProfile(u.id)}
+                        className="min-w-0 flex-1 flex items-center gap-2 text-left cursor-pointer"
+                      >
+                        {u.avatarUrl ? (
+                          <img
+                            src={u.avatarUrl}
+                            alt={u.displayName}
+                            className="w-5 h-5 rounded-full object-cover border border-[var(--border-default)] shrink-0"
+                          />
+                        ) : (
+                          <div className="w-5 h-5 rounded-full bg-gradient-to-br from-[#1f6feb]/30 to-[#fc6d26]/30 text-[var(--text-primary)] flex items-center justify-center text-[9px] font-semibold shrink-0">
+                            {getInitials(u.displayName)}
+                          </div>
+                        )}
+                        <span className="text-xs font-semibold truncate">{u.displayName}</span>
+                        <span className="px-1 py-0.2 text-[8px] font-bold uppercase rounded bg-gradient-to-r from-[#1f6feb]/25 to-[#fc6d26]/25 text-[var(--text-primary)] border border-[#58a6ff]/40 shrink-0">
+                          {badgeText}
+                        </span>
+                        <span className="text-[10px] text-[var(--text-muted)] shrink-0">
+                          ({u.memberIds.length})
+                        </span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void deleteUnifiedProfile(u.id)}
+                        title={t("deleteUnified")}
+                        aria-label={t("deleteUnified")}
+                        className="opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 text-[var(--text-muted)] hover:text-[#f85149] shrink-0"
+                      >
+                        <Trash2 className="w-3 h-3" />
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
 
           {profiles.length === 0 && (
             <button
