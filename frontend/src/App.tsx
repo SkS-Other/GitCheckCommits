@@ -3,10 +3,11 @@ import type * as echarts from "echarts";
 import { AlertTriangle, FolderGit2 } from "lucide-react";
 import { api } from "./api/client";
 import { useT } from "./i18n";
-import { useAppStore } from "./store/useAppStore";
+import { useAppStore, isCommitsOnlySelection } from "./store/useAppStore";
 import { Sidebar } from "./components/sidebar/Sidebar";
 import { FilterHeader } from "./components/dashboard/FilterHeader";
 import { OverviewCard } from "./components/dashboard/OverviewCard";
+import { TeamInsightsPanel } from "./components/dashboard/TeamInsightsPanel";
 import { ContributorGrid } from "./components/dashboard/ContributorGrid";
 import { ContributorDrawer } from "./components/drilldown/ContributorDrawer";
 import { ProfileView } from "./components/profiles/ProfileView";
@@ -27,6 +28,7 @@ export function App() {
     settings,
     repos,
     selectedRepoIds,
+    dashboard,
     viewMode,
     toast,
     updateInfo,
@@ -170,6 +172,7 @@ export function App() {
           <div ref={dashboardRef} className="space-y-5">
             <FilterHeader onOpenExport={() => setExportOpen(true)} onOpenNoise={() => setNoiseOpen(true)} />
             <OverviewCard onChartInstance={(inst) => (overviewChartRef.current = inst)} />
+            {dashboard && !isCommitsOnlySelection(repos, selectedRepoIds) && <TeamInsightsPanel />}
             <ContributorGrid onOpenAliases={() => setAliasesOpen(true)} />
           </div>
         )}

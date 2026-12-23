@@ -10,20 +10,23 @@ import {
   Image as ImageIcon,
   KeyRound,
   Link as LinkIcon,
+  Loader2,
   Lock,
   MapPin,
   RefreshCw,
   Search,
+  Sparkles,
   Star,
   Trash2,
   X,
 } from "lucide-react";
 import { api } from "../../api/client";
-import type { GitHubProfileActivity, GitHubProfileRepo } from "../../api/types";
+import type { GitHubProfileActivity, GitHubProfileRepo, YearActivityPayload } from "../../api/types";
 import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { formatCount, formatRelativeSync, formatShortDate, getInitials } from "../../utils/format";
 import { EChartBox } from "../charts/EChartBox";
+import { WrappedModal } from "../modals/WrappedModal";
 import { DeviceFlowCard } from "./DeviceFlowCard";
 
 type OwnershipFilter = "all" | "mine" | "other";
@@ -229,12 +232,18 @@ export function ProfileView() {
   const [tokenDraft, setTokenDraft] = useState("");
   const [savingToken, setSavingToken] = useState(false);
   const [exportingPng, setExportingPng] = useState(false);
+  const [yearCache, setYearCache] = useState<Record<string, YearActivityPayload>>({});
+  const [loadingYearKey, setLoadingYearKey] = useState<string | null>(null);
+  const [wrappedOpen, setWrappedOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
 
   const activeProfileId = selectedProfileIds[0];
   const profile = profiles.find((p) => p.id === activeProfileId);
   const detail = profile ? profileDetails[profile.id] : undefined;
   const syncing = profile ? Boolean(syncingProfileIds[profile.id]) : false;
+
+  const activeYearKey = profile && selectedYear !== "all" ? `${profile.id}:${selectedYear}` : null;
+  const activeYearData = activeYearKey ? yearCache[activeYearKey] : undefined;
 
   const availableYears = useMemo(() => {
     const counts = new Map<string, Set<string>>();
@@ -249,12 +258,27 @@ export function ProfileView() {
         set.add(item.dayBucket);
       }
     }
-    return Array.from(counts.entries())
-      .map(([year, days]) => ({ year, dayCount: days.size, isPartial: days.size < 15 }))
+    const currentYr = new Date().getUTCFullYear();
+    const yearSet = new Set<string>([
+      String(currentYr),
+      String(currentYr - 1),
+      String(currentYr - 2),
+      ...counts.keys(),
+    ]);
+    return Array.from(yearSet)
+      .map((year) => {
+        const dayCount = counts.get(year)?.size ?? 0;
+        const cached = profile ? yearCache[`${profile.id}:${year}`] : undefined;
+        const isPartial = !profile?.hasToken && !cached && dayCount > 0 && dayCount < 15;
+        return { year, dayCount, isPartial };
+      })
       .sort((a, b) => b.year.localeCompare(a.year));
-  }, [detail?.activity]);
+  }, [detail?.activity, profile, yearCache]);
 
   const filteredActivity = useMemo(() => {
+    if (selectedYear !== "all" && activeYearData) {
+      return activeYearData.activity;
+    }
     const items = detail?.activity ?? [];
     return items.filter((item) => {
       if (selectedYear !== "all" && !item.dayBucket.startsWith(`${selectedYear}-`)) {
@@ -264,15 +288,16 @@ export function ProfileView() {
       if (dateTo && item.dayBucket > dateTo) return false;
       return true;
     });
-  }, [detail?.activity, selectedYear, dateFrom, dateTo]);
+  }, [detail?.activity, activeYearData, selectedYear, dateFrom, dateTo]);
 
   const commitsByDay = useMemo(() => {
     const map = new Map<string, number>();
-    for (const item of detail?.activity ?? []) {
+    const source = selectedYear !== "all" && activeYearData ? activeYearData.activity : (detail?.activity ?? []);
+    for (const item of source) {
       map.set(item.dayBucket, (map.get(item.dayBucket) ?? 0) + item.commits);
     }
     return map;
-  }, [detail?.activity]);
+  }, [detail?.activity, activeYearData, selectedYear]);
 
   const reposByPushedDay = useMemo(() => {
     const map = new Map<string, GitHubProfileRepo[]>();
@@ -456,6 +481,28 @@ export function ProfileView() {
     }
   };
 
+  const handleSelectYear = (year: string) => {
+    setSelectedYear(year);
+    setDateFrom("");
+    setDateTo("");
+    setSelectedDay(null);
+    if (year === "all" || !profile || !profile.hasToken) return;
+    const key = `${profile.id}:${year}`;
+    if (yearCache[key]) return;
+    setLoadingYearKey(key);
+    void api
+      .fetchGitHubYearActivity(profile.id, Number(year))
+      .then((payload) => {
+        setYearCache((prev) => ({ ...prev, [key]: payload }));
+      })
+      .catch((err) => {
+        setToast(String(err));
+      })
+      .finally(() => {
+        setLoadingYearKey((curr) => (curr === key ? null : curr));
+      });
+  };
+
   const handleExportPng = async () => {
     if (!profile || !profileRef.current) return;
     setExportingPng(true);
@@ -602,6 +649,13 @@ export function ProfileView() {
             </button>
             <button
               type="button"
+              onClick={() => setWrappedOpen(true)}
+              className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md border border-[#8957e5]/60 bg-[#8957e5]/15 text-[#d2a8ff] hover:bg-[#8957e5]/25 cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" /> {t("wrappedBtn")}
+            </button>
+            <button
+              type="button"
               onClick={() => void handleExportPng()}
               disabled={exportingPng}
               className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-elevated)] hover:border-[#58a6ff] disabled:opacity-60 cursor-pointer"
@@ -673,9 +727,21 @@ export function ProfileView() {
       {deviceFlow && <DeviceFlowCard />}
 
       {profile.lastError && (
-        <div className="rounded-lg border border-[#f85149]/60 bg-[#f85149]/10 px-4 py-3 flex items-center gap-2 text-xs text-[#f85149]">
-          <AlertTriangle className="w-4 h-4 shrink-0" />
-          <span>{profile.lastError}</span>
+        <div className="rounded-lg border border-[#f85149]/60 bg-[#f85149]/10 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-[#f85149]">
+          <div className="flex items-center gap-2 min-w-0">
+            <AlertTriangle className="w-4 h-4 shrink-0" />
+            <span>{profile.lastError}</span>
+          </div>
+          {/401|invalid|expired/i.test(profile.lastError) && (
+            <button
+              type="button"
+              disabled={deviceFlowBusy}
+              onClick={() => void startGitHubDeviceFlow()}
+              className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-[#238636] text-white hover:bg-[#238636]/90 disabled:opacity-50 shrink-0 cursor-pointer"
+            >
+              <Github className="w-3.5 h-3.5" /> {t("signInWithGitHub")}
+            </button>
+          )}
         </div>
       )}
 
@@ -714,15 +780,11 @@ export function ProfileView() {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-sm font-semibold">{t("recentActivity")}</h2>
-              {detail && detail.activity.length > 0 && (
+              {detail && (
                 <div className="flex flex-wrap items-center gap-1 text-[11px]">
                   <button
                     type="button"
-                    onClick={() => {
-                      setSelectedYear("all");
-                      setDateFrom("");
-                      setDateTo("");
-                    }}
+                    onClick={() => handleSelectYear("all")}
                     className={`px-2 py-0.5 rounded-full border cursor-pointer transition-colors ${
                       selectedYear === "all" && !dateFrom && !dateTo
                         ? "border-[#1f6feb] bg-[#1f6feb]/20 text-[#58a6ff]"
@@ -735,16 +797,8 @@ export function ProfileView() {
                     <button
                       key={year}
                       type="button"
-                      title={
-                        isPartial
-                          ? t("partialYearTooltip")
-                          : undefined
-                      }
-                      onClick={() => {
-                        setSelectedYear(year);
-                        setDateFrom("");
-                        setDateTo("");
-                      }}
+                      title={isPartial ? t("partialYearTooltip") : undefined}
+                      onClick={() => handleSelectYear(year)}
                       className={`px-2 py-0.5 rounded-full border cursor-pointer transition-colors ${
                         selectedYear === year
                           ? "border-[#1f6feb] bg-[#1f6feb]/20 text-[#58a6ff]"
@@ -754,6 +808,11 @@ export function ProfileView() {
                       {isPartial ? `${year}*` : year}
                     </button>
                   ))}
+                  {loadingYearKey === activeYearKey && activeYearKey && (
+                    <span className="inline-flex items-center gap-1 text-[11px] text-[#58a6ff] ml-1">
+                      <Loader2 className="w-3 h-3 animate-spin" /> {t("loadingYearActivity")}
+                    </span>
+                  )}
                 </div>
               )}
             </div>
@@ -867,6 +926,36 @@ export function ProfileView() {
           ) : (
             <div className="h-56 flex items-center justify-center text-xs text-[var(--text-muted)]">
               {t("noRecentActivity")}
+            </div>
+          )}
+
+          {activeYearData && activeYearData.topRepos.length > 0 && (
+            <div
+              data-testid="year-top-repos"
+              className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2.5 space-y-2"
+            >
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold text-[var(--text-primary)]">
+                  {t("topReposYear")} ({activeYearData.year})
+                </span>
+                <span className="font-mono text-[var(--text-muted)]">
+                  {formatCount(activeYearData.total)} {t("totalContributions").toLowerCase()}
+                </span>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {activeYearData.topRepos.map((repo) => (
+                  <div
+                    key={repo.fullName}
+                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-[11px]"
+                  >
+                    {repo.isPrivate && <Lock className="w-3 h-3 text-[var(--text-muted)] shrink-0" />}
+                    <span className="font-mono text-[#58a6ff]">{repo.fullName}</span>
+                    <span className="font-mono text-[var(--text-muted)]">
+                      {formatCount(repo.commits)}
+                    </span>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 
@@ -1198,6 +1287,27 @@ export function ProfileView() {
           )}
         </div>
       )}
+
+      <WrappedModal
+        open={wrappedOpen}
+        onClose={() => setWrappedOpen(false)}
+        profile={profile}
+        year={
+          selectedYear !== "all"
+            ? Number(selectedYear)
+            : Number(availableYears[0]?.year ?? new Date().getUTCFullYear())
+        }
+        activity={filteredActivity}
+        repos={detail?.repos ?? []}
+        topRepos={activeYearData?.topRepos}
+        totalContributions={
+          activeYearData
+            ? activeYearData.total
+            : filteredActivity.reduce((sum, a) => sum + a.commits, 0)
+        }
+        longestStreak={contributionStats.longestStreak}
+        languages={languages.items}
+      />
     </div>
   );
 }

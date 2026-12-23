@@ -17,8 +17,10 @@ import type {
   RepoGroup,
   Repository,
   SyncProgress,
+  TeamInsights,
   UpdateInfo,
   Workspace,
+  YearActivityPayload,
 } from "./types";
 
 // Runtime bridge safely delegates to Wails generated bindings.
@@ -59,6 +61,37 @@ export const api = {
     b.SyncGitHubProfile(profileId) as Promise<GitHubProfileDetail>,
   getGitHubProfileDetail: (profileId: number) =>
     b.GetGitHubProfileDetail(profileId) as Promise<GitHubProfileDetail>,
+  fetchGitHubYearActivity: async (profileId: number, year: number): Promise<YearActivityPayload> => {
+    const raw = (await b.FetchGitHubYearActivity(profileId, year)) as {
+      year: number;
+      activity?: Array<{
+        profileId?: number;
+        dayBucket?: string;
+        DayBucket?: string;
+        commits?: number;
+        Commits?: number;
+        prs?: number;
+        PRs?: number;
+        issues?: number;
+        Issues?: number;
+      }>;
+      topRepos?: Array<{ fullName: string; commits: number; isPrivate: boolean }>;
+      total?: number;
+    };
+    return {
+      year: raw.year ?? year,
+      activity: (raw.activity ?? []).map((d) => ({
+        profileId: d.profileId ?? profileId,
+        dayBucket: d.dayBucket ?? d.DayBucket ?? "",
+        commits: d.commits ?? d.Commits ?? 0,
+        prs: d.prs ?? d.PRs ?? 0,
+        issues: d.issues ?? d.Issues ?? 0,
+      })),
+      topRepos: raw.topRepos ?? [],
+      total: raw.total ?? 0,
+    };
+  },
+  getTeamInsights: (q: AnalyticsQuery) => b.GetTeamInsights(q) as Promise<TeamInsights>,
   updateGitHubProfileToken: (profileId: number, token: string) =>
     b.UpdateGitHubProfileToken(profileId, token) as Promise<GitHubProfileDetail>,
   trackGitHubProfileRepo: (profileId: number, cloneUrl: string, repoName: string) =>

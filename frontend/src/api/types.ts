@@ -297,3 +297,47 @@ export interface DeviceCodeResponse {
   expiresIn: number;
   interval: number;
 }
+
+export interface YearRepoContribution {
+  fullName: string;
+  commits: number;
+  isPrivate: boolean;
+}
+
+export interface YearActivityPayload {
+  year: number;
+  activity: GitHubProfileActivity[];
+  topRepos: YearRepoContribution[];
+  total: number;
+}
+
+export interface FileHotspot {
+  filePath: string;
+  commits: number;
+  additions: number;
+  deletions: number;
+  churn: number;
+}
+
+export interface DirOwnership {
+  directory: string;
+  topAuthor: string;
+  sharePct: number;
+  commits: number;
+  busFactor: number;
+}
+
+export interface TeamInsights {
+  heatmap: number[][];
+  weekendPct: number;
+  nightPct: number;
+  chronotype: "owl" | "lark" | "balanced";
+  peakHour: number;
+  peakWeekday: number;
+  totalCommits: number;
+  totalLines: number;
+  churnRatio: number;
+  avgCommitSize: number;
+  hotspots: FileHotspot[];
+  ownership: DirOwnership[];
+}
