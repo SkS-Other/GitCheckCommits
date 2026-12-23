@@ -237,13 +237,21 @@ export function ProfileView() {
   const syncing = profile ? Boolean(syncingProfileIds[profile.id]) : false;
 
   const availableYears = useMemo(() => {
-    const years = new Set<string>();
+    const counts = new Map<string, Set<string>>();
     for (const item of detail?.activity ?? []) {
       if (item.dayBucket.length >= 4) {
-        years.add(item.dayBucket.slice(0, 4));
+        const yr = item.dayBucket.slice(0, 4);
+        let set = counts.get(yr);
+        if (!set) {
+          set = new Set<string>();
+          counts.set(yr, set);
+        }
+        set.add(item.dayBucket);
       }
     }
-    return Array.from(years).sort((a, b) => b.localeCompare(a));
+    return Array.from(counts.entries())
+      .map(([year, days]) => ({ year, dayCount: days.size, isPartial: days.size < 15 }))
+      .sort((a, b) => b.year.localeCompare(a.year));
   }, [detail?.activity]);
 
   const filteredActivity = useMemo(() => {
@@ -452,9 +460,10 @@ export function ProfileView() {
     if (!profile || !profileRef.current) return;
     setExportingPng(true);
     try {
+      const bgCanvas = getCssVar("--bg-canvas", settings.theme === "dark" ? "#0d1117" : "#ffffff");
       const dataUrl = await toPng(profileRef.current, {
         pixelRatio: 2,
-        backgroundColor: settings.theme === "dark" ? "#0d1117" : "#ffffff",
+        backgroundColor: bgCanvas,
       });
       const path = await api.savePNGFile(`${profile.login}-profile.png`, dataUrl);
       if (path) setToast(`${t("savedTo")} ${path}`);
@@ -489,7 +498,8 @@ export function ProfileView() {
   const hasActiveDateRange = selectedYear !== "all" || Boolean(dateFrom) || Boolean(dateTo);
 
   return (
-    <div ref={profileRef} className="space-y-5">
+    <div className="space-y-5">
+      <div ref={profileRef} data-testid="profile-summary-snapshot" className="space-y-5">
       {/* Header Card */}
       <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-5">
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -689,7 +699,10 @@ export function ProfileView() {
           <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">{t("recentCommitsGithub")}</div>
           <div className="mt-1 text-xl font-semibold text-[#58a6ff]">{formatCount(detail?.recentCommits ?? 0)}</div>
         </div>
-        <div className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5">
+        <div
+          className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-3.5"
+          title="Total commits across all locally tracked repositories belonging to this profile."
+        >
           <div className="text-[11px] uppercase tracking-wider text-[var(--text-muted)]">{t("localTrackedCommits")}</div>
           <div className="mt-1 text-xl font-semibold text-[#3fb950]">{formatCount(detail?.localCommits ?? 0)}</div>
         </div>
@@ -718,22 +731,27 @@ export function ProfileView() {
                   >
                     {t("allYears")}
                   </button>
-                  {availableYears.map((yr) => (
+                  {availableYears.map(({ year, isPartial }) => (
                     <button
-                      key={yr}
+                      key={year}
                       type="button"
+                      title={
+                        isPartial
+                          ? "Partial year — only the last 365 days are included from GitHub default calendar"
+                          : undefined
+                      }
                       onClick={() => {
-                        setSelectedYear(yr);
+                        setSelectedYear(year);
                         setDateFrom("");
                         setDateTo("");
                       }}
                       className={`px-2 py-0.5 rounded-full border cursor-pointer transition-colors ${
-                        selectedYear === yr
+                        selectedYear === year
                           ? "border-[#1f6feb] bg-[#1f6feb]/20 text-[#58a6ff]"
                           : "border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
                       }`}
                     >
-                      {yr}
+                      {isPartial ? `${year}*` : year}
                     </button>
                   ))}
                 </div>
@@ -979,6 +997,7 @@ export function ProfileView() {
             </>
           )}
         </section>
+      </div>
       </div>
 
       {/* Repositories List */}
