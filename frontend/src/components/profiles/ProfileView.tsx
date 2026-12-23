@@ -29,6 +29,7 @@ import { useAppStore } from "../../store/useAppStore";
 import { formatCount, formatRelativeSync, formatShortDate, getInitials } from "../../utils/format";
 import { openExternalUrl } from "../../utils/openExternal";
 import { EChartBox } from "../charts/EChartBox";
+import { DateRangePicker } from "../common/DateRangePicker";
 import { WrappedModal } from "../modals/WrappedModal";
 import { DeviceFlowCard } from "./DeviceFlowCard";
 
@@ -56,6 +57,16 @@ function formatTooltipDate(dayBucket: string, locale = "en-US"): string {
     year: "numeric",
     timeZone: "UTC",
   }).format(new Date(ms));
+}
+
+function formatCompactRange(from: string, to: string): string {
+  const f = from.split("-");
+  const t = to.split("-");
+  if (f.length !== 3 || t.length !== 3) return `${from} – ${to}`;
+  if (f[0] === t[0]) {
+    return `${f[2]}.${f[1]} – ${t[2]}.${t[1]}.${t[0]}`;
+  }
+  return `${f[2]}.${f[1]}.${f[0]} – ${t[2]}.${t[1]}.${t[0]}`;
 }
 
 function repoPushedDay(pushedAt: number | null | undefined): string | null {
@@ -241,11 +252,14 @@ export function ProfileView() {
   const [exportingPng, setExportingPng] = useState(false);
   const [yearCache, setYearCache] = useState<Record<string, YearActivityPayload>>({});
   const [loadingYearKey, setLoadingYearKey] = useState<string | null>(null);
+  const [rangeCache, setRangeCache] = useState<Record<string, YearActivityPayload>>({});
+  const [loadingRangeKey, setLoadingRangeKey] = useState<string | null>(null);
   const [topReposOpen, setTopReposOpen] = useState(true);
   const [wrappedOpen, setWrappedOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
   const trackMenuRef = useRef<HTMLDivElement>(null);
   const inFlightYearRef = useRef<Set<string>>(new Set());
+  const inFlightRangeRef = useRef<Set<string>>(new Set());
 
   const activeProfileId = selectedProfileIds[0];
   const profile = profiles.find((p) => p.id === activeProfileId);
@@ -289,8 +303,36 @@ export function ProfileView() {
     };
   }, [trackMenuRepoUrl]);
 
+  const hasCustomRange = Boolean(dateFrom && dateTo);
+  const activeRangeKey =
+    profile && hasCustomRange ? `${profile.id}:${dateFrom}:${dateTo}` : null;
+  const activeRangeData = activeRangeKey ? rangeCache[activeRangeKey] : undefined;
+
   const activeYearKey = profile && selectedYear !== "all" ? `${profile.id}:${selectedYear}` : null;
   const activeYearData = activeYearKey ? yearCache[activeYearKey] : undefined;
+
+  const activePeriodData = hasCustomRange ? activeRangeData : activeYearData;
+  const activePeriodLabel = hasCustomRange ? formatCompactRange(dateFrom, dateTo) : selectedYear;
+
+  useEffect(() => {
+    if (!profile || !profile.hasToken || !hasCustomRange || !activeRangeKey) return;
+    if (rangeCache[activeRangeKey] || inFlightRangeRef.current.has(activeRangeKey)) return;
+    if (typeof api.fetchGitHubRangeActivity !== "function") return;
+    inFlightRangeRef.current.add(activeRangeKey);
+    setLoadingRangeKey(activeRangeKey);
+    void api
+      .fetchGitHubRangeActivity(profile.id, dateFrom, dateTo)
+      .then((payload) => {
+        setRangeCache((prev) => ({ ...prev, [activeRangeKey]: payload }));
+      })
+      .catch((err) => {
+        setToast(String(err));
+      })
+      .finally(() => {
+        inFlightRangeRef.current.delete(activeRangeKey);
+        setLoadingRangeKey((curr) => (curr === activeRangeKey ? null : curr));
+      });
+  }, [profile, hasCustomRange, activeRangeKey, dateFrom, dateTo, rangeCache, setToast]);
 
   const wrappedYear =
     selectedYear !== "all" ? Number(selectedYear) : new Date().getUTCFullYear();
@@ -365,6 +407,9 @@ export function ProfileView() {
   }, [detail?.activity, profile, yearCache]);
 
   const filteredActivity = useMemo(() => {
+    if (hasCustomRange && activeRangeData) {
+      return activeRangeData.activity;
+    }
     if (selectedYear !== "all" && activeYearData) {
       return activeYearData.activity;
     }
@@ -377,24 +422,24 @@ export function ProfileView() {
       if (dateTo && item.dayBucket > dateTo) return false;
       return true;
     });
-  }, [detail?.activity, activeYearData, selectedYear, dateFrom, dateTo]);
+  }, [detail?.activity, hasCustomRange, activeRangeData, activeYearData, selectedYear, dateFrom, dateTo]);
 
   const filteredActivityTotal = useMemo(
     () =>
-      activeYearData
-        ? activeYearData.total
+      activePeriodData
+        ? activePeriodData.total
         : filteredActivity.reduce((sum, a) => sum + a.commits, 0),
-    [activeYearData, filteredActivity]
+    [activePeriodData, filteredActivity]
   );
 
   const commitsByDay = useMemo(() => {
     const map = new Map<string, number>();
-    const source = selectedYear !== "all" && activeYearData ? activeYearData.activity : (detail?.activity ?? []);
+    const source = activePeriodData ? activePeriodData.activity : (detail?.activity ?? []);
     for (const item of source) {
       map.set(item.dayBucket, (map.get(item.dayBucket) ?? 0) + item.commits);
     }
     return map;
-  }, [detail?.activity, activeYearData, selectedYear]);
+  }, [detail?.activity, activePeriodData]);
 
   const reposByPushedDay = useMemo(() => {
     const map = new Map<string, GitHubProfileRepo[]>();
@@ -477,19 +522,30 @@ export function ProfileView() {
 
   const languages = useMemo(() => computeLanguageStats(detail?.repos ?? []), [detail?.repos]);
 
-  const yearLanguages = useMemo(() => {
-    if (selectedYear === "all" || !activeYearData?.topRepos?.length) return [];
-    const fallbackByRepo = new Map<string, string>();
+  const repoMetaByFullName = useMemo(() => {
+    const map = new Map<string, GitHubProfileRepo>();
     for (const r of detail?.repos ?? []) {
-      const lang = r.language?.trim();
-      if (lang && r.fullName) {
-        fallbackByRepo.set(r.fullName.toLowerCase(), lang);
+      if (r.fullName) {
+        map.set(r.fullName.toLowerCase(), r);
       }
     }
+    return map;
+  }, [detail?.repos]);
+
+  const activeTopRepos = useMemo(
+    () => activePeriodData?.topRepos ?? [],
+    [activePeriodData]
+  );
+
+  const yearLanguages = useMemo(() => {
+    if ((selectedYear === "all" && !hasCustomRange) || !activeTopRepos.length) return [];
     const counts = new Map<string, number>();
     let total = 0;
-    for (const tr of activeYearData.topRepos) {
-      const lang = tr.language?.trim() || fallbackByRepo.get(tr.fullName.toLowerCase()) || "";
+    for (const tr of activeTopRepos) {
+      const lang =
+        tr.language?.trim() ||
+        repoMetaByFullName.get(tr.fullName.toLowerCase())?.language?.trim() ||
+        "";
       if (!lang || tr.commits <= 0) continue;
       counts.set(lang, (counts.get(lang) ?? 0) + tr.commits);
       total += tr.commits;
@@ -502,12 +558,42 @@ export function ProfileView() {
         percentage: total > 0 ? Math.round((count / total) * 1000) / 10 : 0,
         color: LANG_COLORS[idx % LANG_COLORS.length],
       }));
-  }, [selectedYear, activeYearData, detail?.repos]);
+  }, [selectedYear, hasCustomRange, activeTopRepos, repoMetaByFullName]);
+
+  const selectedLanguageRepos = useMemo(() => {
+    if (!selectedLanguage) return [];
+    if (activeTopRepos.length > 0) {
+      return activeTopRepos
+        .filter((tr) => {
+          const lang =
+            tr.language?.trim() ||
+            repoMetaByFullName.get(tr.fullName.toLowerCase())?.language?.trim() ||
+            "";
+          return lang === selectedLanguage;
+        })
+        .map((tr) => {
+          const meta = repoMetaByFullName.get(tr.fullName.toLowerCase());
+          const fallbackUrl =
+            profile?.provider === "gitlab"
+              ? `${profile.baseUrl || "https://gitlab.com"}/${tr.fullName}`
+              : `https://github.com/${tr.fullName}`;
+          return {
+            fullName: tr.fullName,
+            commits: tr.commits,
+            isPrivate: tr.isPrivate || Boolean(meta?.isPrivate),
+            htmlUrl: meta?.htmlUrl || fallbackUrl,
+          };
+        })
+        .sort((a, b) => b.commits - a.commits || a.fullName.localeCompare(b.fullName));
+    }
+    return [];
+  }, [selectedLanguage, activeTopRepos, repoMetaByFullName, profile?.provider, profile?.baseUrl]);
 
   const renderLanguageCard = (
     title: string,
     items: typeof languages.items,
-    unitLabel: (count: number) => string
+    unitLabel: (count: number) => string,
+    matchingRepos: typeof selectedLanguageRepos = []
   ) => {
     const focusTarget = hoveredLanguage ?? selectedLanguage;
     const preview = focusTarget ? (items.find((l) => l.language === focusTarget) ?? null) : null;
@@ -563,6 +649,35 @@ export function ProfileView() {
                   <strong>{preview.language}</strong> — {formatCount(preview.count)}{" "}
                   {unitLabel(preview.count)} ({preview.percentage}%)
                 </span>
+              </div>
+            )}
+            {selectedLanguage && matchingRepos.length > 0 && (
+              <div className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)]/70 p-2 space-y-1.5">
+                <div className="text-[10px] uppercase tracking-wider text-[var(--text-muted)] px-1">
+                  {t("commitsInRepos")} {selectedLanguage} ({matchingRepos.length})
+                </div>
+                <div className="max-h-40 overflow-y-auto divide-y divide-[var(--border-default)]/60">
+                  {matchingRepos.map((repo) => (
+                    <div
+                      key={repo.fullName}
+                      className="flex items-center justify-between gap-2 px-1 py-1 text-[11px]"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => repo.htmlUrl && openExternalUrl(repo.htmlUrl)}
+                        className="inline-flex items-center gap-1.5 min-w-0 text-left font-mono text-[#58a6ff] hover:underline cursor-pointer"
+                      >
+                        {repo.isPrivate && (
+                          <Lock className="w-3 h-3 text-[var(--text-muted)] shrink-0" />
+                        )}
+                        <span className="truncate">{repo.fullName}</span>
+                      </button>
+                      <span className="font-mono text-[var(--text-muted)] whitespace-nowrap shrink-0 tabular-nums">
+                        {formatCount(repo.commits)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
               </div>
             )}
             <div className="flex flex-wrap gap-1.5" onMouseLeave={() => setHoveredLanguage(null)}>
@@ -1066,7 +1181,8 @@ export function ProfileView() {
                       {isPartial ? `${year}*` : year}
                     </button>
                   ))}
-                  {loadingYearKey === activeYearKey && activeYearKey && (
+                  {((loadingYearKey === activeYearKey && activeYearKey) ||
+                    (loadingRangeKey === activeRangeKey && activeRangeKey)) && (
                     <span className="inline-flex items-center gap-1 text-[11px] text-[#58a6ff] ml-1">
                       <Loader2 className="w-3 h-3 animate-spin" /> {t("loadingYearActivity")}
                     </span>
@@ -1096,32 +1212,16 @@ export function ProfileView() {
 
           {detail && detail.activity.length > 0 && (
             <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-muted)]">
-              <label className="inline-flex items-center gap-1">
-                <span>{t("fromDate")}</span>
-                <input
-                  type="date"
-                  aria-label={t("activityFromDate")}
-                  value={dateFrom}
-                  onChange={(e) => {
-                    setSelectedYear("all");
-                    setDateFrom(e.target.value);
-                  }}
-                  className="text-[11px] px-1.5 py-0.5 rounded border border-[var(--border-default)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
-                />
-              </label>
-              <label className="inline-flex items-center gap-1">
-                <span>{t("toDate")}</span>
-                <input
-                  type="date"
-                  aria-label={t("activityToDate")}
-                  value={dateTo}
-                  onChange={(e) => {
-                    setSelectedYear("all");
-                    setDateTo(e.target.value);
-                  }}
-                  className="text-[11px] px-1.5 py-0.5 rounded border border-[var(--border-default)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
-                />
-              </label>
+              <DateRangePicker
+                from={dateFrom}
+                to={dateTo}
+                onChange={(f, to) => {
+                  setDateFrom(f);
+                  setDateTo(to);
+                  if (f || to) setSelectedYear("all");
+                }}
+                locale={locale}
+              />
               {hasActiveDateRange && (
                 <button
                   type="button"
@@ -1193,7 +1293,7 @@ export function ProfileView() {
             </div>
           )}
 
-          {activeYearData && activeYearData.topRepos.length > 0 && (
+          {activePeriodData && activePeriodData.topRepos.length > 0 && (
             <div
               data-testid="year-top-repos"
               className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2"
@@ -1210,15 +1310,15 @@ export function ProfileView() {
                   ) : (
                     <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                   )}
-                  {t("topReposYear")} ({activeYearData.year})
+                  {t("topReposYear")} ({activePeriodLabel})
                 </span>
                 <span className="font-mono text-[var(--text-muted)]">
-                  {formatCount(activeYearData.total)} {t("totalContributions").toLowerCase()}
+                  {formatCount(activePeriodData.total)} {t("totalContributions").toLowerCase()}
                 </span>
               </button>
               {topReposOpen && (
                 <div className="flex flex-wrap gap-1.5 mt-2">
-                  {activeYearData.topRepos.map((repo) => (
+                  {activePeriodData.topRepos.map((repo) => (
                     <div
                       key={repo.fullName}
                       className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-[11px]"
@@ -1282,24 +1382,27 @@ export function ProfileView() {
         </section>
 
         <div className="flex flex-col gap-4">
-          {selectedYear !== "all" && yearLanguages.length > 0 ? (
+          {(selectedYear !== "all" || hasCustomRange) && yearLanguages.length > 0 ? (
             <>
               {renderLanguageCard(
-                `${t("languages")} (${selectedYear})`,
+                `${t("languages")} (${activePeriodLabel})`,
                 yearLanguages,
-                (count) => (count === 1 ? t("commitSingular") : t("commitsLower"))
+                (count) => (count === 1 ? t("commitSingular") : t("commitsLower")),
+                selectedLanguageRepos
               )}
               {renderLanguageCard(
                 `${t("languages")} (${t("allReposLabel")})`,
                 languages.items,
-                (count) => (count === 1 ? t("repoSingular") : t("reposLower"))
+                (count) => (count === 1 ? t("repoSingular") : t("reposLower")),
+                selectedLanguageRepos
               )}
             </>
           ) : (
             renderLanguageCard(
               t("languages"),
               languages.items,
-              (count) => (count === 1 ? t("repoSingular") : t("reposLower"))
+              (count) => (count === 1 ? t("repoSingular") : t("reposLower")),
+              selectedLanguageRepos
             )
           )}
         </div>

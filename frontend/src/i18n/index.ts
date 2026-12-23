@@ -419,6 +419,13 @@ const en = {
   syncingRepoLabel: "Syncing",
   commitsProcessedLabel: "commits processed",
   commitsOnlyInsightsNote: "Line-level churn, commit size, hotspots, and ownership require a full clone.",
+  selectDateRange: "Select date range",
+  preset30d: "Last 30 days",
+  preset90d: "Last 90 days",
+  presetThisYear: "This year",
+  presetLastYear: "Last year",
+  commitsInRepos: "Repositories for",
+  clearLabel: "Clear",
 };
 
 export type TranslationKey = keyof typeof en;
@@ -832,6 +839,13 @@ const ru: Record<TranslationKey, string> = {
   syncingRepoLabel: "Синхронизация",
   commitsProcessedLabel: "коммитов обработано",
   commitsOnlyInsightsNote: "Статистика строк, размер коммитов, горячие файлы и владение доступны только при полном клоне.",
+  selectDateRange: "Выбрать период",
+  preset30d: "30 дней",
+  preset90d: "90 дней",
+  presetThisYear: "Этот год",
+  presetLastYear: "Прошлый год",
+  commitsInRepos: "Репозитории для",
+  clearLabel: "Сбросить",
 };
 
 const es: Record<TranslationKey, string> = {
@@ -1243,6 +1257,13 @@ const es: Record<TranslationKey, string> = {
   syncingRepoLabel: "Sincronizando",
   commitsProcessedLabel: "commits procesados",
   commitsOnlyInsightsNote: "El churn de líneas, tamaño medio, archivos críticos y propiedad requieren un clon completo.",
+  selectDateRange: "Elegir rango",
+  preset30d: "30 días",
+  preset90d: "90 días",
+  presetThisYear: "Este año",
+  presetLastYear: "Año pasado",
+  commitsInRepos: "Repositorios de",
+  clearLabel: "Limpiar",
 };
 
 const zh: Record<TranslationKey, string> = {
@@ -1654,6 +1675,13 @@ const zh: Record<TranslationKey, string> = {
   syncingRepoLabel: "正在同步",
   commitsProcessedLabel: "条提交已处理",
   commitsOnlyInsightsNote: "代码变动比、提交大小、热点文件和代码归属需要完整克隆。",
+  selectDateRange: "选择日期范围",
+  preset30d: "最近 30 天",
+  preset90d: "最近 90 天",
+  presetThisYear: "今年",
+  presetLastYear: "去年",
+  commitsInRepos: "对应仓库",
+  clearLabel: "清除",
 };
 
 const TRANSLATIONS: Record<Language, Record<TranslationKey, string>> = {

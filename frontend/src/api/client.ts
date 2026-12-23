@@ -79,11 +79,45 @@ export const api = {
         issues?: number;
         Issues?: number;
       }>;
-      topRepos?: Array<{ fullName: string; commits: number; isPrivate: boolean }>;
+      topRepos?: Array<{ fullName: string; commits: number; isPrivate: boolean; language?: string }>;
       total?: number;
     };
     return {
       year: raw.year ?? year,
+      activity: (raw.activity ?? []).map((d) => ({
+        profileId: d.profileId ?? profileId,
+        dayBucket: d.dayBucket ?? d.DayBucket ?? "",
+        commits: d.commits ?? d.Commits ?? 0,
+        prs: d.prs ?? d.PRs ?? 0,
+        issues: d.issues ?? d.Issues ?? 0,
+      })),
+      topRepos: raw.topRepos ?? [],
+      total: raw.total ?? 0,
+    };
+  },
+  fetchGitHubRangeActivity: async (
+    profileId: number,
+    fromDate: string,
+    toDate: string
+  ): Promise<YearActivityPayload> => {
+    const raw = (await b.FetchGitHubRangeActivity(profileId, fromDate, toDate)) as {
+      year?: number;
+      activity?: Array<{
+        profileId?: number;
+        dayBucket?: string;
+        DayBucket?: string;
+        commits?: number;
+        Commits?: number;
+        prs?: number;
+        PRs?: number;
+        issues?: number;
+        Issues?: number;
+      }>;
+      topRepos?: Array<{ fullName: string; commits: number; isPrivate: boolean; language?: string }>;
+      total?: number;
+    };
+    return {
+      year: raw.year ?? 0,
       activity: (raw.activity ?? []).map((d) => ({
         profileId: d.profileId ?? profileId,
         dayBucket: d.dayBucket ?? d.DayBucket ?? "",
