@@ -101,7 +101,7 @@ func (s *Store) UpsertGitHubProfile(ctx context.Context, p GitHubProfile) (GitHu
 		return GitHubProfile{}, errors.New("github profile login cannot be empty")
 	}
 	p.Login = login
-	p.Provider = strings.TrimSpace(p.Provider)
+	p.Provider = strings.ToLower(strings.TrimSpace(p.Provider))
 	if p.Provider == "" {
 		p.Provider = "github"
 	}
@@ -125,7 +125,7 @@ func (s *Store) UpsertGitHubProfile(ctx context.Context, p GitHubProfile) (GitHu
 	}
 
 	var existingID int64
-	err = tx.QueryRowContext(ctx, `SELECT id FROM github_profiles WHERE login = ? COLLATE NOCASE`, login).Scan(&existingID)
+	err = tx.QueryRowContext(ctx, `SELECT id FROM github_profiles WHERE login = ? COLLATE NOCASE AND provider = ? AND base_url = ? COLLATE NOCASE`, login, p.Provider, p.BaseURL).Scan(&existingID)
 	if errors.Is(err, sql.ErrNoRows) {
 		res, err := tx.ExecContext(ctx, `INSERT INTO github_profiles(
 			provider, base_url, login, display_name, avatar_url, bio, company, location, blog, html_url,
