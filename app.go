@@ -11,6 +11,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -454,6 +455,73 @@ func (a *App) FetchGitHubYearActivity(profileID int64, year int) (github.YearAct
 		return a.glClient().FetchContributionsForYear(a.ctx, prof.BaseURL, prof.Login, token, year)
 	}
 	return a.ghClient().FetchContributionsForYear(a.ctx, prof.Login, token, year)
+}
+
+func (a *App) FetchGitHubRangeActivity(profileID int64, fromDate, toDate string) (github.YearActivityPayload, error) {
+	prof, err := a.store.GetGitHubProfile(a.ctx, profileID)
+	if err != nil {
+		return github.YearActivityPayload{}, err
+	}
+	token := a.getGitHubProfileToken(profileID)
+	if prof.Provider == "gitlab" {
+		fromClean := strings.TrimSpace(fromDate)
+		toClean := strings.TrimSpace(toDate)
+		fromTime, err := time.Parse("2006-01-02", fromClean)
+		if err != nil {
+			return github.YearActivityPayload{}, fmt.Errorf("invalid fromDate %q (expected YYYY-MM-DD): %w", fromDate, err)
+		}
+		toTime, err := time.Parse("2006-01-02", toClean)
+		if err != nil {
+			return github.YearActivityPayload{}, fmt.Errorf("invalid toDate %q (expected YYYY-MM-DD): %w", toDate, err)
+		}
+		if fromTime.After(toTime) {
+			return github.YearActivityPayload{}, fmt.Errorf("fromDate %q must not be after toDate %q", fromClean, toClean)
+		}
+
+		out := github.YearActivityPayload{
+			Year:     fromTime.Year(),
+			Activity: make([]github.ActivityDay, 0),
+			TopRepos: make([]github.YearRepoContribution, 0),
+		}
+		repoMap := make(map[string]*github.YearRepoContribution)
+		for y := fromTime.Year(); y <= toTime.Year(); y++ {
+			yearData, err := a.glClient().FetchContributionsForYear(a.ctx, prof.BaseURL, prof.Login, token, y)
+			if err != nil {
+				return github.YearActivityPayload{}, err
+			}
+			for _, d := range yearData.Activity {
+				if d.DayBucket >= fromClean && d.DayBucket <= toClean {
+					out.Activity = append(out.Activity, d)
+					out.Total += d.Commits
+				}
+			}
+			for _, r := range yearData.TopRepos {
+				if existing, ok := repoMap[r.FullName]; ok {
+					existing.Commits += r.Commits
+					if existing.Language == "" {
+						existing.Language = r.Language
+					}
+				} else {
+					cp := r
+					repoMap[r.FullName] = &cp
+				}
+			}
+		}
+		sort.Slice(out.Activity, func(i, j int) bool {
+			return out.Activity[i].DayBucket < out.Activity[j].DayBucket
+		})
+		for _, r := range repoMap {
+			out.TopRepos = append(out.TopRepos, *r)
+		}
+		sort.Slice(out.TopRepos, func(i, j int) bool {
+			if out.TopRepos[i].Commits != out.TopRepos[j].Commits {
+				return out.TopRepos[i].Commits > out.TopRepos[j].Commits
+			}
+			return out.TopRepos[i].FullName < out.TopRepos[j].FullName
+		})
+		return out, nil
+	}
+	return a.ghClient().FetchContributionsForRange(a.ctx, prof.Login, token, fromDate, toDate)
 }
 
 func (a *App) SetSelfGitHubProfile(profileID int64) error {

@@ -553,8 +553,8 @@ func TestFetchContributionsForYear(t *testing.T) {
 		if reqBody.Variables["from"] != "2024-01-01T00:00:00Z" || reqBody.Variables["to"] != "2024-12-31T23:59:59Z" {
 			t.Errorf("unexpected date bounds: from=%q to=%q", reqBody.Variables["from"], reqBody.Variables["to"])
 		}
-		if !strings.Contains(reqBody.Query, "commitContributionsByRepository") {
-			t.Errorf("query missing commitContributionsByRepository: %q", reqBody.Query)
+		if !strings.Contains(reqBody.Query, "commitContributionsByRepository(maxRepositories: 100)") {
+			t.Errorf("query missing commitContributionsByRepository(maxRepositories: 100): %q", reqBody.Query)
 		}
 		if !strings.Contains(reqBody.Query, "primaryLanguage") {
 			t.Errorf("query missing primaryLanguage: %q", reqBody.Query)
@@ -640,6 +640,98 @@ func TestFetchContributionsForYear(t *testing.T) {
 				defer es.Close()
 				ec := &Client{BaseURL: es.URL}
 				_, err := ec.FetchContributionsForYear(context.Background(), "ghost", "tok", 2024)
+				if err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("got err=%v, want substring %q", err, tc.want)
+				}
+			})
+		}
+	})
+}
+
+func TestFetchContributionsForRange(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/graphql" {
+			t.Errorf("unexpected path %q", r.URL.Path)
+			http.NotFound(w, r)
+			return
+		}
+		var reqBody struct {
+			Query     string            `json:"query"`
+			Variables map[string]string `json:"variables"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&reqBody); err != nil {
+			t.Fatalf("decode request: %v", err)
+		}
+		if reqBody.Variables["login"] != "krl76" {
+			t.Errorf("login = %q, want krl76", reqBody.Variables["login"])
+		}
+		if reqBody.Variables["from"] != "2026-03-01T00:00:00Z" || reqBody.Variables["to"] != "2026-05-31T23:59:59Z" {
+			t.Errorf("unexpected date bounds: from=%q to=%q", reqBody.Variables["from"], reqBody.Variables["to"])
+		}
+		if !strings.Contains(reqBody.Query, "commitContributionsByRepository(maxRepositories: 100)") {
+			t.Errorf("query missing commitContributionsByRepository(maxRepositories: 100): %q", reqBody.Query)
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write([]byte(`{
+			"data": {
+				"user": {
+					"contributionsCollection": {
+						"contributionCalendar": {
+							"totalContributions": 9,
+							"weeks": [
+								{
+									"contributionDays": [
+										{"date": "2026-05-10", "contributionCount": 6},
+										{"date": "2026-03-15", "contributionCount": 3}
+									]
+								}
+							]
+						},
+						"commitContributionsByRepository": [
+							{
+								"repository": {"nameWithOwner": "krl76/repo-a", "isPrivate": false, "primaryLanguage": {"name": "Go"}},
+								"contributions": {"totalCount": 6}
+							},
+							{
+								"repository": {"nameWithOwner": "krl76/repo-b", "isPrivate": true, "primaryLanguage": {"name": "TypeScript"}},
+								"contributions": {"totalCount": 3}
+							}
+						]
+					}
+				}
+			}
+		}`))
+	}))
+	defer srv.Close()
+
+	client := &Client{BaseURL: srv.URL}
+	got, err := client.FetchContributionsForRange(context.Background(), "krl76", "ghp_range", "2026-03-01", "2026-05-31")
+	if err != nil {
+		t.Fatalf("FetchContributionsForRange failed: %v", err)
+	}
+	if got.Year != 2026 || got.Total != 9 {
+		t.Fatalf("unexpected header: year=%d total=%d", got.Year, got.Total)
+	}
+	if len(got.Activity) != 2 || got.Activity[0].DayBucket != "2026-03-15" || got.Activity[1].DayBucket != "2026-05-10" {
+		t.Fatalf("unexpected activity: %+v", got.Activity)
+	}
+	if len(got.TopRepos) != 2 || got.TopRepos[0].FullName != "krl76/repo-a" || got.TopRepos[0].Commits != 6 {
+		t.Fatalf("unexpected topRepos: %+v", got.TopRepos)
+	}
+
+	t.Run("validation errors", func(t *testing.T) {
+		invalid := []struct {
+			name     string
+			from, to string
+			want     string
+		}{
+			{name: "bad from", from: "2026/03/01", to: "2026-05-31", want: "invalid fromDate"},
+			{name: "bad to", from: "2026-03-01", to: "not-a-date", want: "invalid toDate"},
+			{name: "from after to", from: "2026-06-01", to: "2026-05-31", want: "must not be after"},
+		}
+		for _, tc := range invalid {
+			t.Run(tc.name, func(t *testing.T) {
+				_, err := client.FetchContributionsForRange(context.Background(), "krl76", "ghp_range", tc.from, tc.to)
 				if err == nil || !strings.Contains(err.Error(), tc.want) {
 					t.Fatalf("got err=%v, want substring %q", err, tc.want)
 				}

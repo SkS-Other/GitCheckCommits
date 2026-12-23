@@ -386,7 +386,7 @@ const yearContributionsGraphQLQuery = `query($login: String!, $from: DateTime!, 
           }
         }
       }
-      commitContributionsByRepository(maxRepositories: 25) {
+      commitContributionsByRepository(maxRepositories: 100) {
         repository {
           nameWithOwner
           isPrivate
@@ -404,14 +404,46 @@ const yearContributionsGraphQLQuery = `query($login: String!, $from: DateTime!, 
 
 // FetchContributionsForYear loads a full calendar year of contribution data via GitHub GraphQL.
 func (c *Client) FetchContributionsForYear(ctx context.Context, login, token string, year int) (YearActivityPayload, error) {
+	from := fmt.Sprintf("%04d-01-01T00:00:00Z", year)
+	to := fmt.Sprintf("%04d-12-31T23:59:59Z", year)
+	return c.fetchContributionsRangeGraphQL(ctx, login, token, from, to, year)
+}
+
+// FetchContributionsForRange loads contribution data for an inclusive YYYY-MM-DD date range via GitHub GraphQL.
+func (c *Client) FetchContributionsForRange(ctx context.Context, login, token, fromDate, toDate string) (YearActivityPayload, error) {
+	fromClean := strings.TrimSpace(fromDate)
+	toClean := strings.TrimSpace(toDate)
+
+	fromTime, err := time.Parse("2006-01-02", fromClean)
+	if err != nil {
+		return YearActivityPayload{
+			Activity: make([]ActivityDay, 0),
+			TopRepos: make([]YearRepoContribution, 0),
+		}, fmt.Errorf("invalid fromDate %q (expected YYYY-MM-DD): %w", fromDate, err)
+	}
+	toTime, err := time.Parse("2006-01-02", toClean)
+	if err != nil {
+		return YearActivityPayload{
+			Activity: make([]ActivityDay, 0),
+			TopRepos: make([]YearRepoContribution, 0),
+		}, fmt.Errorf("invalid toDate %q (expected YYYY-MM-DD): %w", toDate, err)
+	}
+	if fromTime.After(toTime) {
+		return YearActivityPayload{
+			Activity: make([]ActivityDay, 0),
+			TopRepos: make([]YearRepoContribution, 0),
+		}, fmt.Errorf("fromDate %q must not be after toDate %q", fromClean, toClean)
+	}
+
+	return c.fetchContributionsRangeGraphQL(ctx, login, token, fromClean+"T00:00:00Z", toClean+"T23:59:59Z", fromTime.Year())
+}
+
+func (c *Client) fetchContributionsRangeGraphQL(ctx context.Context, login, token, from, to string, year int) (YearActivityPayload, error) {
 	out := YearActivityPayload{
 		Year:     year,
 		Activity: make([]ActivityDay, 0),
 		TopRepos: make([]YearRepoContribution, 0),
 	}
-
-	from := fmt.Sprintf("%04d-01-01T00:00:00Z", year)
-	to := fmt.Sprintf("%04d-12-31T23:59:59Z", year)
 
 	payload, err := json.Marshal(struct {
 		Query     string            `json:"query"`
