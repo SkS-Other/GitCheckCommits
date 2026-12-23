@@ -310,6 +310,7 @@ export interface YearRepoContribution {
   fullName: string;
   commits: number;
   isPrivate: boolean;
+  language?: string;
 }
 
 export interface YearActivityPayload {

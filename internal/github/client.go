@@ -76,6 +76,7 @@ type YearRepoContribution struct {
 	FullName  string `json:"fullName"`
 	Commits   int    `json:"commits"`
 	IsPrivate bool   `json:"isPrivate"`
+	Language  string `json:"language"`
 }
 
 // YearActivityPayload holds full-year GitHub contribution calendar and top repos.
@@ -389,6 +390,9 @@ const yearContributionsGraphQLQuery = `query($login: String!, $from: DateTime!, 
         repository {
           nameWithOwner
           isPrivate
+          primaryLanguage {
+            name
+          }
         }
         contributions {
           totalCount
@@ -461,8 +465,11 @@ func (c *Client) FetchContributionsForYear(ctx context.Context, login, token str
 					} `json:"contributionCalendar"`
 					CommitContributionsByRepository []struct {
 						Repository struct {
-							NameWithOwner string `json:"nameWithOwner"`
-							IsPrivate     bool   `json:"isPrivate"`
+							NameWithOwner   string `json:"nameWithOwner"`
+							IsPrivate       bool   `json:"isPrivate"`
+							PrimaryLanguage *struct {
+								Name string `json:"name"`
+							} `json:"primaryLanguage"`
 						} `json:"repository"`
 						Contributions struct {
 							TotalCount int `json:"totalCount"`
@@ -508,10 +515,15 @@ func (c *Client) FetchContributionsForYear(ctx context.Context, login, token str
 		if strings.TrimSpace(r.Repository.NameWithOwner) == "" {
 			continue
 		}
+		lang := ""
+		if r.Repository.PrimaryLanguage != nil {
+			lang = r.Repository.PrimaryLanguage.Name
+		}
 		out.TopRepos = append(out.TopRepos, YearRepoContribution{
 			FullName:  r.Repository.NameWithOwner,
 			Commits:   r.Contributions.TotalCount,
 			IsPrivate: r.Repository.IsPrivate,
+			Language:  lang,
 		})
 	}
 	sort.Slice(out.TopRepos, func(i, j int) bool {

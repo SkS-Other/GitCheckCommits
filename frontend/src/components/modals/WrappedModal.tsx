@@ -56,6 +56,16 @@ const SLIDE_SLUGS: Record<SlideIndex, string> = {
 };
 
 const DAY_MS = 86_400_000;
+const WRAPPED_LANG_COLORS = [
+  "#58a6ff",
+  "#3fb950",
+  "#d2a8ff",
+  "#f0883e",
+  "#f85149",
+  "#79c0ff",
+  "#e3b341",
+  "#8b949e",
+];
 
 function formatDayUTC(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
@@ -397,8 +407,44 @@ export function WrappedModal({
     };
   }, [activity, year, locale, totalContributions]);
 
-  const top3Languages = useMemo(() => languages.slice(0, 3), [languages]);
-  const top6Languages = useMemo(() => languages.slice(0, 6), [languages]);
+  const effectiveLanguages = useMemo(() => {
+    const hasYearCommits = Boolean(topRepos && topRepos.some((r) => r.commits > 0));
+    if (hasYearCommits && topRepos) {
+      const repoLangMap = new Map<string, string>();
+      for (const r of repos) {
+        const lang = r.language?.trim();
+        if (!lang) continue;
+        if (r.fullName) repoLangMap.set(r.fullName.toLowerCase(), lang);
+        if (r.repoName && !repoLangMap.has(r.repoName.toLowerCase())) {
+          repoLangMap.set(r.repoName.toLowerCase(), lang);
+        }
+      }
+
+      const counts = new Map<string, number>();
+      let totalMappedCommits = 0;
+      for (const r of topRepos) {
+        if (r.commits <= 0) continue;
+        const lang = r.language?.trim() || repoLangMap.get(r.fullName.toLowerCase()) || "";
+        if (!lang) continue;
+        counts.set(lang, (counts.get(lang) ?? 0) + r.commits);
+        totalMappedCommits += r.commits;
+      }
+
+      if (totalMappedCommits > 0) {
+        return Array.from(counts.entries())
+          .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+          .map(([language, commits], idx) => ({
+            language,
+            percentage: Math.round((commits / totalMappedCommits) * 1000) / 10,
+            color: WRAPPED_LANG_COLORS[idx % WRAPPED_LANG_COLORS.length],
+          }));
+      }
+    }
+    return languages;
+  }, [topRepos, repos, languages]);
+
+  const top3Languages = useMemo(() => effectiveLanguages.slice(0, 3), [effectiveLanguages]);
+  const top6Languages = useMemo(() => effectiveLanguages.slice(0, 6), [effectiveLanguages]);
 
   const rankedRepos = useMemo(() => {
     if (topRepos && topRepos.length > 0) {
@@ -641,9 +687,9 @@ export function WrappedModal({
   );
 
   const footer = (
-    <div className="flex items-center justify-between text-xs text-white/45 font-mono">
-      <span>{t("generatedWith")}</span>
-      <span>github.com/{profile.login}</span>
+    <div className="flex items-center justify-between gap-4 text-xs text-white/45 font-mono">
+      <span className="whitespace-nowrap shrink-0">{t("generatedWith")}</span>
+      <span className="whitespace-nowrap shrink-0">github.com/{profile.login}</span>
     </div>
   );
 
@@ -894,7 +940,7 @@ export function WrappedModal({
                       <div className="text-xs uppercase tracking-[0.18em] text-white/60">
                         {t("totalContributions")}
                       </div>
-                      <div className="text-5xl font-bold font-mono mt-2 text-[#56d364]">
+                      <div className="text-5xl font-bold font-mono mt-2 text-[#56d364] whitespace-nowrap">
                         {formatCount(animTotalContributions)}
                       </div>
                     </div>
@@ -906,7 +952,7 @@ export function WrappedModal({
                       <div className="text-xs uppercase tracking-[0.18em] text-white/60">
                         {t("peakDayLabel")}
                       </div>
-                      <div className="text-4xl font-bold font-mono mt-2 text-[#79c0ff]">
+                      <div className="text-4xl font-bold font-mono mt-2 text-[#79c0ff] whitespace-nowrap">
                         {peakDay ? formatCount(animPeakCommits) : "0"}
                       </div>
                       <div className="text-sm text-white/65 mt-1">
@@ -921,7 +967,7 @@ export function WrappedModal({
                       <div className="text-xs uppercase tracking-[0.18em] text-white/60">
                         {t("longestStreakLabel")}
                       </div>
-                      <div className="text-5xl font-bold font-mono mt-2 text-[#d2a8ff]">
+                      <div className="text-5xl font-bold font-mono mt-2 text-[#d2a8ff] whitespace-nowrap">
                         {animLongestStreak}d
                       </div>
                     </div>
@@ -1041,9 +1087,11 @@ export function WrappedModal({
                               key={r.key}
                               className="flex items-center justify-between gap-3 text-base"
                             >
-                              <div className="flex items-center gap-2.5 min-w-0">
-                                <span className="text-white/40 font-mono text-sm">#{i + 1}</span>
-                                <span className="font-mono font-medium truncate">
+                              <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                                <span className="text-white/40 font-mono text-sm shrink-0 whitespace-nowrap">
+                                  #{i + 1}
+                                </span>
+                                <span className="font-mono font-medium min-w-0 truncate">
                                   {r.displayName}
                                 </span>
                                 {r.isPrivate && (
@@ -1051,14 +1099,14 @@ export function WrappedModal({
                                 )}
                               </div>
                               <span
-                                className={`inline-flex items-center gap-1 font-mono text-sm shrink-0 ${
+                                className={`inline-flex items-center gap-1 font-mono text-sm shrink-0 whitespace-nowrap ${
                                   r.isStars ? "text-[#e3b341]" : "text-[#56d364]"
                                 }`}
                               >
                                 {r.isStars ? (
-                                  <Star className="w-3.5 h-3.5" />
+                                  <Star className="w-3.5 h-3.5 shrink-0" />
                                 ) : (
-                                  <GitCommit className="w-3.5 h-3.5" />
+                                  <GitCommit className="w-3.5 h-3.5 shrink-0" />
                                 )}
                                 {r.metric}
                               </span>
@@ -1243,31 +1291,31 @@ export function WrappedModal({
                             return (
                               <div key={r.key} className="space-y-1">
                                 <div className="flex items-center justify-between gap-3 text-sm">
-                                  <div className="flex items-center gap-2 min-w-0">
-                                    <span className="text-white/40 font-mono text-xs w-6 shrink-0">
+                                  <div className="flex items-center gap-2 min-w-0 flex-1">
+                                    <span className="text-white/40 font-mono text-xs w-6 shrink-0 whitespace-nowrap">
                                       #{i + 1}
                                     </span>
-                                    <span className="font-mono font-medium truncate">
+                                    <span className="font-mono font-medium min-w-0 truncate">
                                       {r.displayName}
                                     </span>
                                     {r.isPrivate && (
                                       <Lock className="w-3.5 h-3.5 text-white/50 shrink-0" />
                                     )}
                                   </div>
-                                  <div className="flex items-center gap-3 font-mono text-xs shrink-0">
+                                  <div className="flex items-center gap-3 font-mono text-xs shrink-0 whitespace-nowrap">
                                     <span
-                                      className={`inline-flex items-center gap-1 font-semibold ${
+                                      className={`inline-flex items-center gap-1 font-semibold shrink-0 whitespace-nowrap ${
                                         r.isStars ? "text-[#e3b341]" : "text-[#56d364]"
                                       }`}
                                     >
                                       {r.isStars ? (
-                                        <Star className="w-3 h-3" />
+                                        <Star className="w-3 h-3 shrink-0" />
                                       ) : (
-                                        <GitCommit className="w-3 h-3" />
+                                        <GitCommit className="w-3 h-3 shrink-0" />
                                       )}
                                       {r.metric}
                                     </span>
-                                    <span className="text-white/50 w-11 text-right">
+                                    <span className="text-white/50 w-11 text-right shrink-0 whitespace-nowrap">
                                       {r.sharePct}%
                                     </span>
                                   </div>
@@ -1367,7 +1415,7 @@ export function WrappedModal({
                         style={{ animationDelay: "120ms" }}
                       >
                         <div className="flex items-baseline gap-5">
-                          <span className="text-6xl font-black font-mono text-white">
+                          <span className="text-6xl font-black font-mono text-white whitespace-nowrap">
                             {formatCount(animTotalContributions)}
                           </span>
                           <span className="text-xl text-white/45 font-medium">
@@ -1379,7 +1427,7 @@ export function WrappedModal({
                         </div>
 
                         <div
-                          className={`inline-flex items-center gap-2 rounded-full px-5 py-2 text-2xl font-bold font-mono border ${
+                          className={`inline-flex items-center gap-2 rounded-full px-5 py-2 text-2xl font-bold font-mono border whitespace-nowrap shrink-0 ${
                             comparison.isPositive
                               ? "border-[#56d364]/40 bg-[#2ea043]/20 text-[#56d364]"
                               : "border-[#f85149]/40 bg-[#f85149]/20 text-[#f85149]"
@@ -1406,7 +1454,7 @@ export function WrappedModal({
                         <div className="text-xs uppercase tracking-[0.18em] text-white/60">
                           {t("consistencyLabel")}
                         </div>
-                        <div className="text-5xl font-black font-mono text-[#56d364]">
+                        <div className="text-5xl font-black font-mono text-[#56d364] whitespace-nowrap">
                           {yearStats.consistencyPct}%
                         </div>
                         <div className="text-base text-white/65 font-mono">
@@ -1463,7 +1511,7 @@ export function WrappedModal({
                         <div className="text-xs uppercase tracking-[0.18em] text-white/60">
                           {t("longestStreakLabel")} / {t("longestBreakLabel")}
                         </div>
-                        <div className="flex items-baseline gap-4">
+                        <div className="flex items-baseline gap-4 whitespace-nowrap">
                           <span className="text-5xl font-black font-mono text-[#d2a8ff]">
                             {longestStreak}d
                           </span>

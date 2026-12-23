@@ -556,6 +556,9 @@ func TestFetchContributionsForYear(t *testing.T) {
 		if !strings.Contains(reqBody.Query, "commitContributionsByRepository") {
 			t.Errorf("query missing commitContributionsByRepository: %q", reqBody.Query)
 		}
+		if !strings.Contains(reqBody.Query, "primaryLanguage") {
+			t.Errorf("query missing primaryLanguage: %q", reqBody.Query)
+		}
 		w.Header().Set("Content-Type", "application/json")
 		_, _ = w.Write([]byte(`{
 			"data": {
@@ -574,11 +577,11 @@ func TestFetchContributionsForYear(t *testing.T) {
 						},
 						"commitContributionsByRepository": [
 							{
-								"repository": {"nameWithOwner": "krl76/alpha", "isPrivate": false},
+								"repository": {"nameWithOwner": "krl76/alpha", "isPrivate": false, "primaryLanguage": {"name": "Go"}},
 								"contributions": {"totalCount": 3}
 							},
 							{
-								"repository": {"nameWithOwner": "krl76/secret", "isPrivate": true},
+								"repository": {"nameWithOwner": "krl76/secret", "isPrivate": true, "primaryLanguage": {"name": "TypeScript"}},
 								"contributions": {"totalCount": 12}
 							}
 						]
@@ -600,8 +603,11 @@ func TestFetchContributionsForYear(t *testing.T) {
 	if len(got.Activity) != 2 || got.Activity[0].DayBucket != "2024-01-05" || got.Activity[1].DayBucket != "2024-06-02" {
 		t.Fatalf("expected ascending activity days, got %+v", got.Activity)
 	}
-	if len(got.TopRepos) != 2 || got.TopRepos[0].FullName != "krl76/secret" || !got.TopRepos[0].IsPrivate || got.TopRepos[0].Commits != 12 {
+	if len(got.TopRepos) != 2 || got.TopRepos[0].FullName != "krl76/secret" || !got.TopRepos[0].IsPrivate || got.TopRepos[0].Commits != 12 || got.TopRepos[0].Language != "TypeScript" {
 		t.Fatalf("expected descending topRepos, got %+v", got.TopRepos)
+	}
+	if got.TopRepos[1].Language != "Go" {
+		t.Fatalf("expected second topRepo language Go, got %q", got.TopRepos[1].Language)
 	}
 
 	t.Run("errors", func(t *testing.T) {
