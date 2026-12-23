@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"io"
+	"net/http"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -64,6 +67,8 @@ type App struct {
 	deviceFlowMu     sync.Mutex
 	deviceFlowCancel context.CancelFunc
 	deviceFlowSeq    uint64
+	imageCacheMu     sync.Mutex
+	imageCache       map[string]string
 	openDialog       func() (string, error)
 	saveDialog       func(defaultName, pattern string) (string, error)
 	emitEvent        func(name string, data any)
@@ -427,9 +432,9 @@ func (a *App) UpdateGitHubProfileToken(profileID int64, token string) (store.Git
 	return a.SyncGitHubProfile(profileID)
 }
 
-func (a *App) TrackGitHubProfileRepo(profileID int64, cloneURL, repoName string) (store.Repository, error) {
+func (a *App) TrackGitHubProfileRepo(profileID int64, cloneURL, repoName, cloneMode string) (store.Repository, error) {
 	token := a.getGitHubProfileToken(profileID)
-	r, err := a.repoMgr.AddRemote(a.ctx, cloneURL, repoName, token)
+	r, err := a.repoMgr.AddRemoteWithMode(a.ctx, cloneURL, repoName, token, cloneMode)
 	return r, friendlyRepoError(err)
 }
 
@@ -819,6 +824,91 @@ func (a *App) ExportJSON(q analytics.AnalyticsQuery) (string, error) {
 		return "", err
 	}
 	return outPath, nil
+}
+
+const (
+	maxFetchedImageBytes = 2 << 20
+	maxImageCacheEntries = 64
+)
+
+func (a *App) FetchImageDataURL(imageURL string) (string, error) {
+	rawURL := strings.TrimSpace(imageURL)
+	parsed, err := url.Parse(rawURL)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
+		return "", fmt.Errorf("invalid image URL: only http and https URLs are allowed")
+	}
+
+	a.imageCacheMu.Lock()
+	if cached, ok := a.imageCache[rawURL]; ok {
+		a.imageCacheMu.Unlock()
+		return cached, nil
+	}
+	a.imageCacheMu.Unlock()
+
+	ctx := a.ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
+	if err != nil {
+		return "", fmt.Errorf("failed to build image request: %w", err)
+	}
+	req.Header.Set("User-Agent", "GitCheckCommits")
+
+	client := http.Client{Timeout: 10 * time.Second}
+	resp, err := client.Do(req)
+	if err != nil {
+		return "", fmt.Errorf("failed to fetch image: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode != http.StatusOK {
+		return "", fmt.Errorf("image request returned HTTP %d", resp.StatusCode)
+	}
+
+	data, err := io.ReadAll(io.LimitReader(resp.Body, maxFetchedImageBytes+1))
+	if err != nil {
+		return "", fmt.Errorf("failed to read image body: %w", err)
+	}
+	if len(data) == 0 {
+		return "", fmt.Errorf("image body is empty")
+	}
+	if len(data) > maxFetchedImageBytes {
+		return "", fmt.Errorf("image exceeds maximum size of 2 MB")
+	}
+
+	mimeType := strings.TrimSpace(resp.Header.Get("Content-Type"))
+	if idx := strings.Index(mimeType, ";"); idx != -1 {
+		mimeType = strings.TrimSpace(mimeType[:idx])
+	}
+	mimeType = strings.ToLower(mimeType)
+	if mimeType == "" {
+		mimeType = http.DetectContentType(data)
+		if idx := strings.Index(mimeType, ";"); idx != -1 {
+			mimeType = strings.TrimSpace(mimeType[:idx])
+		}
+		mimeType = strings.ToLower(mimeType)
+	}
+	if !strings.HasPrefix(mimeType, "image/") {
+		return "", fmt.Errorf("unsupported content type: %s", mimeType)
+	}
+
+	dataURL := "data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(data)
+
+	a.imageCacheMu.Lock()
+	if a.imageCache == nil {
+		a.imageCache = make(map[string]string)
+	}
+	if len(a.imageCache) >= maxImageCacheEntries {
+		for k := range a.imageCache {
+			delete(a.imageCache, k)
+			break
+		}
+	}
+	a.imageCache[rawURL] = dataURL
+	a.imageCacheMu.Unlock()
+
+	return dataURL, nil
 }
 
 func (a *App) SavePNGFile(defaultName string, dataURL string) (string, error) {

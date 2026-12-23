@@ -5,6 +5,8 @@ import (
 	"encoding/base64"
 	"encoding/csv"
 	"encoding/json"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
@@ -335,5 +337,66 @@ func TestAppSettings(t *testing.T) {
 	}
 	if got != want {
 		t.Fatalf("GetSettings = %+v, want %+v", got, want)
+	}
+}
+
+func TestFetchImageDataURL(t *testing.T) {
+	pngBytes := []byte{
+		0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
+		0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+	}
+	var hits int
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/avatar.png":
+			hits++
+			if got := r.Header.Get("User-Agent"); got != "GitCheckCommits" {
+				t.Errorf("User-Agent = %q, want GitCheckCommits", got)
+			}
+			w.Header().Set("Content-Type", "image/png; charset=binary")
+			_, _ = w.Write(pngBytes)
+		case "/not-image":
+			w.Header().Set("Content-Type", "text/plain")
+			_, _ = w.Write([]byte("hello"))
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	app := NewApp()
+	app.ctx = context.Background()
+
+	want := "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes)
+	got1, err := app.FetchImageDataURL(srv.URL + "/avatar.png")
+	if err != nil {
+		t.Fatalf("FetchImageDataURL first call failed: %v", err)
+	}
+	if got1 != want {
+		t.Fatalf("FetchImageDataURL = %q, want %q", got1, want)
+	}
+	if hits != 1 {
+		t.Fatalf("expected 1 server hit, got %d", hits)
+	}
+
+	got2, err := app.FetchImageDataURL(srv.URL + "/avatar.png")
+	if err != nil {
+		t.Fatalf("FetchImageDataURL cached call failed: %v", err)
+	}
+	if got2 != want {
+		t.Fatalf("FetchImageDataURL cached = %q, want %q", got2, want)
+	}
+	if hits != 1 {
+		t.Fatalf("expected cached call not to hit server, got %d hits", hits)
+	}
+
+	if _, err := app.FetchImageDataURL(srv.URL + "/not-image"); err == nil {
+		t.Fatalf("expected error for non-image content type")
+	}
+
+	for _, bad := range []string{"", "file:///etc/passwd", "data:image/png;base64,AAAA", "ftp://example.com/a.png"} {
+		if _, err := app.FetchImageDataURL(bad); err == nil {
+			t.Fatalf("expected error for non-http URL %q", bad)
+		}
 	}
 }
