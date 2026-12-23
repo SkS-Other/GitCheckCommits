@@ -714,6 +714,7 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 	if err != nil {
 		return fmt.Errorf("failed to create temp directory: %w", err)
 	}
+	defer os.RemoveAll(tmpDir)
 	assetName := info.AssetName
 	if assetName == "" {
 		assetName = updater.ExpectedAssetName(runtime.GOOS, runtime.GOARCH)

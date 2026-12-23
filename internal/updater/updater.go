@@ -285,7 +285,8 @@ func ApplyWindowsUpdate(exePath, newExePath string) error {
 	return nil
 }
 
-// CleanupOldWindowsBinary removes a leftover .old executable left by a prior update.
+// CleanupOldWindowsBinary removes a leftover .old executable and any empty
+// gcc-update-* staging directories left behind by a prior update.
 func CleanupOldWindowsBinary() {
 	exe, err := os.Executable()
 	if err != nil {
@@ -295,8 +296,13 @@ func CleanupOldWindowsBinary() {
 	for i := 0; i < 5; i++ {
 		err := os.Remove(oldPath)
 		if err == nil || os.IsNotExist(err) {
-			return
+			break
 		}
 		time.Sleep(500 * time.Millisecond)
+	}
+	if matches, err := filepath.Glob(filepath.Join(filepath.Dir(exe), "gcc-update-*")); err == nil {
+		for _, m := range matches {
+			_ = os.RemoveAll(m)
+		}
 	}
 }
