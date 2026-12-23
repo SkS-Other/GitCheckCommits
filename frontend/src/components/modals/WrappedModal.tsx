@@ -102,6 +102,50 @@ function loadImage(src: string): Promise<HTMLImageElement> {
   });
 }
 
+function prefersReducedMotion(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return false;
+  }
+  return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+function useCountUp(
+  target: number,
+  resetKey: string,
+  enabled: boolean,
+  duration = 650
+): number {
+  const [value, setValue] = useState(() => (enabled ? 0 : target));
+
+  useEffect(() => {
+    if (!enabled || prefersReducedMotion() || target === 0) {
+      setValue(target);
+      return;
+    }
+
+    let rafId = 0;
+    const startTime = performance.now();
+    setValue(0);
+
+    const tick = (now: number) => {
+      const elapsed = now - startTime;
+      const t = Math.min(1, elapsed / duration);
+      const eased = 1 - Math.pow(1 - t, 3);
+      setValue(Math.round(target * eased));
+      if (t < 1) {
+        rafId = requestAnimationFrame(tick);
+      } else {
+        setValue(target);
+      }
+    };
+
+    rafId = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(rafId);
+  }, [target, resetKey, enabled, duration]);
+
+  return enabled && !prefersReducedMotion() ? value : target;
+}
+
 export function WrappedModal({
   open,
   onClose,
@@ -401,6 +445,29 @@ export function WrappedModal({
     return { diff, pct, isPositive: diff >= 0 };
   }, [prevYearTotal, totalContributions]);
 
+  const animEnabled = open && !exporting;
+  const countResetKey = `${year}-${slideIndex}-${open}`;
+  const animTotalContributions = useCountUp(
+    totalContributions,
+    countResetKey,
+    animEnabled && (slideIndex === 0 || slideIndex === 3)
+  );
+  const animPeakCommits = useCountUp(
+    peakDay?.commits ?? 0,
+    countResetKey,
+    animEnabled && slideIndex === 0
+  );
+  const animLongestStreak = useCountUp(
+    longestStreak,
+    countResetKey,
+    animEnabled && slideIndex === 0
+  );
+  const animComparisonPct = useCountUp(
+    comparison?.pct ?? 0,
+    countResetKey,
+    animEnabled && slideIndex === 3
+  );
+
   if (!open) return null;
 
   const captureSlidePng = async (): Promise<string> => {
@@ -509,7 +576,10 @@ export function WrappedModal({
   };
 
   const compactHeader = (title: string) => (
-    <div className="flex items-center justify-between gap-6">
+    <div
+      className="flex items-center justify-between gap-6 wrapped-pop"
+      style={{ animationDelay: "60ms" }}
+    >
       <div className="flex items-center gap-4 min-w-0">
         {profile.avatarUrl && !avatarFailed ? (
           <img
@@ -714,20 +784,30 @@ export function WrappedModal({
               ref={posterRef}
               data-testid="wrapped-poster-canvas"
               data-slide={SLIDE_SLUGS[slideIndex]}
-              className="flex flex-col justify-between text-white select-none"
+              className={`relative overflow-hidden flex flex-col justify-between text-white select-none ${
+                exporting ? "wrapped-exporting" : ""
+              }`}
               style={{
                 width: 1200,
                 height: 675,
                 transform: "scale(0.8)",
                 transformOrigin: "top left",
                 background:
-                  "radial-gradient(circle at 12% 18%, rgba(56,139,253,0.35), transparent 44%), radial-gradient(circle at 86% 20%, rgba(163,113,247,0.32), transparent 42%), radial-gradient(circle at 70% 88%, rgba(46,160,67,0.28), transparent 46%), linear-gradient(135deg, #0b1020 0%, #0d1117 55%, #111827 100%)",
+                  "linear-gradient(135deg, #0b1020 0%, #0d1117 55%, #111827 100%)",
                 padding: "44px 60px",
               }}
             >
               <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 wrapped-glow"
+                style={{
+                  background:
+                    "radial-gradient(circle at 12% 18%, rgba(56,139,253,0.35), transparent 44%), radial-gradient(circle at 86% 20%, rgba(163,113,247,0.32), transparent 42%), radial-gradient(circle at 70% 88%, rgba(46,160,67,0.28), transparent 46%)",
+                }}
+              />
+              <div
                 key={slideIndex}
-                className={`flex flex-col justify-between flex-1 min-h-0 ${
+                className={`relative z-10 flex flex-col justify-between flex-1 min-h-0 ${
                   exporting
                     ? ""
                     : slideDir === "right"
@@ -738,7 +818,10 @@ export function WrappedModal({
               {slideIndex === 0 && (
                 <>
                   {/* Top Header */}
-                  <div className="flex items-center justify-between gap-6">
+                  <div
+                    className="flex items-center justify-between gap-6 wrapped-pop"
+                    style={{ animationDelay: "60ms" }}
+                  >
                     <div className="flex items-center gap-6 min-w-0">
                       {profile.avatarUrl && !avatarFailed ? (
                         <img
@@ -782,40 +865,52 @@ export function WrappedModal({
 
                   {/* Center Metrics */}
                   <div className="grid grid-cols-3 gap-6">
-                    <div className="rounded-2xl border border-white/15 bg-white/[0.05] backdrop-blur-sm p-6">
+                    <div
+                      className="rounded-2xl border border-white/15 bg-white/[0.05] backdrop-blur-sm p-6 wrapped-pop"
+                      style={{ animationDelay: "120ms" }}
+                    >
                       <div className="text-xs uppercase tracking-[0.18em] text-white/60">
                         {t("totalContributions")}
                       </div>
                       <div className="text-5xl font-bold font-mono mt-2 text-[#56d364]">
-                        {formatCount(totalContributions)}
+                        {formatCount(animTotalContributions)}
                       </div>
                     </div>
 
-                    <div className="rounded-2xl border border-white/15 bg-white/[0.05] backdrop-blur-sm p-6">
+                    <div
+                      className="rounded-2xl border border-white/15 bg-white/[0.05] backdrop-blur-sm p-6 wrapped-pop"
+                      style={{ animationDelay: "180ms" }}
+                    >
                       <div className="text-xs uppercase tracking-[0.18em] text-white/60">
                         {t("peakDayLabel")}
                       </div>
                       <div className="text-4xl font-bold font-mono mt-2 text-[#79c0ff]">
-                        {peakDay ? formatCount(peakDay.commits) : "0"}
+                        {peakDay ? formatCount(animPeakCommits) : "0"}
                       </div>
                       <div className="text-sm text-white/65 mt-1">
                         {peakDay ? formatPeakDate(peakDay.date) : "—"}
                       </div>
                     </div>
 
-                    <div className="rounded-2xl border border-white/15 bg-white/[0.05] backdrop-blur-sm p-6">
+                    <div
+                      className="rounded-2xl border border-white/15 bg-white/[0.05] backdrop-blur-sm p-6 wrapped-pop"
+                      style={{ animationDelay: "240ms" }}
+                    >
                       <div className="text-xs uppercase tracking-[0.18em] text-white/60">
                         {t("longestStreakLabel")}
                       </div>
                       <div className="text-5xl font-bold font-mono mt-2 text-[#d2a8ff]">
-                        {longestStreak}d
+                        {animLongestStreak}d
                       </div>
                     </div>
                   </div>
 
                   {/* Compact 4-Column Mini Stats Strip */}
                   <div className="grid grid-cols-4 gap-4" data-testid="wrapped-mini-stats">
-                    <div className="rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3">
+                    <div
+                      className="rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3 wrapped-pop"
+                      style={{ animationDelay: "200ms" }}
+                    >
                       <div className="text-[11px] uppercase tracking-[0.16em] text-white/55">
                         {t("activeDaysLabel")}
                       </div>
@@ -827,7 +922,10 @@ export function WrappedModal({
                       </div>
                     </div>
 
-                    <div className="rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3">
+                    <div
+                      className="rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3 wrapped-pop"
+                      style={{ animationDelay: "240ms" }}
+                    >
                       <div className="text-[11px] uppercase tracking-[0.16em] text-white/55">
                         {t("bestMonthLabel")}
                       </div>
@@ -836,7 +934,10 @@ export function WrappedModal({
                       </div>
                     </div>
 
-                    <div className="rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3">
+                    <div
+                      className="rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3 wrapped-pop"
+                      style={{ animationDelay: "280ms" }}
+                    >
                       <div className="text-[11px] uppercase tracking-[0.16em] text-white/55">
                         {t("favoriteWeekdayLabel")}
                       </div>
@@ -845,7 +946,10 @@ export function WrappedModal({
                       </div>
                     </div>
 
-                    <div className="rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3">
+                    <div
+                      className="rounded-xl border border-white/12 bg-white/[0.04] px-4 py-3 wrapped-pop"
+                      style={{ animationDelay: "320ms" }}
+                    >
                       <div className="text-[11px] uppercase tracking-[0.16em] text-white/55">
                         {t("avgActiveDayLabel")}
                       </div>
@@ -857,7 +961,10 @@ export function WrappedModal({
 
                   {/* Bottom: Top 3 Languages & Top 3 Repos */}
                   <div className="grid grid-cols-2 gap-8">
-                    <div className="rounded-2xl border border-white/15 bg-white/[0.04] p-6 space-y-4">
+                    <div
+                      className="rounded-2xl border border-white/15 bg-white/[0.04] p-6 space-y-4 wrapped-pop"
+                      style={{ animationDelay: "280ms" }}
+                    >
                       <div className="text-xs uppercase tracking-[0.18em] text-white/60">
                         {t("topLanguagesLabel")}
                       </div>
@@ -866,11 +973,15 @@ export function WrappedModal({
                       ) : (
                         <>
                           <div className="h-4 w-full rounded-full overflow-hidden flex bg-white/10">
-                            {top3Languages.map((l) => (
+                            {top3Languages.map((l, i) => (
                               <div
                                 key={l.language}
-                                style={{ width: `${l.percentage}%`, backgroundColor: l.color }}
-                                className="h-full"
+                                style={{
+                                  width: `${l.percentage}%`,
+                                  backgroundColor: l.color,
+                                  animationDelay: `${300 + i * 60}ms`,
+                                }}
+                                className="h-full wrapped-grow-x"
                               />
                             ))}
                           </div>
@@ -892,7 +1003,10 @@ export function WrappedModal({
                       )}
                     </div>
 
-                    <div className="rounded-2xl border border-white/15 bg-white/[0.04] p-6 space-y-3">
+                    <div
+                      className="rounded-2xl border border-white/15 bg-white/[0.04] p-6 space-y-3 wrapped-pop"
+                      style={{ animationDelay: "320ms" }}
+                    >
                       <div className="text-xs uppercase tracking-[0.18em] text-white/60">
                         {t("topReposYear")}
                       </div>
@@ -940,7 +1054,10 @@ export function WrappedModal({
                   {compactHeader(t("wrappedSlideRhythm"))}
 
                   {/* Full-year 365-day contribution heatmap */}
-                  <div className="rounded-2xl border border-white/15 bg-white/[0.04] p-5 space-y-3">
+                  <div
+                    className="rounded-2xl border border-white/15 bg-white/[0.04] p-5 space-y-3 wrapped-pop"
+                    style={{ animationDelay: "120ms" }}
+                  >
                     <div className="flex items-center justify-between text-xs uppercase tracking-[0.18em] text-white/60">
                       <span>
                         {yearStats.activeDays} / {yearStats.daysInYear} {t("activeDaysLabel")}
@@ -991,7 +1108,10 @@ export function WrappedModal({
                   </div>
 
                   {/* 12-month bar chart */}
-                  <div className="rounded-2xl border border-white/15 bg-white/[0.04] p-5 space-y-3">
+                  <div
+                    className="rounded-2xl border border-white/15 bg-white/[0.04] p-5 space-y-3 wrapped-pop"
+                    style={{ animationDelay: "180ms" }}
+                  >
                     <div className="flex items-center justify-between text-xs uppercase tracking-[0.18em] text-white/60">
                       <span>{t("monthlyActivity")}</span>
                       <span className="font-mono text-[#79c0ff] normal-case tracking-normal text-sm">
@@ -1000,7 +1120,7 @@ export function WrappedModal({
                     </div>
 
                     <div className="grid grid-cols-12 gap-3 items-end" style={{ height: 165 }}>
-                      {yearStats.months.map((m) => {
+                      {yearStats.months.map((m, i) => {
                         const heightPct =
                           yearStats.bestMonthCommits > 0
                             ? Math.max(
@@ -1022,9 +1142,10 @@ export function WrappedModal({
                             </span>
                             <div className="w-full flex-1 flex items-end">
                               <div
-                                className="w-full rounded-t-md"
+                                className="w-full rounded-t-md wrapped-grow-y"
                                 style={{
                                   height: `${heightPct}%`,
+                                  animationDelay: `${200 + i * 28}ms`,
                                   background: m.isPeak
                                     ? "linear-gradient(180deg, #56d364 0%, #2ea043 100%)"
                                     : "linear-gradient(180deg, rgba(121,192,255,0.85) 0%, rgba(31,111,235,0.45) 100%)",
@@ -1045,7 +1166,10 @@ export function WrappedModal({
                   </div>
 
                   {/* Compact footer pills */}
-                  <div className="flex items-center gap-4">
+                  <div
+                    className="flex items-center gap-4 wrapped-pop"
+                    style={{ animationDelay: "260ms" }}
+                  >
                     <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.05] px-4 py-1.5 text-sm">
                       <span className="text-white/55">{t("weekendShareLabel")}:</span>
                       <span className="font-mono font-bold text-[#d2a8ff]">
@@ -1074,7 +1198,10 @@ export function WrappedModal({
 
                   <div className="grid grid-cols-5 gap-6 flex-1 min-h-0 my-5">
                     {/* Left 60% (3/5): Top 10 Repositories */}
-                    <div className="col-span-3 rounded-2xl border border-white/15 bg-white/[0.04] p-6 flex flex-col justify-between min-h-0">
+                    <div
+                      className="col-span-3 rounded-2xl border border-white/15 bg-white/[0.04] p-6 flex flex-col justify-between min-h-0 wrapped-pop"
+                      style={{ animationDelay: "120ms" }}
+                    >
                       <div className="flex items-center justify-between text-xs uppercase tracking-[0.18em] text-white/60 mb-3">
                         <span>{t("topReposYear")}</span>
                         <span className="font-mono normal-case tracking-normal text-white/45">
@@ -1125,9 +1252,10 @@ export function WrappedModal({
                                 </div>
                                 <div className="h-1.5 w-full rounded-full bg-white/[0.08] overflow-hidden">
                                   <div
-                                    className="h-full rounded-full"
+                                    className="h-full rounded-full wrapped-grow-x"
                                     style={{
                                       width: `${barWidth}%`,
+                                      animationDelay: `${180 + i * 35}ms`,
                                       background: r.isStars
                                         ? "linear-gradient(90deg, #d29922 0%, #e3b341 100%)"
                                         : "linear-gradient(90deg, #1f6feb 0%, #56d364 100%)",
@@ -1142,7 +1270,10 @@ export function WrappedModal({
                     </div>
 
                     {/* Right 40% (2/5): Top 6 Languages */}
-                    <div className="col-span-2 rounded-2xl border border-white/15 bg-white/[0.04] p-6 flex flex-col justify-between">
+                    <div
+                      className="col-span-2 rounded-2xl border border-white/15 bg-white/[0.04] p-6 flex flex-col justify-between wrapped-pop"
+                      style={{ animationDelay: "200ms" }}
+                    >
                       <div className="space-y-5">
                         <div className="text-xs uppercase tracking-[0.18em] text-white/60">
                           {t("topLanguagesLabel")}
@@ -1153,14 +1284,15 @@ export function WrappedModal({
                         ) : (
                           <>
                             <div className="h-5 w-full rounded-full overflow-hidden flex bg-white/10">
-                              {top6Languages.map((l) => (
+                              {top6Languages.map((l, i) => (
                                 <div
                                   key={l.language}
                                   style={{
                                     width: `${l.percentage}%`,
                                     backgroundColor: l.color,
+                                    animationDelay: `${260 + i * 50}ms`,
                                   }}
-                                  className="h-full"
+                                  className="h-full wrapped-grow-x"
                                 />
                               ))}
                             </div>
@@ -1208,10 +1340,13 @@ export function WrappedModal({
                   <div className="flex flex-col gap-5 flex-1 justify-center my-4">
                     {/* Big Comparison Card when prevYearTotal != null */}
                     {comparison && prevYearTotal != null && (
-                      <div className="rounded-2xl border border-white/15 bg-white/[0.05] px-8 py-6 flex items-center justify-between gap-6">
+                      <div
+                        className="rounded-2xl border border-white/15 bg-white/[0.05] px-8 py-6 flex items-center justify-between gap-6 wrapped-pop"
+                        style={{ animationDelay: "120ms" }}
+                      >
                         <div className="flex items-baseline gap-5">
                           <span className="text-6xl font-black font-mono text-white">
-                            {formatCount(totalContributions)}
+                            {formatCount(animTotalContributions)}
                           </span>
                           <span className="text-xl text-white/45 font-medium">
                             {t("vsPrevYear")} {prevYear ?? year - 1}:{" "}
@@ -1234,7 +1369,7 @@ export function WrappedModal({
                             <TrendingDown className="w-6 h-6" />
                           )}
                           {comparison.isPositive ? "+" : ""}
-                          {comparison.pct}%
+                          {animComparisonPct}%
                         </div>
                       </div>
                     )}
@@ -1242,7 +1377,10 @@ export function WrappedModal({
                     {/* 2x2 Showcase Grid */}
                     <div className="grid grid-cols-2 gap-5">
                       {/* Consistency */}
-                      <div className="rounded-2xl border border-white/15 bg-white/[0.04] p-7 space-y-2">
+                      <div
+                        className="rounded-2xl border border-white/15 bg-white/[0.04] p-7 space-y-2 wrapped-pop"
+                        style={{ animationDelay: "180ms" }}
+                      >
                         <div className="text-xs uppercase tracking-[0.18em] text-white/60">
                           {t("consistencyLabel")}
                         </div>
@@ -1258,23 +1396,28 @@ export function WrappedModal({
                       </div>
 
                       {/* Weekday vs Weekend split */}
-                      <div className="rounded-2xl border border-white/15 bg-white/[0.04] p-7 flex flex-col justify-between gap-4">
+                      <div
+                        className="rounded-2xl border border-white/15 bg-white/[0.04] p-7 flex flex-col justify-between gap-4 wrapped-pop"
+                        style={{ animationDelay: "220ms" }}
+                      >
                         <div className="text-xs uppercase tracking-[0.18em] text-white/60">
                           {t("weekdaysShareLabel")} / {t("weekendShareLabel")}
                         </div>
                         <div className="space-y-3">
                           <div className="h-5 w-full rounded-full overflow-hidden flex bg-white/10">
                             <div
-                              className="h-full"
+                              className="h-full wrapped-grow-x"
                               style={{
                                 width: `${yearStats.weekdayPct}%`,
+                                animationDelay: "260ms",
                                 background: "linear-gradient(90deg, #1f6feb 0%, #79c0ff 100%)",
                               }}
                             />
                             <div
-                              className="h-full"
+                              className="h-full wrapped-grow-x"
                               style={{
                                 width: `${yearStats.weekendPct}%`,
+                                animationDelay: "320ms",
                                 background: "linear-gradient(90deg, #8957e5 0%, #d2a8ff 100%)",
                               }}
                             />
@@ -1291,7 +1434,10 @@ export function WrappedModal({
                       </div>
 
                       {/* Longest streak vs Longest break */}
-                      <div className="rounded-2xl border border-white/15 bg-white/[0.04] p-7 space-y-2">
+                      <div
+                        className="rounded-2xl border border-white/15 bg-white/[0.04] p-7 space-y-2 wrapped-pop"
+                        style={{ animationDelay: "260ms" }}
+                      >
                         <div className="text-xs uppercase tracking-[0.18em] text-white/60">
                           {t("longestStreakLabel")} / {t("longestBreakLabel")}
                         </div>
@@ -1310,7 +1456,10 @@ export function WrappedModal({
                       </div>
 
                       {/* Peak day & Favorite weekday */}
-                      <div className="rounded-2xl border border-white/15 bg-white/[0.04] p-7 space-y-2">
+                      <div
+                        className="rounded-2xl border border-white/15 bg-white/[0.04] p-7 space-y-2 wrapped-pop"
+                        style={{ animationDelay: "300ms" }}
+                      >
                         <div className="text-xs uppercase tracking-[0.18em] text-white/60">
                           {t("peakDayLabel")} · {t("favoriteWeekdayLabel")}
                         </div>
