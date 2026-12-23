@@ -496,6 +496,26 @@ func (a *App) RemoveGitHubProfile(profileID int64) error {
 	return nil
 }
 
+func (a *App) ListUnifiedProfiles() ([]store.UnifiedProfile, error) {
+	return a.store.ListUnifiedProfiles(a.ctx)
+}
+
+func (a *App) CreateUnifiedProfile(displayName string, memberIDs []int64) (store.UnifiedProfile, error) {
+	avatarURL := ""
+	for _, id := range memberIDs {
+		p, err := a.store.GetGitHubProfile(a.ctx, id)
+		if err == nil && strings.TrimSpace(p.AvatarURL) != "" {
+			avatarURL = p.AvatarURL
+			break
+		}
+	}
+	return a.store.CreateUnifiedProfile(a.ctx, displayName, avatarURL, memberIDs)
+}
+
+func (a *App) DeleteUnifiedProfile(id int64) error {
+	return a.store.DeleteUnifiedProfile(a.ctx, id)
+}
+
 func (a *App) StartGitHubDeviceFlow() (github.DeviceCodeResponse, error) {
 	ctx := a.ctx
 	if ctx == nil {

@@ -158,6 +158,19 @@ CREATE TABLE IF NOT EXISTS github_profile_activity (
     issues            INTEGER NOT NULL DEFAULT 0,
     PRIMARY KEY (profile_id, day_bucket)
 );
+
+CREATE TABLE IF NOT EXISTS unified_profiles (
+    id           INTEGER PRIMARY KEY AUTOINCREMENT,
+    display_name TEXT NOT NULL,
+    avatar_url   TEXT NOT NULL DEFAULT '',
+    created_at   INTEGER NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS unified_profile_members (
+    unified_id INTEGER NOT NULL REFERENCES unified_profiles(id) ON DELETE CASCADE,
+    profile_id INTEGER NOT NULL REFERENCES github_profiles(id) ON DELETE CASCADE,
+    PRIMARY KEY (unified_id, profile_id)
+);
 `
 
 var DefaultNoisePresets = []NoiseRule{
