@@ -9,15 +9,20 @@ import (
 	"net/url"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/krl76/GitCheckCommits/internal/github"
 )
 
 const (
-	DefaultBaseURL   = "https://gitlab.com"
-	defaultTimeout   = 15 * time.Second
-	defaultUserAgent = "GitCheckCommits"
+	DefaultBaseURL         = "https://gitlab.com"
+	defaultTimeout         = 15 * time.Second
+	defaultUserAgent       = "GitCheckCommits"
+	maxLanguageProjects    = 25
+	maxConcurrentRequests  = 5
+	maxEventPagesPerYear   = 5
+	eventsPerPage          = 100
 )
 
 // Client fetches profile, project, and event data from the GitLab REST API v4.
@@ -89,36 +94,9 @@ func (c *Client) FetchProfile(ctx context.Context, baseURL, username, token stri
 	base := c.resolveBaseURL(baseURL)
 	tok := strings.TrimSpace(token)
 
-	var rawUser glUser
-	isAuthedSelf := false
-
-	if tok != "" {
-		var me glUser
-		status, err := c.getJSON(ctx, base, "/api/v4/user", tok, &me)
-		if err != nil {
-			if status == http.StatusUnauthorized {
-				return out, err
-			}
-		} else if strings.EqualFold(me.Username, username) {
-			rawUser = me
-			isAuthedSelf = true
-		}
-	}
-
-	if !isAuthedSelf {
-		var users []glUser
-		usersPath := "/api/v4/users?username=" + url.QueryEscape(username)
-		status, err := c.getJSON(ctx, base, usersPath, tok, &users)
-		if err != nil {
-			if status == http.StatusNotFound {
-				return out, fmt.Errorf("GitLab user %q not found", username)
-			}
-			return out, err
-		}
-		if len(users) == 0 {
-			return out, fmt.Errorf("GitLab user %q not found", username)
-		}
-		rawUser = users[0]
+	rawUser, isAuthedSelf, err := c.resolveUser(ctx, base, username, tok)
+	if err != nil {
+		return out, err
 	}
 
 	var projectsPath string
@@ -150,6 +128,8 @@ func (c *Client) FetchProfile(ctx context.Context, baseURL, username, token stri
 		})
 	}
 
+	c.populatePrimaryLanguages(ctx, base, tok, rawProjects, out.Repos)
+
 	out.Profile = github.ProfileData{
 		Login:       rawUser.Username,
 		DisplayName: rawUser.Name,
@@ -178,6 +158,214 @@ func (c *Client) FetchProfile(ctx context.Context, baseURL, username, token stri
 
 	out.Activity = aggregateEvents(rawEvents)
 	return out, nil
+}
+
+// FetchContributionsForYear aggregates a GitLab user's push events for a calendar year.
+func (c *Client) FetchContributionsForYear(ctx context.Context, baseURL, username, token string, year int) (github.YearActivityPayload, error) {
+	out := github.YearActivityPayload{
+		Year:     year,
+		Activity: []github.ActivityDay{},
+		TopRepos: []github.YearRepoContribution{},
+	}
+	base := c.resolveBaseURL(baseURL)
+	tok := strings.TrimSpace(token)
+
+	rawUser, _, err := c.resolveUser(ctx, base, username, tok)
+	if err != nil {
+		return out, err
+	}
+
+	var allEvents []glEvent
+	for page := 1; page <= maxEventPagesPerYear; page++ {
+		eventsPath := fmt.Sprintf(
+			"/api/v4/users/%d/events?after=%d-12-31&before=%d-01-01&per_page=%d&page=%d",
+			rawUser.ID, year-1, year+1, eventsPerPage, page,
+		)
+		var pageEvents []glEvent
+		status, err := c.getJSON(ctx, base, eventsPath, tok, &pageEvents)
+		if err != nil {
+			if status == http.StatusForbidden || status == http.StatusNotFound {
+				if page == 1 {
+					return out, nil
+				}
+				break
+			}
+			return out, err
+		}
+		allEvents = append(allEvents, pageEvents...)
+		if len(pageEvents) < eventsPerPage {
+			break
+		}
+	}
+
+	buckets := make(map[string]*github.ActivityDay)
+	projectCommits := make(map[int64]int)
+	for _, ev := range allEvents {
+		t, err := time.Parse(time.RFC3339, ev.CreatedAt)
+		if err != nil {
+			continue
+		}
+		utc := t.UTC()
+		if utc.Year() != year {
+			continue
+		}
+		day := utc.Format("2006-01-02")
+		action := strings.ToLower(strings.TrimSpace(ev.ActionName))
+
+		switch {
+		case strings.HasPrefix(action, "pushed") || (ev.PushData != nil && ev.PushData.CommitCount > 0):
+			commits := 0
+			if ev.PushData != nil {
+				commits = ev.PushData.CommitCount
+			}
+			if commits == 0 {
+				commits = 1
+			}
+			ensureBucket(buckets, day).Commits += commits
+			out.Total += commits
+			if ev.ProjectID > 0 {
+				projectCommits[ev.ProjectID] += commits
+			}
+		case ev.TargetType == "MergeRequest":
+			ensureBucket(buckets, day).PRs++
+		case ev.TargetType == "Issue":
+			ensureBucket(buckets, day).Issues++
+		}
+	}
+
+	keys := make([]string, 0, len(buckets))
+	for k := range buckets {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+
+	out.Activity = make([]github.ActivityDay, 0, len(keys))
+	for _, k := range keys {
+		out.Activity = append(out.Activity, *buckets[k])
+	}
+
+	out.TopRepos = c.resolveTopRepos(ctx, base, tok, projectCommits)
+	return out, nil
+}
+
+func (c *Client) resolveUser(ctx context.Context, base, username, token string) (glUser, bool, error) {
+	if token != "" {
+		var me glUser
+		status, err := c.getJSON(ctx, base, "/api/v4/user", token, &me)
+		if err != nil {
+			if status == http.StatusUnauthorized {
+				return glUser{}, false, err
+			}
+		} else if strings.EqualFold(me.Username, username) {
+			return me, true, nil
+		}
+	}
+
+	var users []glUser
+	usersPath := "/api/v4/users?username=" + url.QueryEscape(username)
+	status, err := c.getJSON(ctx, base, usersPath, token, &users)
+	if err != nil {
+		if status == http.StatusNotFound {
+			return glUser{}, false, fmt.Errorf("GitLab user %q not found", username)
+		}
+		return glUser{}, false, err
+	}
+	if len(users) == 0 {
+		return glUser{}, false, fmt.Errorf("GitLab user %q not found", username)
+	}
+	return users[0], false, nil
+}
+
+func (c *Client) populatePrimaryLanguages(ctx context.Context, base, token string, projects []glProject, repos []github.RepoData) {
+	limit := len(projects)
+	if limit > len(repos) {
+		limit = len(repos)
+	}
+	if limit > maxLanguageProjects {
+		limit = maxLanguageProjects
+	}
+	if limit == 0 {
+		return
+	}
+
+	sem := make(chan struct{}, maxConcurrentRequests)
+	var wg sync.WaitGroup
+	for i := 0; i < limit; i++ {
+		if projects[i].ID <= 0 {
+			continue
+		}
+		wg.Add(1)
+		go func(idx int, projectID int64) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			langPath := fmt.Sprintf("/api/v4/projects/%d/languages", projectID)
+			var langs map[string]float64
+			if _, err := c.getJSON(ctx, base, langPath, token, &langs); err != nil {
+				return
+			}
+			repos[idx].Language = pickPrimaryLanguage(langs)
+		}(i, projects[i].ID)
+	}
+	wg.Wait()
+}
+
+func pickPrimaryLanguage(langs map[string]float64) string {
+	bestLang := ""
+	bestPct := -1.0
+	for lang, pct := range langs {
+		if pct > bestPct || (pct == bestPct && (bestLang == "" || lang < bestLang)) {
+			bestLang = lang
+			bestPct = pct
+		}
+	}
+	return bestLang
+}
+
+func (c *Client) resolveTopRepos(ctx context.Context, base, token string, projectCommits map[int64]int) []github.YearRepoContribution {
+	if len(projectCommits) == 0 {
+		return []github.YearRepoContribution{}
+	}
+
+	ids := make([]int64, 0, len(projectCommits))
+	for id := range projectCommits {
+		ids = append(ids, id)
+	}
+
+	resolved := make([]github.YearRepoContribution, len(ids))
+	sem := make(chan struct{}, maxConcurrentRequests)
+	var wg sync.WaitGroup
+	for i, id := range ids {
+		wg.Add(1)
+		go func(idx int, projectID int64) {
+			defer wg.Done()
+			sem <- struct{}{}
+			defer func() { <-sem }()
+
+			entry := github.YearRepoContribution{
+				FullName: fmt.Sprintf("project-%d", projectID),
+				Commits:  projectCommits[projectID],
+			}
+			var proj glProject
+			if _, err := c.getJSON(ctx, base, fmt.Sprintf("/api/v4/projects/%d", projectID), token, &proj); err == nil {
+				if proj.PathWithNamespace != "" {
+					entry.FullName = proj.PathWithNamespace
+				}
+				entry.IsPrivate = proj.Visibility != "public"
+			}
+			resolved[idx] = entry
+		}(i, id)
+	}
+	wg.Wait()
+
+	sort.Slice(resolved, func(i, j int) bool {
+		if resolved[i].Commits != resolved[j].Commits {
+			return resolved[i].Commits > resolved[j].Commits
+		}
+		return resolved[i].FullName < resolved[j].FullName
+	})
+	return resolved
 }
 
 func (c *Client) resolveBaseURL(override string) string {
@@ -315,23 +503,25 @@ type glUser struct {
 }
 
 type glProject struct {
-	Path              string          `json:"path"`
-	PathWithNamespace string          `json:"path_with_namespace"`
-	Description       string          `json:"description"`
-	StarCount         int             `json:"star_count"`
-	ForksCount        int             `json:"forks_count"`
-	OpenIssuesCount   int             `json:"open_issues_count"`
-	Visibility        string          `json:"visibility"`
+	ID                int64            `json:"id"`
+	Path              string           `json:"path"`
+	PathWithNamespace string           `json:"path_with_namespace"`
+	Description       string           `json:"description"`
+	StarCount         int              `json:"star_count"`
+	ForksCount        int              `json:"forks_count"`
+	OpenIssuesCount   int              `json:"open_issues_count"`
+	Visibility        string           `json:"visibility"`
 	ForkedFromProject *json.RawMessage `json:"forked_from_project"`
-	HTTPURLToRepo     string          `json:"http_url_to_repo"`
-	WebURL            string          `json:"web_url"`
-	LastActivityAt    string          `json:"last_activity_at"`
+	HTTPURLToRepo     string           `json:"http_url_to_repo"`
+	WebURL            string           `json:"web_url"`
+	LastActivityAt    string           `json:"last_activity_at"`
 }
 
 type glEvent struct {
 	ActionName string      `json:"action_name"`
 	TargetType string      `json:"target_type"`
 	CreatedAt  string      `json:"created_at"`
+	ProjectID  int64       `json:"project_id"`
 	PushData   *glPushData `json:"push_data"`
 }
 

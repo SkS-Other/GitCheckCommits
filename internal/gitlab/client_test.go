@@ -3,9 +3,11 @@ package gitlab
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 )
 
@@ -262,4 +264,186 @@ func TestFetchProfileErrors(t *testing.T) {
 			t.Fatalf("expected not found error, got %v", err)
 		}
 	})
+}
+
+func TestFetchProfilePrimaryLanguages(t *testing.T) {
+	var langCalls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch {
+		case r.URL.Path == "/api/v4/users":
+			_ = json.NewEncoder(w).Encode([]map[string]any{
+				{"id": 10, "username": "alice", "name": "Alice"},
+			})
+		case r.URL.Path == "/api/v4/users/10/projects":
+			projects := make([]map[string]any, 0, 30)
+			for i := 1; i <= 30; i++ {
+				projects = append(projects, map[string]any{
+					"id":                  i,
+					"path":                fmt.Sprintf("repo-%d", i),
+					"path_with_namespace": fmt.Sprintf("alice/repo-%d", i),
+					"visibility":          "public",
+				})
+			}
+			_ = json.NewEncoder(w).Encode(projects)
+		case r.URL.Path == "/api/v4/users/10/events":
+			_ = json.NewEncoder(w).Encode([]any{})
+		case r.URL.Path == "/api/v4/projects/1/languages":
+			langCalls.Add(1)
+			_ = json.NewEncoder(w).Encode(map[string]float64{
+				"TypeScript": 32.5,
+				"Go":         67.5,
+			})
+		case r.URL.Path == "/api/v4/projects/2/languages":
+			langCalls.Add(1)
+			// Non-fatal error should leave Language empty.
+			w.WriteHeader(http.StatusInternalServerError)
+		case strings.HasPrefix(r.URL.Path, "/api/v4/projects/") && strings.HasSuffix(r.URL.Path, "/languages"):
+			langCalls.Add(1)
+			_ = json.NewEncoder(w).Encode(map[string]float64{"Rust": 100.0})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	client := &Client{HTTPClient: srv.Client()}
+	payload, err := client.FetchProfile(context.Background(), srv.URL, "alice", "")
+	if err != nil {
+		t.Fatalf("FetchProfile failed: %v", err)
+	}
+	if len(payload.Repos) != 30 {
+		t.Fatalf("expected 30 repos, got %d", len(payload.Repos))
+	}
+	if payload.Repos[0].Language != "Go" {
+		t.Fatalf("repo 1 Language = %q, want Go", payload.Repos[0].Language)
+	}
+	if payload.Repos[1].Language != "" {
+		t.Fatalf("repo 2 Language = %q, want empty on 500 error", payload.Repos[1].Language)
+	}
+	if payload.Repos[2].Language != "Rust" {
+		t.Fatalf("repo 3 Language = %q, want Rust", payload.Repos[2].Language)
+	}
+	if payload.Repos[24].Language != "Rust" {
+		t.Fatalf("repo 25 Language = %q, want Rust", payload.Repos[24].Language)
+	}
+	if payload.Repos[25].Language != "" {
+		t.Fatalf("repo 26 Language = %q, want empty (capped at 25)", payload.Repos[25].Language)
+	}
+	if got := langCalls.Load(); got != 25 {
+		t.Fatalf("expected 25 language API calls, got %d", got)
+	}
+}
+
+func TestFetchContributionsForYear(t *testing.T) {
+	var eventPages []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.URL.Path {
+		case "/api/v4/user":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id":       42,
+				"username": "alice",
+			})
+		case "/api/v4/users/42/events":
+			q := r.URL.Query()
+			if q.Get("after") != "2025-12-31" || q.Get("before") != "2027-01-01" || q.Get("per_page") != "100" {
+				t.Errorf("unexpected events query: %s", r.URL.RawQuery)
+			}
+			page := q.Get("page")
+			eventPages = append(eventPages, page)
+			if page == "1" {
+				events := make([]map[string]any, 0, 100)
+				for i := 0; i < 100; i++ {
+					events = append(events, map[string]any{
+						"action_name": "pushed to",
+						"project_id":  101,
+						"created_at":  "2026-06-15T10:00:00Z",
+						"push_data":   map[string]any{"commit_count": 1},
+					})
+				}
+				_ = json.NewEncoder(w).Encode(events)
+				return
+			}
+			if page == "2" {
+				_ = json.NewEncoder(w).Encode([]map[string]any{
+					{
+						"action_name": "pushed",
+						"project_id":  202,
+						"created_at":  "2026-03-01T08:00:00Z",
+						"push_data":   map[string]any{"commit_count": 0},
+					},
+					{
+						"action_name": "pushed to",
+						"project_id":  202,
+						"created_at":  "2026-03-01T09:00:00Z",
+						"push_data":   map[string]any{"commit_count": 4},
+					},
+					{
+						"action_name": "opened",
+						"target_type": "MergeRequest",
+						"project_id":  202,
+						"created_at":  "2026-03-01T12:00:00Z",
+					},
+					{
+						// Outside target year should be ignored.
+						"action_name": "pushed to",
+						"project_id":  101,
+						"created_at":  "2025-12-31T23:59:59Z",
+						"push_data":   map[string]any{"commit_count": 9},
+					},
+				})
+				return
+			}
+			t.Errorf("unexpected extra page request: %s", page)
+			_ = json.NewEncoder(w).Encode([]any{})
+		case "/api/v4/projects/101":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id":                  101,
+				"path_with_namespace": "alice/core",
+				"visibility":          "public",
+			})
+		case "/api/v4/projects/202":
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"id":                  202,
+				"path_with_namespace": "corp/secret",
+				"visibility":          "private",
+			})
+		default:
+			http.NotFound(w, r)
+		}
+	}))
+	defer srv.Close()
+
+	client := &Client{HTTPClient: srv.Client()}
+	res, err := client.FetchContributionsForYear(context.Background(), srv.URL, "alice", "glpat-tok", 2026)
+	if err != nil {
+		t.Fatalf("FetchContributionsForYear failed: %v", err)
+	}
+
+	if len(eventPages) != 2 || eventPages[0] != "1" || eventPages[1] != "2" {
+		t.Fatalf("expected pages [1 2], got %v", eventPages)
+	}
+	if res.Year != 2026 {
+		t.Fatalf("Year = %d, want 2026", res.Year)
+	}
+	if res.Total != 105 {
+		t.Fatalf("Total = %d, want 105", res.Total)
+	}
+	if len(res.Activity) != 2 {
+		t.Fatalf("expected 2 activity days, got %+v", res.Activity)
+	}
+	if res.Activity[0].DayBucket != "2026-03-01" || res.Activity[0].Commits != 5 || res.Activity[0].PRs != 1 {
+		t.Fatalf("unexpected activity[0]: %+v", res.Activity[0])
+	}
+	if res.Activity[1].DayBucket != "2026-06-15" || res.Activity[1].Commits != 100 {
+		t.Fatalf("unexpected activity[1]: %+v", res.Activity[1])
+	}
+	if len(res.TopRepos) != 2 {
+		t.Fatalf("expected 2 top repos, got %+v", res.TopRepos)
+	}
+	if res.TopRepos[0].FullName != "alice/core" || res.TopRepos[0].Commits != 100 || res.TopRepos[0].IsPrivate {
+		t.Fatalf("unexpected topRepos[0]: %+v", res.TopRepos[0])
+	}
+	if res.TopRepos[1].FullName != "corp/secret" || res.TopRepos[1].Commits != 5 || !res.TopRepos[1].IsPrivate {
+		t.Fatalf("unexpected topRepos[1]: %+v", res.TopRepos[1])
+	}
 }

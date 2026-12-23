@@ -450,6 +450,9 @@ func (a *App) FetchGitHubYearActivity(profileID int64, year int) (github.YearAct
 		return github.YearActivityPayload{}, err
 	}
 	token := a.getGitHubProfileToken(profileID)
+	if prof.Provider == "gitlab" {
+		return a.glClient().FetchContributionsForYear(a.ctx, prof.BaseURL, prof.Login, token, year)
+	}
 	return a.ghClient().FetchContributionsForYear(a.ctx, prof.Login, token, year)
 }
 
@@ -476,7 +479,11 @@ func (a *App) UpdateGitHubProfileToken(profileID int64, token string) (store.Git
 }
 
 func (a *App) TrackGitHubProfileRepo(profileID int64, cloneURL, repoName, cloneMode string) (store.Repository, error) {
+	prof, _ := a.store.GetGitHubProfile(a.ctx, profileID)
 	token := a.getGitHubProfileToken(profileID)
+	if prof.Provider == "gitlab" && token != "" && !strings.Contains(token, ":") {
+		token = "oauth2:" + token
+	}
 	r, err := a.repoMgr.AddRemoteWithMode(a.ctx, cloneURL, repoName, token, cloneMode)
 	return r, friendlyRepoError(err)
 }
