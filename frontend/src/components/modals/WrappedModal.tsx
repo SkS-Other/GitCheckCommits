@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { toPng } from "html-to-image";
-import { Image as ImageIcon, Loader2, Lock, Sparkles, Star, X } from "lucide-react";
+import { GitCommit, Image as ImageIcon, Loader2, Lock, Sparkles, Star, X } from "lucide-react";
 import { api } from "../../api/client";
 import type {
   GitHubProfile,
@@ -74,12 +74,15 @@ export function WrappedModal({
 
   const top3Repos = useMemo(() => {
     if (topRepos && topRepos.length > 0) {
-      return topRepos.slice(0, 3).map((r) => ({
-        name: r.fullName,
-        metric: `${formatCount(r.commits)} commits`,
-        isPrivate: r.isPrivate,
-        isStars: false,
-      }));
+      return [...topRepos]
+        .sort((a, b) => b.commits - a.commits)
+        .slice(0, 3)
+        .map((r) => ({
+          name: r.fullName,
+          metric: formatCount(r.commits),
+          isPrivate: r.isPrivate,
+          isStars: false,
+        }));
     }
     return [...repos]
       .sort((a, b) => b.stars - a.stars || b.forks - a.forks)
@@ -296,8 +299,16 @@ export function WrappedModal({
                             <span className="font-mono font-medium truncate">{r.name}</span>
                             {r.isPrivate && <Lock className="w-3.5 h-3.5 text-white/50 shrink-0" />}
                           </div>
-                          <span className="inline-flex items-center gap-1 font-mono text-sm text-[#e3b341] shrink-0">
-                            {r.isStars && <Star className="w-3.5 h-3.5" />}
+                          <span
+                            className={`inline-flex items-center gap-1 font-mono text-sm shrink-0 ${
+                              r.isStars ? "text-[#e3b341]" : "text-[#56d364]"
+                            }`}
+                          >
+                            {r.isStars ? (
+                              <Star className="w-3.5 h-3.5" />
+                            ) : (
+                              <GitCommit className="w-3.5 h-3.5" />
+                            )}
                             {r.metric}
                           </span>
                         </div>

@@ -563,7 +563,7 @@ const ru: Record<TranslationKey, string> = {
   noOwnership: "Нет данных по владению директориями.",
 
   // Wrapped & Year Loader
-  wrappedBtn: "Wrapped",
+  wrappedBtn: "Итоги года",
   wrappedSubtitle: "Итоги года",
   totalContributions: "Контрибьюций",
   peakDayLabel: "Пиковый день",
@@ -849,7 +849,7 @@ const es: Record<TranslationKey, string> = {
   noOwnership: "No hay datos de propiedad de directorios.",
 
   // Wrapped & Year Loader
-  wrappedBtn: "Wrapped",
+  wrappedBtn: "Resumen",
   wrappedSubtitle: "Resumen del año",
   totalContributions: "Contribuciones",
   peakDayLabel: "Día pico",
@@ -1135,7 +1135,7 @@ const zh: Record<TranslationKey, string> = {
   noOwnership: "暂无目录归属数据。",
 
   // Wrapped & Year Loader
-  wrappedBtn: "Wrapped",
+  wrappedBtn: "年度回顾",
   wrappedSubtitle: "年度回顾",
   totalContributions: "总贡献",
   peakDayLabel: "最高峰日",

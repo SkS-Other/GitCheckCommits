@@ -4,6 +4,8 @@ import { toPng } from "html-to-image";
 import {
   AlertTriangle,
   Building2,
+  ChevronDown,
+  ChevronRight,
   ExternalLink,
   GitFork,
   Github,
@@ -234,6 +236,7 @@ export function ProfileView() {
   const [exportingPng, setExportingPng] = useState(false);
   const [yearCache, setYearCache] = useState<Record<string, YearActivityPayload>>({});
   const [loadingYearKey, setLoadingYearKey] = useState<string | null>(null);
+  const [topReposOpen, setTopReposOpen] = useState(true);
   const [wrappedOpen, setWrappedOpen] = useState(false);
   const profileRef = useRef<HTMLDivElement>(null);
 
@@ -289,6 +292,14 @@ export function ProfileView() {
       return true;
     });
   }, [detail?.activity, activeYearData, selectedYear, dateFrom, dateTo]);
+
+  const filteredActivityTotal = useMemo(
+    () =>
+      activeYearData
+        ? activeYearData.total
+        : filteredActivity.reduce((sum, a) => sum + a.commits, 0),
+    [activeYearData, filteredActivity]
+  );
 
   const commitsByDay = useMemo(() => {
     const map = new Map<string, number>();
@@ -818,6 +829,12 @@ export function ProfileView() {
             </div>
             {detail && detail.activity.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                <span
+                  data-testid="activity-total-pill"
+                  className="px-2 py-0.5 rounded-full border border-[#1f6feb]/50 bg-[#1f6feb]/15 text-[#58a6ff] font-medium"
+                >
+                  {formatCount(filteredActivityTotal)} {t("commitsLower")}
+                </span>
                 <span className="px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]">
                   {t("currentStreakLabel")}:{" "}
                   <strong className="text-[var(--text-primary)]">{contributionStats.currentStreak}d</strong>
@@ -932,30 +949,42 @@ export function ProfileView() {
           {activeYearData && activeYearData.topRepos.length > 0 && (
             <div
               data-testid="year-top-repos"
-              className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2.5 space-y-2"
+              className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2"
             >
-              <div className="flex items-center justify-between gap-2 text-[11px]">
-                <span className="font-semibold text-[var(--text-primary)]">
+              <button
+                type="button"
+                aria-expanded={topReposOpen}
+                onClick={() => setTopReposOpen((v) => !v)}
+                className="w-full flex items-center justify-between gap-2 text-[11px] cursor-pointer hover:text-[#58a6ff]"
+              >
+                <span className="inline-flex items-center gap-1.5 font-semibold text-[var(--text-primary)]">
+                  {topReposOpen ? (
+                    <ChevronDown className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                  ) : (
+                    <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+                  )}
                   {t("topReposYear")} ({activeYearData.year})
                 </span>
                 <span className="font-mono text-[var(--text-muted)]">
                   {formatCount(activeYearData.total)} {t("totalContributions").toLowerCase()}
                 </span>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                {activeYearData.topRepos.map((repo) => (
-                  <div
-                    key={repo.fullName}
-                    className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-[11px]"
-                  >
-                    {repo.isPrivate && <Lock className="w-3 h-3 text-[var(--text-muted)] shrink-0" />}
-                    <span className="font-mono text-[#58a6ff]">{repo.fullName}</span>
-                    <span className="font-mono text-[var(--text-muted)]">
-                      {formatCount(repo.commits)}
-                    </span>
-                  </div>
-                ))}
-              </div>
+              </button>
+              {topReposOpen && (
+                <div className="flex flex-wrap gap-1.5 mt-2">
+                  {activeYearData.topRepos.map((repo) => (
+                    <div
+                      key={repo.fullName}
+                      className="inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-[11px]"
+                    >
+                      {repo.isPrivate && <Lock className="w-3 h-3 text-[var(--text-muted)] shrink-0" />}
+                      <span className="font-mono text-[#58a6ff]">{repo.fullName}</span>
+                      <span className="font-mono text-[var(--text-muted)]">
+                        {formatCount(repo.commits)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 
@@ -1300,11 +1329,7 @@ export function ProfileView() {
         activity={filteredActivity}
         repos={detail?.repos ?? []}
         topRepos={activeYearData?.topRepos}
-        totalContributions={
-          activeYearData
-            ? activeYearData.total
-            : filteredActivity.reduce((sum, a) => sum + a.commits, 0)
-        }
+        totalContributions={filteredActivityTotal}
         longestStreak={contributionStats.longestStreak}
         languages={languages.items}
       />
