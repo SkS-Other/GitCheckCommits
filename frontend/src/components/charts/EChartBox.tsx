@@ -7,15 +7,18 @@ interface EChartBoxProps {
   className?: string;
   onDataZoom?: (startPercent: number, endPercent: number) => void;
   onInstance?: (inst: echarts.ECharts | null) => void;
+  onClick?: (params: unknown) => void;
 }
 
-export function EChartBox({ option, className = "w-full h-64", onDataZoom, onInstance }: EChartBoxProps) {
+export function EChartBox({ option, className = "w-full h-64", onDataZoom, onInstance, onClick }: EChartBoxProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const instanceRef = useRef<echarts.ECharts | null>(null);
   const zoomCbRef = useRef(onDataZoom);
   zoomCbRef.current = onDataZoom;
   const instanceCbRef = useRef(onInstance);
   instanceCbRef.current = onInstance;
+  const clickCbRef = useRef(onClick);
+  clickCbRef.current = onClick;
 
   useEffect(() => {
     const el = containerRef.current;
@@ -32,7 +35,11 @@ export function EChartBox({ option, className = "w-full h-64", onDataZoom, onIns
         zoomCbRef.current?.(start, end);
       }
     };
+    const handleClick = (params: unknown) => {
+      clickCbRef.current?.(params);
+    };
     chart.on("datazoom", handleZoom);
+    chart.on("click", handleClick);
 
     const ro = new ResizeObserver(() => chart.resize());
     ro.observe(el);
@@ -40,6 +47,7 @@ export function EChartBox({ option, className = "w-full h-64", onDataZoom, onIns
     return () => {
       ro.disconnect();
       chart.off("datazoom", handleZoom);
+      chart.off("click", handleClick);
       chart.dispose();
       instanceRef.current = null;
       instanceCbRef.current?.(null);

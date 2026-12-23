@@ -16,6 +16,7 @@ import {
   Search,
   Star,
   Trash2,
+  X,
 } from "lucide-react";
 import { api } from "../../api/client";
 import type { GitHubProfileActivity, GitHubProfileRepo } from "../../api/types";
@@ -25,7 +26,9 @@ import { formatCount, formatRelativeSync, formatShortDate, getInitials } from ".
 import { EChartBox } from "../charts/EChartBox";
 import { DeviceFlowCard } from "./DeviceFlowCard";
 
-type RepoFilter = "all" | "sources" | "forks" | "tracked";
+type OwnershipFilter = "all" | "mine" | "other";
+type RepoFilter = "all" | "sources" | "forks" | "private" | "tracked";
+type RepoSort = "stars" | "pushed" | "name" | "forks";
 
 const DAY_MS = 86_400_000;
 
@@ -36,6 +39,34 @@ function parseDayUTC(dayBucket: string): number {
 
 function formatDayUTC(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
+}
+
+function formatTooltipDate(dayBucket: string): string {
+  const ms = parseDayUTC(dayBucket);
+  return new Intl.DateTimeFormat("en-US", {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(ms));
+}
+
+function repoPushedDay(pushedAt: number | null | undefined): string | null {
+  if (!pushedAt || pushedAt <= 0) return null;
+  return formatDayUTC(pushedAt * 1000);
+}
+
+function repoOwner(repo: GitHubProfileRepo): string {
+  const full = repo.fullName || "";
+  if (!full.includes("/")) return "";
+  return full.split("/")[0].trim().toLowerCase();
+}
+
+function getCssVar(name: string, fallback: string): string {
+  if (typeof window === "undefined" || typeof document === "undefined") return fallback;
+  const val = window.getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  return val || fallback;
 }
 
 interface ContributionStats {
@@ -181,7 +212,16 @@ export function ProfileView() {
     setToast,
   } = useAppStore();
 
+  const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>("all");
   const [repoFilter, setRepoFilter] = useState<RepoFilter>("all");
+  const [sortBy, setSortBy] = useState<RepoSort>("stars");
+  const [selectedLanguage, setSelectedLanguage] = useState<string | null>(null);
+  const [hoveredLanguage, setHoveredLanguage] = useState<string | null>(null);
+  const [selectedYear, setSelectedYear] = useState<string>("all");
+  const [dateFrom, setDateFrom] = useState("");
+  const [dateTo, setDateTo] = useState("");
+  const [selectedDay, setSelectedDay] = useState<string | null>(null);
+  const [hoveredCell, setHoveredCell] = useState<{ date: string; commits: number; x: number; y: number } | null>(null);
   const [searchText, setSearchText] = useState("");
   const [trackingRepoUrl, setTrackingRepoUrl] = useState<string | null>(null);
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -196,17 +236,73 @@ export function ProfileView() {
   const detail = profile ? profileDetails[profile.id] : undefined;
   const syncing = profile ? Boolean(syncingProfileIds[profile.id]) : false;
 
+  const availableYears = useMemo(() => {
+    const years = new Set<string>();
+    for (const item of detail?.activity ?? []) {
+      if (item.dayBucket.length >= 4) {
+        years.add(item.dayBucket.slice(0, 4));
+      }
+    }
+    return Array.from(years).sort((a, b) => b.localeCompare(a));
+  }, [detail?.activity]);
+
+  const filteredActivity = useMemo(() => {
+    const items = detail?.activity ?? [];
+    return items.filter((item) => {
+      if (selectedYear !== "all" && !item.dayBucket.startsWith(`${selectedYear}-`)) {
+        return false;
+      }
+      if (dateFrom && item.dayBucket < dateFrom) return false;
+      if (dateTo && item.dayBucket > dateTo) return false;
+      return true;
+    });
+  }, [detail?.activity, selectedYear, dateFrom, dateTo]);
+
+  const commitsByDay = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const item of detail?.activity ?? []) {
+      map.set(item.dayBucket, (map.get(item.dayBucket) ?? 0) + item.commits);
+    }
+    return map;
+  }, [detail?.activity]);
+
+  const reposByPushedDay = useMemo(() => {
+    const map = new Map<string, GitHubProfileRepo[]>();
+    for (const r of detail?.repos ?? []) {
+      const day = repoPushedDay(r.pushedAt);
+      if (!day) continue;
+      const list = map.get(day);
+      if (list) list.push(r);
+      else map.set(day, [r]);
+    }
+    return map;
+  }, [detail?.repos]);
+
   const activityOption = useMemo<EChartsOption>(() => {
-    const sorted = [...(detail?.activity ?? [])].sort((a, b) => a.dayBucket.localeCompare(b.dayBucket));
+    const sorted = [...filteredActivity].sort((a, b) => a.dayBucket.localeCompare(b.dayBucket));
     const isDark = settings.theme === "dark";
-    const textMuted = isDark ? "#8b949e" : "#57606a";
-    const borderCol = isDark ? "#30363d" : "#d0d7de";
+    const bgSurface = getCssVar("--bg-surface", isDark ? "#161b22" : "#f6f8fa");
+    const textPrimary = getCssVar("--text-primary", isDark ? "#e6edf3" : "#1f2328");
+    const textMuted = getCssVar("--text-muted", isDark ? "#8b949e" : "#656d76");
+    const borderCol = getCssVar("--border-default", isDark ? "#30363d" : "#d0d7de");
+    const accentBar = getCssVar("--accent-bar", isDark ? "#1f6feb" : "#0969da");
+    const accentHover = getCssVar("--accent-bar-hover", isDark ? "#388bfd" : "#218bff");
+
     return {
       tooltip: {
         trigger: "axis",
-        backgroundColor: isDark ? "#161b22" : "#ffffff",
+        axisPointer: { type: "shadow" },
+        backgroundColor: bgSurface,
         borderColor: borderCol,
-        textStyle: { color: isDark ? "#c9d1d9" : "#24292f", fontSize: 12 },
+        borderWidth: 1,
+        textStyle: { color: textPrimary, fontSize: 12 },
+        formatter: (params: unknown) => {
+          const list = Array.isArray(params) ? params : [params];
+          const first = list[0] as { name?: string; value?: number } | undefined;
+          if (!first?.name) return "";
+          const commits = Number(first.value ?? 0);
+          return `<div style="font-size:11px;color:${textMuted};margin-bottom:2px;">${first.name}</div><div>Commits: <strong style="color:${textPrimary};">${commits}</strong></div>`;
+        },
       },
       grid: { top: 20, right: 16, bottom: 28, left: 40 },
       xAxis: {
@@ -225,8 +321,13 @@ export function ProfileView() {
         {
           name: "Commits",
           type: "bar",
-          data: sorted.map((d) => d.commits),
-          itemStyle: { color: "#1f6feb", borderRadius: [3, 3, 0, 0] },
+          data: sorted.map((d) => ({
+            value: d.commits,
+            itemStyle: {
+              color: d.dayBucket === selectedDay ? accentHover : accentBar,
+              borderRadius: [3, 3, 0, 0],
+            },
+          })),
           barMaxWidth: 24,
         },
         {
@@ -235,34 +336,89 @@ export function ProfileView() {
           smooth: true,
           symbol: "circle",
           symbolSize: 4,
+          tooltip: { show: false },
           data: sorted.map((d) => d.commits),
-          lineStyle: { color: "#58a6ff", width: 2 },
-          itemStyle: { color: "#58a6ff" },
+          lineStyle: { color: accentHover, width: 2 },
+          itemStyle: { color: accentHover },
         },
       ],
     };
-  }, [detail?.activity, settings.theme]);
+  }, [filteredActivity, settings.theme, selectedDay]);
 
   const languages = useMemo(() => computeLanguageStats(detail?.repos ?? []), [detail?.repos]);
 
+  const activeLanguagePreview = useMemo(() => {
+    const target = hoveredLanguage ?? selectedLanguage;
+    if (!target) return null;
+    return languages.items.find((l) => l.language === target) ?? null;
+  }, [hoveredLanguage, selectedLanguage, languages.items]);
+
   const contributionStats = useMemo(
-    () => computeContributionStats(detail?.activity ?? []),
-    [detail?.activity]
+    () => computeContributionStats(filteredActivity),
+    [filteredActivity]
   );
+
+  const profileLoginLower = (profile?.login ?? "").toLowerCase();
+
+  const ownershipCounts = useMemo(() => {
+    const repos = detail?.repos ?? [];
+    let mine = 0;
+    let other = 0;
+    for (const r of repos) {
+      const owner = repoOwner(r);
+      if (!owner || owner === profileLoginLower) mine += 1;
+      else other += 1;
+    }
+    return { all: repos.length, mine, other };
+  }, [detail?.repos, profileLoginLower]);
+
+  const ownershipScopedRepos = useMemo(() => {
+    const repos = detail?.repos ?? [];
+    if (ownershipFilter === "all") return repos;
+    return repos.filter((r) => {
+      const owner = repoOwner(r);
+      const isMine = !owner || owner === profileLoginLower;
+      return ownershipFilter === "mine" ? isMine : !isMine;
+    });
+  }, [detail?.repos, ownershipFilter, profileLoginLower]);
 
   const filteredRepos = useMemo(() => {
     const q = searchText.trim().toLowerCase();
-    return (detail?.repos ?? []).filter((r) => {
+    const list = ownershipScopedRepos.filter((r) => {
       if (repoFilter === "sources" && r.isFork) return false;
       if (repoFilter === "forks" && !r.isFork) return false;
+      if (repoFilter === "private" && !r.isPrivate) return false;
       if (repoFilter === "tracked" && r.trackedRepoId == null) return false;
+      if (selectedLanguage && (r.language?.trim() || "") !== selectedLanguage) return false;
       if (q) {
         const hay = `${r.repoName} ${r.fullName} ${r.description} ${r.language}`.toLowerCase();
         if (!hay.includes(q)) return false;
       }
       return true;
     });
-  }, [detail?.repos, repoFilter, searchText]);
+
+    return [...list].sort((a, b) => {
+      if (sortBy === "pushed") return (b.pushedAt ?? 0) - (a.pushedAt ?? 0);
+      if (sortBy === "name") return (a.fullName || a.repoName).localeCompare(b.fullName || b.repoName);
+      if (sortBy === "forks") return b.forks - a.forks || b.stars - a.stars;
+      return b.stars - a.stars || b.forks - a.forks;
+    });
+  }, [ownershipScopedRepos, repoFilter, selectedLanguage, searchText, sortBy]);
+
+  const toggleLanguage = (lang: string) => {
+    setSelectedLanguage((prev) => (prev === lang ? null : lang));
+  };
+
+  const toggleSelectedDay = (day: string) => {
+    setSelectedDay((prev) => (prev === day ? null : day));
+  };
+
+  const handleChartClick = (params: unknown) => {
+    const p = params as { name?: string } | undefined;
+    if (p?.name) {
+      toggleSelectedDay(p.name);
+    }
+  };
 
   const handleTrackRepo = async (repo: GitHubProfileRepo) => {
     if (!profile) return;
@@ -321,11 +477,16 @@ export function ProfileView() {
   const blogHref =
     profile.blog && !/^https?:\/\//i.test(profile.blog) ? `https://${profile.blog}` : profile.blog;
   const filterCounts = {
-    all: detail?.repos.length ?? 0,
-    sources: (detail?.repos ?? []).filter((r) => !r.isFork).length,
-    forks: (detail?.repos ?? []).filter((r) => r.isFork).length,
-    tracked: (detail?.repos ?? []).filter((r) => r.trackedRepoId != null).length,
+    all: ownershipScopedRepos.length,
+    sources: ownershipScopedRepos.filter((r) => !r.isFork).length,
+    forks: ownershipScopedRepos.filter((r) => r.isFork).length,
+    private: ownershipScopedRepos.filter((r) => r.isPrivate).length,
+    tracked: ownershipScopedRepos.filter((r) => r.trackedRepoId != null).length,
   };
+  const selectedDayCommits = selectedDay ? (commitsByDay.get(selectedDay) ?? 0) : 0;
+  const selectedDayRepos = selectedDay ? (reposByPushedDay.get(selectedDay) ?? []) : [];
+  const hoveredCellRepos = hoveredCell ? (reposByPushedDay.get(hoveredCell.date) ?? []) : [];
+  const hasActiveDateRange = selectedYear !== "all" || Boolean(dateFrom) || Boolean(dateTo);
 
   return (
     <div ref={profileRef} className="space-y-5">
@@ -538,7 +699,46 @@ export function ProfileView() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         <section className="lg:col-span-2 rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold">{t("recentActivity")}</h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <h2 className="text-sm font-semibold">{t("recentActivity")}</h2>
+              {detail && detail.activity.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1 text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSelectedYear("all");
+                      setDateFrom("");
+                      setDateTo("");
+                    }}
+                    className={`px-2 py-0.5 rounded-full border cursor-pointer transition-colors ${
+                      selectedYear === "all" && !dateFrom && !dateTo
+                        ? "border-[#1f6feb] bg-[#1f6feb]/20 text-[#58a6ff]"
+                        : "border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {t("allYears")}
+                  </button>
+                  {availableYears.map((yr) => (
+                    <button
+                      key={yr}
+                      type="button"
+                      onClick={() => {
+                        setSelectedYear(yr);
+                        setDateFrom("");
+                        setDateTo("");
+                      }}
+                      className={`px-2 py-0.5 rounded-full border cursor-pointer transition-colors ${
+                        selectedYear === yr
+                          ? "border-[#1f6feb] bg-[#1f6feb]/20 text-[#58a6ff]"
+                          : "border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                      }`}
+                    >
+                      {yr}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
             {detail && detail.activity.length > 0 && (
               <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
                 <span className="px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)]">
@@ -552,20 +752,88 @@ export function ProfileView() {
               </div>
             )}
           </div>
-          {detail && detail.activity.length > 14 && (
+
+          {detail && detail.activity.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 text-[11px] text-[var(--text-muted)]">
+              <label className="inline-flex items-center gap-1">
+                <span>{t("fromDate")}</span>
+                <input
+                  type="date"
+                  aria-label="Activity from date"
+                  value={dateFrom}
+                  onChange={(e) => {
+                    setSelectedYear("all");
+                    setDateFrom(e.target.value);
+                  }}
+                  className="text-[11px] px-1.5 py-0.5 rounded border border-[var(--border-default)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1">
+                <span>{t("toDate")}</span>
+                <input
+                  type="date"
+                  aria-label="Activity to date"
+                  value={dateTo}
+                  onChange={(e) => {
+                    setSelectedYear("all");
+                    setDateTo(e.target.value);
+                  }}
+                  className="text-[11px] px-1.5 py-0.5 rounded border border-[var(--border-default)] bg-[var(--bg-canvas)] text-[var(--text-primary)]"
+                />
+              </label>
+              {hasActiveDateRange && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedYear("all");
+                    setDateFrom("");
+                    setDateTo("");
+                  }}
+                  className="inline-flex items-center gap-0.5 text-[11px] px-1.5 py-0.5 rounded border border-[var(--border-default)] text-[var(--text-muted)] hover:text-[var(--text-primary)] cursor-pointer"
+                >
+                  <X className="w-3 h-3" /> {t("clearFilter")}
+                </button>
+              )}
+            </div>
+          )}
+
+          {filteredActivity.length > 14 && (
             <div className="overflow-x-auto pb-1">
               <div
                 data-testid="contribution-heatmap"
                 className="inline-grid grid-flow-col gap-1"
                 style={{ gridTemplateRows: "repeat(7, minmax(0, 1fr))" }}
+                onMouseLeave={() => setHoveredCell(null)}
               >
                 {contributionStats.weeks.map((week, wIdx) =>
                   week.map((cell, dIdx) =>
                     cell ? (
-                      <div
+                      <button
+                        type="button"
                         key={`${wIdx}-${dIdx}`}
-                        title={`${cell.date}: ${cell.commits} contributions`}
-                        className="w-2.5 h-2.5 rounded-[2px]"
+                        aria-label={`${cell.date}: ${cell.commits} contributions`}
+                        onMouseEnter={(e) =>
+                          setHoveredCell({
+                            date: cell.date,
+                            commits: cell.commits,
+                            x: e.clientX,
+                            y: e.clientY,
+                          })
+                        }
+                        onMouseMove={(e) =>
+                          setHoveredCell({
+                            date: cell.date,
+                            commits: cell.commits,
+                            x: e.clientX,
+                            y: e.clientY,
+                          })
+                        }
+                        onClick={() => toggleSelectedDay(cell.date)}
+                        className={`w-2.5 h-2.5 rounded-[2px] cursor-pointer transition-transform hover:scale-125 ${
+                          selectedDay === cell.date
+                            ? "ring-1 ring-[#58a6ff] ring-offset-1 ring-offset-[var(--bg-surface)]"
+                            : ""
+                        }`}
                         style={{ backgroundColor: heatmapCellColor(cell.commits, contributionStats.maxCommits) }}
                       />
                     ) : (
@@ -576,41 +844,137 @@ export function ProfileView() {
               </div>
             </div>
           )}
-          {detail && detail.activity.length > 0 ? (
-            <EChartBox option={activityOption} className="w-full h-56" />
+          {filteredActivity.length > 0 ? (
+            <EChartBox option={activityOption} className="w-full h-56" onClick={handleChartClick} />
           ) : (
             <div className="h-56 flex items-center justify-center text-xs text-[var(--text-muted)]">
               {t("noRecentActivity")}
             </div>
           )}
+
+          {selectedDay && (
+            <div
+              data-testid="selected-day-strip"
+              className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[#1f6feb]/40 bg-[#1f6feb]/10 px-3 py-2 text-xs"
+            >
+              <div className="flex flex-wrap items-center gap-2 min-w-0">
+                <span className="font-semibold text-[var(--text-primary)]">
+                  {formatTooltipDate(selectedDay)}
+                </span>
+                <span className="text-[var(--text-muted)]">·</span>
+                <span className="text-[#58a6ff] font-medium font-mono">
+                  {selectedDayCommits} {t("commitsLower")}
+                </span>
+                {selectedDayRepos.length > 0 && (
+                  <>
+                    <span className="text-[var(--text-muted)]">·</span>
+                    <div className="flex flex-wrap items-center gap-1">
+                      {selectedDayRepos.slice(0, 4).map((r) => (
+                        <span
+                          key={r.fullName || r.repoName}
+                          className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-[var(--bg-elevated)] border border-[var(--border-default)] text-[var(--text-primary)]"
+                        >
+                          {r.repoName}
+                        </span>
+                      ))}
+                      {selectedDayRepos.length > 4 && (
+                        <span className="text-[11px] text-[var(--text-muted)]">
+                          +{selectedDayRepos.length - 4}
+                        </span>
+                      )}
+                    </div>
+                  </>
+                )}
+              </div>
+              <button
+                type="button"
+                aria-label="Clear selected day"
+                onClick={() => setSelectedDay(null)}
+                className="p-0.5 rounded text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
+              >
+                <X className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          )}
         </section>
 
         <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
-          <h2 className="text-sm font-semibold">{t("languages")}</h2>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold">{t("languages")}</h2>
+            {selectedLanguage && (
+              <button
+                type="button"
+                onClick={() => setSelectedLanguage(null)}
+                className="inline-flex items-center gap-1 text-[11px] text-[#58a6ff] hover:underline cursor-pointer"
+              >
+                <X className="w-3 h-3" /> {t("clearFilter")}
+              </button>
+            )}
+          </div>
           {languages.items.length === 0 ? (
             <div className="text-xs text-[var(--text-muted)] py-8 text-center">{t("noLanguages")}</div>
           ) : (
             <>
-              <div className="h-2.5 w-full rounded-full overflow-hidden flex bg-[var(--bg-elevated)]">
-                {languages.items.map((l) => (
-                  <div
-                    key={l.language}
-                    style={{ width: `${l.percentage}%`, backgroundColor: l.color }}
-                    title={`${l.language}: ${l.percentage}%`}
-                  />
-                ))}
+              <div
+                className="h-3 w-full rounded-full overflow-hidden flex bg-[var(--bg-elevated)]"
+                onMouseLeave={() => setHoveredLanguage(null)}
+              >
+                {languages.items.map((l) => {
+                  const isActive = selectedLanguage === l.language;
+                  const focusLang = hoveredLanguage ?? selectedLanguage;
+                  const isDimmed = Boolean(focusLang && focusLang !== l.language);
+                  return (
+                    <button
+                      type="button"
+                      key={l.language}
+                      aria-label={`Filter by ${l.language}`}
+                      aria-pressed={isActive}
+                      onClick={() => toggleLanguage(l.language)}
+                      onMouseEnter={() => setHoveredLanguage(l.language)}
+                      style={{ width: `${l.percentage}%`, backgroundColor: l.color }}
+                      className={`h-full cursor-pointer transition-opacity ${
+                        isDimmed ? "opacity-35" : "opacity-100"
+                      } ${isActive ? "ring-2 ring-inset ring-white/80" : ""}`}
+                    />
+                  );
+                })}
               </div>
-              <div className="flex flex-wrap gap-1.5">
-                {languages.items.slice(0, 10).map((l) => (
+              {activeLanguagePreview && (
+                <div className="flex items-center gap-2 text-xs text-[var(--text-primary)] px-2 py-1 rounded-md bg-[var(--bg-elevated)]/60 border border-[var(--border-default)]">
                   <span
-                    key={l.language}
-                    className="inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)]/60"
-                  >
-                    <span className="w-2 h-2 rounded-full" style={{ backgroundColor: l.color }} />
-                    <span>{l.language}</span>
-                    <span className="text-[var(--text-muted)]">{l.percentage}%</span>
+                    className="w-2.5 h-2.5 rounded-full shrink-0"
+                    style={{ backgroundColor: activeLanguagePreview.color }}
+                  />
+                  <span>
+                    <strong>{activeLanguagePreview.language}</strong> — {activeLanguagePreview.count}{" "}
+                    {activeLanguagePreview.count === 1 ? "repo" : "repos"} ({activeLanguagePreview.percentage}%)
                   </span>
-                ))}
+                </div>
+              )}
+              <div className="flex flex-wrap gap-1.5" onMouseLeave={() => setHoveredLanguage(null)}>
+                {languages.items.slice(0, 10).map((l) => {
+                  const isActive = selectedLanguage === l.language;
+                  const focusLang = hoveredLanguage ?? selectedLanguage;
+                  const isDimmed = Boolean(focusLang && focusLang !== l.language);
+                  return (
+                    <button
+                      type="button"
+                      key={l.language}
+                      aria-pressed={isActive}
+                      onClick={() => toggleLanguage(l.language)}
+                      onMouseEnter={() => setHoveredLanguage(l.language)}
+                      className={`inline-flex items-center gap-1.5 text-[11px] px-2 py-0.5 rounded-full border cursor-pointer transition-all ${
+                        isActive
+                          ? "border-[#1f6feb] bg-[#1f6feb]/20 text-[#58a6ff] ring-1 ring-[#1f6feb]"
+                          : "border-[var(--border-default)] bg-[var(--bg-elevated)]/60 hover:border-[#58a6ff]"
+                      } ${isDimmed && !isActive ? "opacity-60" : "opacity-100"}`}
+                    >
+                      <span className="w-2 h-2 rounded-full" style={{ backgroundColor: l.color }} />
+                      <span>{l.language}</span>
+                      <span className="text-[var(--text-muted)]">{l.percentage}%</span>
+                    </button>
+                  );
+                })}
               </div>
             </>
           )}
@@ -620,12 +984,43 @@ export function ProfileView() {
       {/* Repositories List */}
       <section className="rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex flex-wrap items-center gap-1.5">
-            <h2 className="text-sm font-semibold mr-2">{t("repositories")}</h2>
-            {(["all", "sources", "forks", "tracked"] as RepoFilter[]).map((f) => {
+          <div className="flex flex-wrap items-center gap-2">
+            <h2 className="text-sm font-semibold mr-1">{t("repositories")}</h2>
+            {/* Ownership Filter Pills */}
+            <div className="inline-flex items-center rounded-full border border-[var(--border-default)] bg-[var(--bg-canvas)] p-0.5">
+              {(["all", "mine", "other"] as OwnershipFilter[]).map((o) => {
+                const active = ownershipFilter === o;
+                const label = o === "all" ? t("all") : o === "mine" ? t("mine") : t("otherRepos");
+                return (
+                  <button
+                    key={o}
+                    type="button"
+                    onClick={() => setOwnershipFilter(o)}
+                    className={`text-[11px] px-2 py-0.5 rounded-full cursor-pointer transition-colors ${
+                      active
+                        ? "bg-[#1f6feb]/20 text-[#58a6ff] font-medium"
+                        : "text-[var(--text-muted)] hover:text-[var(--text-primary)]"
+                    }`}
+                  >
+                    {label} ({ownershipCounts[o]})
+                  </button>
+                );
+              })}
+            </div>
+
+            {/* Type/Visibility Filter Pills */}
+            {(["all", "sources", "forks", "private", "tracked"] as RepoFilter[]).map((f) => {
               const active = repoFilter === f;
               const label =
-                f === "all" ? t("all") : f === "sources" ? t("sources") : f === "forks" ? t("forks") : t("tracked");
+                f === "all"
+                  ? t("all")
+                  : f === "sources"
+                  ? t("sources")
+                  : f === "forks"
+                  ? t("forks")
+                  : f === "private"
+                  ? t("privateOnly")
+                  : t("tracked");
               return (
                 <button
                   key={f}
@@ -641,17 +1036,42 @@ export function ProfileView() {
                 </button>
               );
             })}
+
+            {selectedLanguage && (
+              <button
+                type="button"
+                onClick={() => setSelectedLanguage(null)}
+                className="inline-flex items-center gap-1 text-xs px-2.5 py-1 rounded-full border border-[#1f6feb] bg-[#1f6feb]/15 text-[#58a6ff] cursor-pointer hover:bg-[#1f6feb]/25"
+              >
+                <span>{selectedLanguage}</span>
+                <X className="w-3 h-3" />
+              </button>
+            )}
           </div>
 
-          <div className="relative w-56">
-            <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              value={searchText}
-              onChange={(e) => setSearchText(e.target.value)}
-              placeholder={t("filterReposPlaceholder")}
-              className="w-full text-xs pl-8 pr-2.5 py-1.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
-            />
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              aria-label={t("sortBy")}
+              value={sortBy}
+              onChange={(e) => setSortBy(e.target.value as RepoSort)}
+              className="text-xs px-2 py-1.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+            >
+              <option value="stars">{t("sortStars")}</option>
+              <option value="pushed">{t("sortPushed")}</option>
+              <option value="name">{t("sortName")}</option>
+              <option value="forks">{t("sortForks")}</option>
+            </select>
+
+            <div className="relative w-52">
+              <Search className="w-3.5 h-3.5 text-[var(--text-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={searchText}
+                onChange={(e) => setSearchText(e.target.value)}
+                placeholder={t("filterReposPlaceholder")}
+                className="w-full text-xs pl-8 pr-2.5 py-1.5 rounded-md bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
+              />
+            </div>
           </div>
         </div>
 
@@ -726,6 +1146,39 @@ export function ProfileView() {
           </div>
         )}
       </section>
+
+      {hoveredCell && (
+        <div
+          role="tooltip"
+          className="fixed z-50 pointer-events-none max-w-[260px] rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] px-2.5 py-2 text-[11px] shadow-lg"
+          style={{
+            left: Math.min(
+              typeof window !== "undefined" ? window.innerWidth - 270 : hoveredCell.x + 12,
+              Math.max(8, hoveredCell.x + 12)
+            ),
+            top: Math.max(8, hoveredCell.y - 12),
+            transform: "translateY(-100%)",
+          }}
+        >
+          <div className="font-semibold text-[var(--text-primary)]">{formatTooltipDate(hoveredCell.date)}</div>
+          <div className="text-[var(--text-muted)] mt-0.5">
+            <strong className="text-[var(--text-primary)] font-mono">{hoveredCell.commits}</strong>{" "}
+            {hoveredCell.commits === 1 ? "contribution" : "contributions"}
+          </div>
+          {hoveredCellRepos.length > 0 && (
+            <div className="mt-1.5 pt-1 border-t border-[var(--border-default)] space-y-0.5">
+              {hoveredCellRepos.slice(0, 4).map((r) => (
+                <div key={r.fullName || r.repoName} className="font-mono text-[10px] text-[#58a6ff] truncate">
+                  {r.repoName}
+                </div>
+              ))}
+              {hoveredCellRepos.length > 4 && (
+                <div className="text-[10px] text-[var(--text-muted)]">+{hoveredCellRepos.length - 4} more</div>
+              )}
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
