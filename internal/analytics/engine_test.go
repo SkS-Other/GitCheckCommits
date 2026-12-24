@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -69,6 +70,35 @@ func seedAnalyticsFixture(t *testing.T) (*Engine, *store.Store, int64, int64) {
 	}, "manual")
 
 	return NewEngine(st), st, r1.ID, r2.ID
+}
+
+func TestConcurrentDashboardRequestsShareResult(t *testing.T) {
+	ctx := context.Background()
+	eng, _, r1, r2 := seedAnalyticsFixture(t)
+	q := AnalyticsQuery{RepoIDs: []int64{r1, r2}, ExcludeMerges: true, NoiseFilterEnabled: true}
+	const workers = 8
+	results := make([]DashboardResponse, workers)
+	errs := make([]error, workers)
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			results[idx], errs[idx] = eng.GetDashboard(ctx, q)
+		}(i)
+	}
+	wg.Wait()
+	for i := 0; i < workers; i++ {
+		if errs[i] != nil {
+			t.Fatalf("worker %d: %v", i, errs[i])
+		}
+		if !reflect.DeepEqual(results[i], results[0]) {
+			t.Fatalf("worker %d got different dashboard result", i)
+		}
+	}
+	if results[0].TotalCommits == 0 {
+		t.Fatalf("expected non-empty dashboard")
+	}
 }
 
 func TestDashboardMultiRepoAliasesNoiseAndSharedMaxY(t *testing.T) {

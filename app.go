@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
@@ -16,6 +17,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"golang.org/x/sync/singleflight"
 
 	"github.com/krl76/GitCheckCommits/internal/analytics"
 	"github.com/krl76/GitCheckCommits/internal/exporter"
@@ -60,22 +63,23 @@ type AppSettings struct {
 }
 
 type App struct {
-	ctx              context.Context
-	store            *store.Store
-	runner           *gitexec.Runner
-	tokens           keyring.TokenStore
-	repoMgr          *repo.Manager
-	analytics        *analytics.Engine
-	githubClient     *github.Client
-	gitlabClient     *gitlab.Client
-	deviceFlowMu     sync.Mutex
-	deviceFlowCancel context.CancelFunc
-	deviceFlowSeq    uint64
-	imageCacheMu     sync.Mutex
-	imageCache       map[string]string
-	openDialog       func() (string, error)
-	saveDialog       func(defaultName, pattern string) (string, error)
-	emitEvent        func(name string, data any)
+	ctx               context.Context
+	store             *store.Store
+	runner            *gitexec.Runner
+	tokens            keyring.TokenStore
+	repoMgr           *repo.Manager
+	analytics         *analytics.Engine
+	githubClient      *github.Client
+	gitlabClient      *gitlab.Client
+	deviceFlowMu      sync.Mutex
+	deviceFlowCancel  context.CancelFunc
+	deviceFlowSeq     uint64
+	teamInsightsGroup singleflight.Group
+	imageCacheMu      sync.Mutex
+	imageCache        map[string]string
+	openDialog        func() (string, error)
+	saveDialog        func(defaultName, pattern string) (string, error)
+	emitEvent         func(name string, data any)
 }
 
 func NewApp() *App {
@@ -702,6 +706,20 @@ func (a *App) GetDashboard(q analytics.AnalyticsQuery) (analytics.DashboardRespo
 }
 
 func (a *App) GetTeamInsights(q analytics.AnalyticsQuery) (analytics.TeamInsights, error) {
+	key, err := json.Marshal(q)
+	if err != nil {
+		return a.getTeamInsights(q)
+	}
+	v, err, _ := a.teamInsightsGroup.Do(string(key), func() (any, error) {
+		return a.getTeamInsights(q)
+	})
+	if err != nil {
+		return analytics.TeamInsights{}, err
+	}
+	return v.(analytics.TeamInsights), nil
+}
+
+func (a *App) getTeamInsights(q analytics.AnalyticsQuery) (analytics.TeamInsights, error) {
 	commits, err := a.store.QueryCommitsWithFiles(a.ctx, q.RepoIDs, q.BranchMode, q.BranchName, q.ExcludeMerges, q.FromUnix, q.ToUnix)
 	if err != nil {
 		return analytics.TeamInsights{}, err
