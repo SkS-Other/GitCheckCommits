@@ -372,6 +372,69 @@ func TestApplyWindowsUpdate(t *testing.T) {
 	}
 }
 
+func TestUpdateTrialRollbackOnFailedStart(t *testing.T) {
+	dir := t.TempDir()
+	installPath := filepath.Join(dir, "GitCheckCommits")
+	oldBinary := []byte("old-binary")
+	newBinary := []byte("new-binary")
+	if err := os.WriteFile(installPath, newBinary, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(installPath+".old", oldBinary, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := BeginUpdateTrial(installPath); err != nil {
+		t.Fatalf("BeginUpdateTrial: %v", err)
+	}
+	rolledBack, err := HandleUpdateStartup(installPath)
+	if err != nil || rolledBack {
+		t.Fatalf("first startup: rolledBack=%v err=%v", rolledBack, err)
+	}
+	// Simulate a crash before confirmation: next startup rolls back.
+	rolledBack, err = HandleUpdateStartup(installPath)
+	if err != nil || !rolledBack {
+		t.Fatalf("second startup: rolledBack=%v err=%v", rolledBack, err)
+	}
+	got, err := os.ReadFile(installPath)
+	if err != nil || string(got) != string(oldBinary) {
+		t.Fatalf("install content = %q err=%v, want old binary", string(got), err)
+	}
+	if _, err := os.Stat(trialMarkerPath(installPath)); !os.IsNotExist(err) {
+		t.Fatalf("trial marker should be removed after rollback, stat err=%v", err)
+	}
+}
+
+func TestUpdateTrialConfirmRemovesBackup(t *testing.T) {
+	dir := t.TempDir()
+	installPath := filepath.Join(dir, "GitCheckCommits")
+	if err := os.WriteFile(installPath, []byte("new-binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(installPath+".old", []byte("old-binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := BeginUpdateTrial(installPath); err != nil {
+		t.Fatal(err)
+	}
+	rolledBack, err := HandleUpdateStartup(installPath)
+	if err != nil || rolledBack {
+		t.Fatalf("first startup: rolledBack=%v err=%v", rolledBack, err)
+	}
+	if err := ConfirmUpdateStartup(installPath); err != nil {
+		t.Fatalf("ConfirmUpdateStartup: %v", err)
+	}
+	if _, err := os.Stat(trialMarkerPath(installPath)); !os.IsNotExist(err) {
+		t.Fatalf("marker still exists")
+	}
+	if _, err := os.Stat(installPath + ".old"); !os.IsNotExist(err) {
+		t.Fatalf("backup still exists")
+	}
+	got, _ := os.ReadFile(installPath)
+	if string(got) != "new-binary" {
+		t.Fatalf("install content = %q", string(got))
+	}
+}
+
 func TestDownloadAndVerifyWithProgress(t *testing.T) {
 	payload := []byte("progress test binary payload 1234567890")
 	sum := sha256.Sum256(payload)
