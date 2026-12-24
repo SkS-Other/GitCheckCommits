@@ -2,6 +2,7 @@ export interface GitStatus {
   available: boolean;
   version: string;
   binaryPath: string;
+  versionWarning?: string;
 }
 
 export type CloneMode = "full" | "commits_only";

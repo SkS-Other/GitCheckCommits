@@ -315,6 +315,9 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 			cloneArgs := []string{"clone", "--bare"}
 			cloneMsg := "Cloning bare repository..."
 			if r.CloneMode == CloneModeCommitsOnly {
+				if err := m.runner.RequireVersion(ctx, 2, 19, "partial clone (--filter=tree:0)"); err != nil {
+					return m.failSync(parentCtx, repoID, ctx, err)
+				}
 				cloneArgs = append(cloneArgs, "--filter=tree:0")
 				cloneMsg = "Cloning commits-only repository..."
 			}
