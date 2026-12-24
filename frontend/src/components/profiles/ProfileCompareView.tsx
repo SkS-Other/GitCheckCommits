@@ -7,6 +7,7 @@ import { useAppStore } from "../../store/useAppStore";
 import { formatCount, getInitials } from "../../utils/format";
 import { isDarkTheme } from "../../utils/themes";
 import { EChartBox } from "../charts/EChartBox";
+import { prefersReducedMotion } from "../../utils/motion";
 
 const COMPARE_COLORS = ["#58a6ff", "#3fb950", "#d2a8ff", "#f0883e", "#f85149", "#79c0ff"];
 
@@ -65,6 +66,7 @@ export function ProfileCompareView() {
 
     return {
       color: COMPARE_COLORS,
+      animationDuration: prefersReducedMotion() ? 0 : 220,
       tooltip: {
         trigger: "axis",
         backgroundColor: isDark ? "#161b22" : "#ffffff",

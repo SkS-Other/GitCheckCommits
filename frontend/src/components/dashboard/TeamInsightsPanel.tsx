@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { api } from "../../api/client";
 import type { TeamInsights } from "../../api/types";
-import { useT } from "../../i18n";
+import { usePlural, useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { formatCount } from "../../utils/format";
 
@@ -40,6 +40,7 @@ function busFactorStyle(bf: number): string {
 
 export function TeamInsightsPanel({ commitsOnly = false }: { commitsOnly?: boolean }) {
   const t = useT();
+  const plural = usePlural();
   const { selectedRepoIds, buildQuery } = useAppStore();
   const queryKey = JSON.stringify(buildQuery());
   const [insights, setInsights] = useState<TeamInsights | null>(null);
@@ -249,7 +250,7 @@ export function TeamInsightsPanel({ commitsOnly = false }: { commitsOnly?: boole
                 <span>
                   <strong className="text-[#58a6ff]">{formatCount(insights.totalCommits)}</strong>{" "}
                   <span className="font-sans text-[var(--text-muted)]">
-                    {insights.totalCommits === 1 ? t("commitSingular") : t("commitsLower")}
+                    {plural("commitsCountPlural", insights.totalCommits).replace(/^\d+\s*/, "")}
                   </span>
                 </span>
                 <span className="text-[var(--text-muted)]">·</span>

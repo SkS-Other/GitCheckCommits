@@ -218,6 +218,14 @@ export interface AppSettings {
   language?: string;
   customTheme?: string;
   autoSyncIntervalMin?: number;
+  lastSeenVersion?: string;
+}
+
+export interface UISession {
+  viewMode: ViewMode;
+  selectedRepoIds: number[];
+  selectedProfileIds: number[];
+  activeUnifiedProfileId: number;
 }
 
 export interface UpdateInfo {

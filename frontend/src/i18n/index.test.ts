@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LANGUAGE_OPTIONS, translate, type TranslationKey } from "./index";
+import { LANGUAGE_OPTIONS, formatPlural, translate, type TranslationKey } from "./index";
 
 const ALL_KEYS: TranslationKey[] = [
   "local",
@@ -121,6 +121,19 @@ const ALL_KEYS: TranslationKey[] = [
   "mergeAlias",
   "exportCardPng",
 ];
+
+describe("i18n plural formatting", () => {
+  it("formats ICU plural categories per locale", () => {
+    const enTemplate = "{count, plural, one {# commit} other {# commits}}";
+    const ruTemplate = "{count, plural, one {# коммит} few {# коммита} many {# коммитов} other {# коммита}}";
+    expect(formatPlural("en", enTemplate, 1)).toBe("1 commit");
+    expect(formatPlural("en", enTemplate, 2)).toBe("2 commits");
+    expect(formatPlural("ru", ruTemplate, 1)).toBe("1 коммит");
+    expect(formatPlural("ru", ruTemplate, 2)).toBe("2 коммита");
+    expect(formatPlural("ru", ruTemplate, 5)).toBe("5 коммитов");
+    expect(formatPlural("ru", ruTemplate, 21)).toBe("21 коммит");
+  });
+});
 
 describe("i18n", () => {
   it("exposes all 4 supported languages", () => {

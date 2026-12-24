@@ -1,11 +1,12 @@
 import { Download, Filter } from "lucide-react";
 import { isCommitsOnlySelection, useAppStore } from "../../store/useAppStore";
 import type { MetricType, PeriodPreset } from "../../api/types";
-import { useT } from "../../i18n";
+import { usePlural, useT } from "../../i18n";
 import { RepoOwnerIcon } from "../common/AuthorAvatar";
 
 export function FilterHeader({ onOpenExport, onOpenNoise }: { onOpenExport: () => void; onOpenNoise: () => void }) {
   const t = useT();
+  const plural = usePlural();
   const {
     repos,
     selectedRepoIds,
@@ -64,7 +65,7 @@ export function FilterHeader({ onOpenExport, onOpenNoise }: { onOpenExport: () =
           )}
           {selectedRepos.length > 1 && (
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs border border-[var(--border-default)] bg-[var(--bg-surface)] text-[var(--text-muted)]">
-              {selectedRepos.length} {t("repositoriesSelected")}
+              {plural("reposSelectedPlural", selectedRepos.length)}
             </span>
           )}
         </div>

@@ -71,12 +71,12 @@ describe("ContributorGrid", () => {
     expect(screen.getByText("Alice")).toBeTruthy();
     expect(screen.getByText("Bob")).toBeTruthy();
     expect(screen.getByText("42 commits")).toBeTruthy();
-    expect(screen.getByText("1 250 ++")).toBeTruthy();
+    expect(screen.getByText("1,250 ++")).toBeTruthy();
     expect(screen.getByText("310 --")).toBeTruthy();
     expect(screen.getByText("15 commits")).toBeTruthy();
     expect(screen.getByText("400 ++")).toBeTruthy();
     expect(screen.getByText("95 --")).toBeTruthy();
-    expect(screen.getByText("1 650 ++")).toBeTruthy();
+    expect(screen.getByText("1,650 ++")).toBeTruthy();
     expect(screen.getByText("405 --")).toBeTruthy();
     expect(screen.getAllByTestId("mini-chart")).toHaveLength(2);
   });

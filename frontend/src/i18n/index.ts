@@ -1,4 +1,5 @@
 import { useAppStore } from "../store/useAppStore";
+import { setLocaleLanguage } from "../utils/locale";
 
 export type Language = "en" | "ru" | "es" | "zh";
 
@@ -18,6 +19,12 @@ const en = {
   ungrouped: "Ungrouped",
   profiles: "Profiles",
   sync: "Sync",
+  neverSynced: "Never synced",
+  commitsCountPlural: "{count, plural, one {# commit} other {# commits}}",
+  contributionsCountPlural: "{count, plural, one {# contribution} other {# contributions}}",
+  contributorsCountPlural: "{count, plural, one {# contributor} other {# contributors}}",
+  reposCountPlural: "{count, plural, one {# repo} other {# repos}}",
+  reposSelectedPlural: "{count, plural, one {# repository selected} other {# repositories selected}}",
   authorAliases: "Author Aliases",
   noiseFilter: "Noise Filter",
   settings: "Settings",
@@ -38,6 +45,7 @@ const en = {
   settingsTitle: "Settings",
   theme: "Theme",
   customTheme: "Custom theme",
+  systemTheme: "System",
   resetToDark: "Reset to GitHub Dark",
   language: "Language",
   avatarsOnline: "Fetch online avatars (Gravatar / GitHub)",
@@ -56,6 +64,8 @@ const en = {
   checking: "Checking…",
   upToDate: "Up to date",
   updates: "Updates",
+  exportDiagnostics: "Export diagnostics",
+  exportingDiagnostics: "Exporting...",
   save: "Save",
   cancel: "Cancel",
 
@@ -79,6 +89,8 @@ const en = {
   updateInstalling: "Installing & restarting...",
 
   // Empty state
+  emptyAddRepo: "Add repository",
+  emptyAddProfile: "Add GitHub/GitLab profile",
   emptySubtitle:
     "Add a local Git folder or paste a remote Git URL (GitHub, GitLab, Bitbucket, Gitea, self-hosted) in the sidebar to explore contributor statistics, timelines, and file-level activity.",
 
@@ -337,6 +349,15 @@ const en = {
   quickSwitcherPlaceholder: "Jump to repository or GitHub profile...",
   quickSwitcherAriaLabel: "Jump to repository or GitHub profile",
   quickSwitcherEmpty: "No repositories or profiles match your search.",
+  shortcutsTitle: "Keyboard shortcuts",
+  shortcutQuickSwitcher: "Quick switcher",
+  shortcutSync: "Sync selected repositories",
+  shortcutSettings: "Open settings",
+  shortcutHelp: "Show keyboard shortcuts",
+  shortcutClose: "Close modal or drawer",
+  whatsNewTitle: "What's new",
+  whatsNewDesc: "GitCheckCommits was updated to",
+  viewReleaseNotes: "View release notes",
   repoBadge: "Repo",
   profileBadge: "Profile",
 
@@ -442,6 +463,12 @@ const ru: Record<TranslationKey, string> = {
   ungrouped: "Без группы",
   profiles: "Профили",
   sync: "Синхронизация",
+  neverSynced: "Не синхронизировано",
+  commitsCountPlural: "{count, plural, one {# коммит} few {# коммита} many {# коммитов} other {# коммита}}",
+  contributionsCountPlural: "{count, plural, one {# вклад} few {# вклада} many {# вкладов} other {# вклада}}",
+  contributorsCountPlural: "{count, plural, one {# автор} few {# автора} many {# авторов} other {# автора}}",
+  reposCountPlural: "{count, plural, one {# репозиторий} few {# репозитория} many {# репозиториев} other {# репозитория}}",
+  reposSelectedPlural: "{count, plural, one {Выбран # репозиторий} few {Выбрано # репозитория} many {Выбрано # репозиториев} other {Выбрано # репозитория}}",
   authorAliases: "Алиасы авторов",
   noiseFilter: "Фильтр шума",
   settings: "Настройки",
@@ -462,6 +489,7 @@ const ru: Record<TranslationKey, string> = {
   settingsTitle: "Настройки",
   theme: "Тема",
   customTheme: "Своя тема",
+  systemTheme: "Системная",
   resetToDark: "Сбросить к GitHub Dark",
   language: "Язык",
   avatarsOnline: "Загружать аватары онлайн (Gravatar / GitHub)",
@@ -480,6 +508,8 @@ const ru: Record<TranslationKey, string> = {
   checking: "Проверка…",
   upToDate: "Актуальная версия",
   updates: "Обновления",
+  exportDiagnostics: "Экспорт диагностики",
+  exportingDiagnostics: "Экспорт...",
   save: "Сохранить",
   cancel: "Отмена",
 
@@ -503,6 +533,8 @@ const ru: Record<TranslationKey, string> = {
   updateInstalling: "Установка и перезапуск...",
 
   // Empty state
+  emptyAddRepo: "Добавить репозиторий",
+  emptyAddProfile: "Добавить профиль GitHub/GitLab",
   emptySubtitle: "Добавьте локальный или удалённый Git-репозиторий для анализа активности авторов, изменений кода и истории коммитов.",
 
   // Profiles
@@ -760,6 +792,15 @@ const ru: Record<TranslationKey, string> = {
   quickSwitcherPlaceholder: "Перейти к репозиторию или профилю GitHub...",
   quickSwitcherAriaLabel: "Перейти к репозиторию или профилю GitHub",
   quickSwitcherEmpty: "Репозитории или профили не найдены.",
+  shortcutsTitle: "Горячие клавиши",
+  shortcutQuickSwitcher: "Быстрое переключение",
+  shortcutSync: "Синхронизировать выбранные репозитории",
+  shortcutSettings: "Открыть настройки",
+  shortcutHelp: "Показать горячие клавиши",
+  shortcutClose: "Закрыть окно или панель",
+  whatsNewTitle: "Что нового",
+  whatsNewDesc: "GitCheckCommits обновлён до версии",
+  viewReleaseNotes: "Открыть описание релиза",
   repoBadge: "Репо",
   profileBadge: "Профиль",
 
@@ -863,6 +904,12 @@ const es: Record<TranslationKey, string> = {
   ungrouped: "Sin grupo",
   profiles: "Perfiles",
   sync: "Sincronizar",
+  neverSynced: "Nunca sincronizado",
+  commitsCountPlural: "{count, plural, one {# commit} other {# commits}}",
+  contributionsCountPlural: "{count, plural, one {# contribución} other {# contribuciones}}",
+  contributorsCountPlural: "{count, plural, one {# colaborador} other {# colaboradores}}",
+  reposCountPlural: "{count, plural, one {# repositorio} other {# repositorios}}",
+  reposSelectedPlural: "{count, plural, one {# repositorio seleccionado} other {# repositorios seleccionados}}",
   authorAliases: "Alias de autores",
   noiseFilter: "Filtro de ruido",
   settings: "Configuración",
@@ -883,6 +930,7 @@ const es: Record<TranslationKey, string> = {
   settingsTitle: "Configuración",
   theme: "Tema",
   customTheme: "Tema personalizado",
+  systemTheme: "Sistema",
   resetToDark: "Restablecer a GitHub Dark",
   language: "Idioma",
   avatarsOnline: "Obtener avatares en línea (Gravatar / GitHub)",
@@ -901,6 +949,8 @@ const es: Record<TranslationKey, string> = {
   checking: "Comprobando…",
   upToDate: "Actualizado",
   updates: "Actualizaciones",
+  exportDiagnostics: "Exportar diagnóstico",
+  exportingDiagnostics: "Exportando...",
   save: "Guardar",
   cancel: "Cancelar",
 
@@ -924,6 +974,8 @@ const es: Record<TranslationKey, string> = {
   updateInstalling: "Instalando y reiniciando...",
 
   // Empty state
+  emptyAddRepo: "Agregar repositorio",
+  emptyAddProfile: "Agregar perfil de GitHub/GitLab",
   emptySubtitle: "Agrega un repositorio Git local o remoto para inspeccionar la actividad de colaboradores, cambios de código e historial de commits.",
 
   // Profiles
@@ -1181,6 +1233,15 @@ const es: Record<TranslationKey, string> = {
   quickSwitcherPlaceholder: "Ir a repositorio o perfil de GitHub...",
   quickSwitcherAriaLabel: "Ir a repositorio o perfil de GitHub",
   quickSwitcherEmpty: "Ningún repositorio o perfil coincide con tu búsqueda.",
+  shortcutsTitle: "Atajos de teclado",
+  shortcutQuickSwitcher: "Cambio rápido",
+  shortcutSync: "Sincronizar repositorios seleccionados",
+  shortcutSettings: "Abrir configuración",
+  shortcutHelp: "Mostrar atajos de teclado",
+  shortcutClose: "Cerrar ventana o panel",
+  whatsNewTitle: "Novedades",
+  whatsNewDesc: "GitCheckCommits se actualizó a",
+  viewReleaseNotes: "Ver notas de la versión",
   repoBadge: "Repo",
   profileBadge: "Perfil",
 
@@ -1284,6 +1345,12 @@ const zh: Record<TranslationKey, string> = {
   ungrouped: "未分组",
   profiles: "个人资料",
   sync: "同步",
+  neverSynced: "尚未同步",
+  commitsCountPlural: "{count, plural, other {# 次提交}}",
+  contributionsCountPlural: "{count, plural, other {# 次贡献}}",
+  contributorsCountPlural: "{count, plural, other {# 位贡献者}}",
+  reposCountPlural: "{count, plural, other {# 个仓库}}",
+  reposSelectedPlural: "{count, plural, other {已选择 # 个仓库}}",
   authorAliases: "作者别名",
   noiseFilter: "噪声过滤",
   settings: "设置",
@@ -1304,6 +1371,7 @@ const zh: Record<TranslationKey, string> = {
   settingsTitle: "设置",
   theme: "主题",
   customTheme: "自定义主题",
+  systemTheme: "跟随系统",
   resetToDark: "重置为 GitHub Dark",
   language: "语言",
   avatarsOnline: "在线获取头像 (Gravatar / GitHub)",
@@ -1322,6 +1390,8 @@ const zh: Record<TranslationKey, string> = {
   checking: "检查中…",
   upToDate: "已是最新版本",
   updates: "更新",
+  exportDiagnostics: "导出诊断",
+  exportingDiagnostics: "正在导出...",
   save: "保存",
   cancel: "取消",
 
@@ -1345,6 +1415,8 @@ const zh: Record<TranslationKey, string> = {
   updateInstalling: "正在安装并重启...",
 
   // Empty state
+  emptyAddRepo: "添加仓库",
+  emptyAddProfile: "添加 GitHub/GitLab 主页",
   emptySubtitle: "添加本地或远程 Git 仓库以查看贡献者活跃度、代码变更和提交历史。",
 
   // Profiles
@@ -1602,6 +1674,15 @@ const zh: Record<TranslationKey, string> = {
   quickSwitcherPlaceholder: "跳转到仓库或 GitHub 主页...",
   quickSwitcherAriaLabel: "跳转到仓库或 GitHub 主页",
   quickSwitcherEmpty: "没有匹配您搜索的仓库或主页。",
+  shortcutsTitle: "键盘快捷键",
+  shortcutQuickSwitcher: "快速切换",
+  shortcutSync: "同步所选仓库",
+  shortcutSettings: "打开设置",
+  shortcutHelp: "显示键盘快捷键",
+  shortcutClose: "关闭模态窗口或抽屉",
+  whatsNewTitle: "新功能",
+  whatsNewDesc: "GitCheckCommits 已更新至版本",
+  viewReleaseNotes: "查看更新日志",
   repoBadge: "仓库",
   profileBadge: "主页",
 
@@ -1710,5 +1791,56 @@ export function translate(lang: string | undefined, key: TranslationKey): string
 
 export function useT() {
   const lang = useAppStore((s) => s.settings.language);
+  setLocaleLanguage(lang);
   return (key: TranslationKey) => translate(lang, key);
 }
+
+export function formatPlural(lang: string | undefined, template: string, count: number): string {
+  const locale = lang && lang in TRANSLATIONS ? lang : "en";
+  const rule = new Intl.PluralRules(locale === "zh" ? "zh-CN" : locale === "ru" ? "ru-RU" : locale === "es" ? "es-ES" : "en-US").select(count);
+  const countText = new Intl.NumberFormat(locale === "zh" ? "zh-CN" : locale === "ru" ? "ru-RU" : locale === "es" ? "es-ES" : "en-US").format(count);
+  const marker = "{count, plural,";
+  let result = "";
+  let index = 0;
+  while (index < template.length) {
+    const start = template.indexOf(marker, index);
+    if (start === -1) {
+      result += template.slice(index).replace(/#/g, countText);
+      break;
+    }
+    result += template.slice(index, start).replace(/#/g, countText);
+    let pos = start + marker.length;
+    const forms: Record<string, string> = {};
+    while (pos < template.length) {
+      while (pos < template.length && /[\s,]/.test(template[pos])) pos++;
+      if (template[pos] === "}") {
+        pos++;
+        break;
+      }
+      const selectorStart = pos;
+      while (pos < template.length && /[a-zA-Z]/.test(template[pos])) pos++;
+      const selector = template.slice(selectorStart, pos);
+      while (pos < template.length && /\s/.test(template[pos])) pos++;
+      if (template[pos] !== "{") break;
+      pos++;
+      let depth = 1;
+      const contentStart = pos;
+      while (pos < template.length && depth > 0) {
+        if (template[pos] === "{") depth++;
+        else if (template[pos] === "}") depth--;
+        if (depth > 0) pos++;
+      }
+      forms[selector] = template.slice(contentStart, pos);
+      pos++;
+    }
+    result += (forms[rule] ?? forms.other ?? "").replace(/#/g, countText);
+    index = pos;
+  }
+  return result;
+}
+
+export function usePlural() {
+  const lang = useAppStore((s) => s.settings.language);
+  return (key: TranslationKey, count: number) => formatPlural(lang, translate(lang, key), count);
+}
+

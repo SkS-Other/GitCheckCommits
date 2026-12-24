@@ -389,7 +389,7 @@ export function Sidebar({
               <div className="text-[10px] text-[var(--text-muted)] truncate">
                 {r.ownerName ? `${r.ownerName} • ` : ""}
                 {r.sourceType === "remote" ? (r.cloneMode === "commits_only" ? t("remoteCommitsLabel") : t("remote")) : t("local")} •{" "}
-                {formatRelativeSync(r.lastSyncedAt)}
+                {formatRelativeSync(r.lastSyncedAt, t("neverSynced"))}
               </div>
             </div>
           </button>

@@ -3,7 +3,7 @@ import { X, ChevronDown, ChevronRight, Search } from "lucide-react";
 import { api } from "../../api/client";
 import type { ContributorDetailResponse } from "../../api/types";
 import { isCommitsOnlySelection, useAppStore } from "../../store/useAppStore";
-import { useT } from "../../i18n";
+import { usePlural, useT } from "../../i18n";
 import { formatCount, formatShortDate } from "../../utils/format";
 import { isDarkTheme } from "../../utils/themes";
 import { AuthorAvatar } from "../common/AuthorAvatar";
@@ -12,6 +12,7 @@ import { useEscapeKey } from "../modals/useEscapeKey";
 
 export function ContributorDrawer() {
   const t = useT();
+  const plural = usePlural();
   const { activeAuthorKey, setActiveAuthorKey, buildQuery, settings, repos, selectedRepoIds, setToast } = useAppStore();
   const queryKey = JSON.stringify(buildQuery());
   const excludeMerges = useAppStore((s) => s.excludeMerges);
@@ -101,7 +102,7 @@ export function ContributorDrawer() {
                 <h2 className="text-base font-semibold">{detail.summary.displayName}</h2>
                 <div className="text-xs text-[var(--text-muted)]">{detail.summary.primaryEmail}</div>
                 <div className="text-xs flex gap-3 mt-1">
-                  <span>{formatCount(detail.summary.commits)} {t("commitsLower")}</span>
+                  <span>{plural("commitsCountPlural", detail.summary.commits)}</span>
                   {!commitsOnly && (
                     <>
                       <span className="text-[var(--stat-add)]">{formatCount(detail.summary.additions)} ++</span>

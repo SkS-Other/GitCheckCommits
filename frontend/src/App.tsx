@@ -11,6 +11,7 @@ import { FilterHeader } from "./components/dashboard/FilterHeader";
 import { OverviewCard } from "./components/dashboard/OverviewCard";
 import { TeamInsightsPanel } from "./components/dashboard/TeamInsightsPanel";
 import { ContributorGrid } from "./components/dashboard/ContributorGrid";
+import { DashboardSkeleton } from "./components/dashboard/DashboardSkeleton";
 import { ContributorDrawer } from "./components/drilldown/ContributorDrawer";
 import { ProfileView } from "./components/profiles/ProfileView";
 import { ProfileCompareView } from "./components/profiles/ProfileCompareView";
@@ -23,6 +24,8 @@ import { ExportModal } from "./components/modals/ExportModal";
 import { SettingsModal } from "./components/modals/SettingsModal";
 import { SupportModal } from "./components/modals/SupportModal";
 import { QuickSwitcherModal } from "./components/modals/QuickSwitcherModal";
+import { ShortcutsModal } from "./components/modals/ShortcutsModal";
+import { WhatsNewModal } from "./components/modals/WhatsNewModal";
 import { UpdateProgressBar } from "./components/common/UpdateProgressBar";
 
 export function App() {
@@ -33,8 +36,12 @@ export function App() {
     repos,
     selectedRepoIds,
     dashboard,
+    loadingDashboard,
     syncProgress,
     viewMode,
+    appVersion,
+    selectedProfileIds,
+    activeUnifiedProfileId,
     toast,
     updateInfo,
     updateProgress,
@@ -42,6 +49,7 @@ export function App() {
     installingUpdate,
     setToast,
     loadInitial,
+    applyTheme,
     handleSyncProgress,
     handleUpdateProgress,
     installUpdate,
@@ -55,6 +63,8 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const dashboardRef = useRef<HTMLDivElement>(null);
   const overviewChartRef = useRef<echarts.ECharts | null>(null);
 
@@ -69,10 +79,38 @@ export function App() {
   }, [loadInitial, handleSyncProgress, handleUpdateProgress]);
 
   useEffect(() => {
+    if (typeof api.saveUISession !== "function") return;
+    const timer = window.setTimeout(() => {
+      void api
+        .saveUISession({ viewMode, selectedRepoIds, selectedProfileIds, activeUnifiedProfileId: activeUnifiedProfileId ?? 0 })
+        .catch(() => {});
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [viewMode, selectedRepoIds, selectedProfileIds, activeUnifiedProfileId]);
+
+  useEffect(() => {
+    if (settings.theme !== "system" || typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleChange = () => applyTheme("system", settings.customTheme);
+    media.addEventListener("change", handleChange);
+    return () => media.removeEventListener("change", handleChange);
+  }, [settings.theme, settings.customTheme, applyTheme]);
+
+  useEffect(() => {
     if (!toast) return;
     const t = window.setTimeout(() => setToast(null), 4000);
     return () => window.clearTimeout(t);
   }, [toast, setToast]);
+
+  useEffect(() => {
+    if (!appVersion || appVersion === "dev") return;
+    const previous = settings.lastSeenVersion;
+    if (previous === appVersion) return;
+    if (previous) setWhatsNewOpen(true);
+    const next = { ...settings, lastSeenVersion: appVersion };
+    useAppStore.setState({ settings: next });
+    void api.saveSettings(next).catch(() => {});
+  }, [appVersion, settings]);
 
   useEffect(() => {
     const intervalMin = settings.autoSyncIntervalMin ?? 0;
@@ -85,6 +123,15 @@ export function App() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing =
+        target &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !typing && (e.key === "?" || (e.key === "/" && e.shiftKey))) {
+        e.preventDefault();
+        setShortcutsOpen(true);
+        return;
+      }
       if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
       if (key === "k") {
@@ -244,12 +291,30 @@ export function App() {
             <FolderGit2 className="w-12 h-12 text-[var(--text-muted)]" />
             <h1 className="text-lg font-semibold">GitCheckCommits</h1>
             <p className="text-xs text-[var(--text-muted)]">{t("emptySubtitle")}</p>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setAddRemoteOpen(true)}
+                className="px-3 py-1.5 rounded-md bg-[var(--accent-bar)] hover:bg-[var(--accent-bar-hover)] text-white text-xs font-medium"
+              >
+                {t("emptyAddRepo")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAddProfileOpen(true)}
+                className="px-3 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] text-xs font-medium"
+              >
+                {t("emptyAddProfile")}
+              </button>
+            </div>
           </div>
         ) : (
           <div ref={dashboardRef} className="space-y-5">
             {renderSyncCard()}
             <FilterHeader onOpenExport={() => setExportOpen(true)} onOpenNoise={() => setNoiseOpen(true)} />
-            {activeSyncItems.length > 0 && (!dashboard || dashboard.totalCommits === 0) ? null : (
+            {loadingDashboard && !dashboard ? (
+              <DashboardSkeleton />
+            ) : activeSyncItems.length > 0 && (!dashboard || dashboard.totalCommits === 0) ? null : (
               <>
                 <OverviewCard onChartInstance={(inst) => (overviewChartRef.current = inst)} />
                 {dashboard && (
@@ -276,6 +341,8 @@ export function App() {
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <SupportModal open={supportOpen} onClose={() => setSupportOpen(false)} />
       <QuickSwitcherModal open={quickSwitcherOpen} onClose={() => setQuickSwitcherOpen(false)} />
+      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <WhatsNewModal open={whatsNewOpen} version={appVersion} releaseUrl={updateInfo?.releaseUrl} onClose={() => setWhatsNewOpen(false)} />
 
       {toast && (
         <div className="fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)] text-xs shadow-lg">

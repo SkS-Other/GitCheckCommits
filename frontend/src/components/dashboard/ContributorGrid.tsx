@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Search } from "lucide-react";
 import { isCommitsOnlySelection, useAppStore } from "../../store/useAppStore";
-import { useT } from "../../i18n";
+import { usePlural, useT } from "../../i18n";
 import { formatCount } from "../../utils/format";
 import { isDarkTheme } from "../../utils/themes";
 import { ContributorCard } from "./ContributorCard";
@@ -10,6 +10,7 @@ const PAGE_SIZE = 30;
 
 export function ContributorGrid({ onOpenAliases }: { onOpenAliases: () => void }) {
   const t = useT();
+  const plural = usePlural();
   const [visibleCount, setVisibleCount] = useState(PAGE_SIZE);
   const {
     dashboard,
@@ -37,10 +38,10 @@ export function ContributorGrid({ onOpenAliases }: { onOpenAliases: () => void }
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="text-xs text-[var(--text-muted)] flex flex-wrap items-center gap-3">
           <span>
-            <b className="text-[var(--text-primary)]">{dashboard.contributors.length}</b> {t("contributorsLower")}
+            <b className="text-[var(--text-primary)]">{plural("contributorsCountPlural", dashboard.contributors.length)}</b>
           </span>
           <span>
-            <b className="text-[var(--text-primary)]">{formatCount(dashboard.totalCommits)}</b> {t("commitsLower")}
+            <b className="text-[var(--text-primary)]">{plural("commitsCountPlural", dashboard.totalCommits)}</b>
           </span>
           {!commitsOnly ? (
             <>
@@ -66,8 +67,17 @@ export function ContributorGrid({ onOpenAliases }: { onOpenAliases: () => void }
       </div>
 
       {shown.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-[var(--border-default)] p-10 text-center text-sm text-[var(--text-muted)]">
-          {t("noContributionsFound")}
+        <div className="rounded-lg border border-dashed border-[var(--border-default)] p-10 text-center text-sm text-[var(--text-muted)] space-y-3">
+          <div>{t("noContributionsFound")}</div>
+          {searchAuthor.trim() !== "" && (
+            <button
+              type="button"
+              onClick={() => setSearchAuthor("")}
+              className="px-3 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] text-xs"
+            >
+              {t("clearLabel")}
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">

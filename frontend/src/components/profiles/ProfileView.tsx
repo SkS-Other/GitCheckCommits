@@ -24,11 +24,12 @@ import {
 } from "lucide-react";
 import { api } from "../../api/client";
 import type { CloneMode, GitHubProfileActivity, GitHubProfileRepo, YearActivityPayload } from "../../api/types";
-import { useT } from "../../i18n";
+import { usePlural, useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { formatCount, formatRelativeSync, formatShortDate, getInitials } from "../../utils/format";
 import { openExternalUrl, getPatCreationUrl } from "../../utils/openExternal";
 import { isDarkTheme } from "../../utils/themes";
+import { prefersReducedMotion } from "../../utils/motion";
 import { EChartBox } from "../charts/EChartBox";
 import { DateRangePicker } from "../common/DateRangePicker";
 import { WrappedModal } from "../modals/WrappedModal";
@@ -265,6 +266,7 @@ function computeLanguageStats(repos: GitHubProfileRepo[]) {
 
 export function ProfileView() {
   const t = useT();
+  const plural = usePlural();
   const {
     profiles,
     selectedProfileIds,
@@ -525,6 +527,7 @@ export function ProfileView() {
     const accentHover = getCssVar("--accent-bar-hover", isDark ? "#388bfd" : "#218bff");
 
     return {
+      animationDuration: prefersReducedMotion() ? 0 : 220,
       tooltip: {
         trigger: "axis",
         axisPointer: { type: "shadow" },
@@ -1071,7 +1074,7 @@ export function ProfileView() {
                     <LinkIcon className="w-3.5 h-3.5" /> {profile.blog}
                   </a>
                 )}
-                <span>{t("syncedLabel")} {formatRelativeSync(profile.lastSyncedAt)}</span>
+                <span>{t("syncedLabel")} {formatRelativeSync(profile.lastSyncedAt, t("neverSynced"))}</span>
               </div>
             </div>
           </div>
@@ -1328,7 +1331,7 @@ export function ProfileView() {
                   data-testid="activity-total-pill"
                   className="px-2 py-0.5 rounded-full border border-[#1f6feb]/50 bg-[#1f6feb]/15 text-[#58a6ff] font-medium"
                 >
-                  {formatCount(filteredActivityTotal)} {t("commitsLower")}
+                  {plural("commitsCountPlural", filteredActivityTotal)}
                 </span>
                 <span
                   title={formatStreakRange(
@@ -1479,7 +1482,7 @@ export function ProfileView() {
                 </span>
                 <span className="text-[var(--text-muted)]">·</span>
                 <span className="text-[#58a6ff] font-medium font-mono">
-                  {selectedDayCommits} {t("commitsLower")}
+                  {plural("commitsCountPlural", selectedDayCommits)}
                 </span>
                 {selectedDayRepos.length > 0 && (
                   <>

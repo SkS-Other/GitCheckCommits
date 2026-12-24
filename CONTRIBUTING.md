@@ -22,9 +22,10 @@ For an overview of features, installation, and usage, see [README.md](README.md)
 git clone https://github.com/krl76/GitCheckCommits.git
 cd GitCheckCommits
 
-# Install frontend dependencies
+# Install frontend dependencies and build the embedded frontend assets
 cd frontend
-npm install
+npm ci
+npm run build
 cd ..
 
 # Generate Go-to-JS Wails bindings used by the frontend

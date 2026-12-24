@@ -150,7 +150,7 @@ describe("ProfileView", () => {
     expect(screen.getByText("Public Repos")).toBeTruthy();
     expect(screen.getByText("Total Stars")).toBeTruthy();
     expect(screen.getByText("230")).toBeTruthy();
-    expect(screen.getByText("1 200 / 9")).toBeTruthy();
+    expect(screen.getByText("1,200 / 9")).toBeTruthy();
     expect(screen.getByTestId("mock-echart")).toBeTruthy();
     expect(screen.getByText("octocat/hello-world")).toBeTruthy();
     expect(screen.getByText("Tracked (12)")).toBeTruthy();

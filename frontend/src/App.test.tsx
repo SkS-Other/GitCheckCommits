@@ -5,6 +5,7 @@ vi.mock("./api/client", () => ({
   api: {
     checkGitAvailable: vi.fn().mockResolvedValue({ available: true, version: "git 2.50", binaryPath: "git" }),
     getSettings: vi.fn().mockResolvedValue({ theme: "dark", avatarsOnlineEnabled: false, gitBinaryPath: "" }),
+    saveSettings: vi.fn().mockResolvedValue(undefined),
     listRepos: vi.fn().mockResolvedValue([]),
     listRepoGroups: vi.fn().mockResolvedValue([]),
     listWorkspaces: vi.fn().mockResolvedValue([]),
@@ -15,6 +16,8 @@ vi.mock("./api/client", () => ({
     listUnifiedProfiles: vi.fn().mockResolvedValue([]),
     createUnifiedProfile: vi.fn(),
     deleteUnifiedProfile: vi.fn().mockResolvedValue(undefined),
+    getUISession: vi.fn().mockResolvedValue(null),
+    saveUISession: vi.fn().mockResolvedValue(undefined),
     getDashboard: vi.fn().mockResolvedValue(null),
     getContributorDetail: vi.fn(),
     getTeamInsights: vi.fn().mockResolvedValue({
@@ -109,10 +112,26 @@ describe("App empty state and banners", () => {
     });
   });
 
+  it("shows dashboard skeleton while the first dashboard request is loading", async () => {
+    useAppStore.setState({
+      repos: [{
+        id: 1, name: "repo", sourceType: "local", sourceLocation: "/repo", cachePath: "/repo",
+        defaultBranch: "main", hasToken: false, lastSyncedAt: null, lastError: "", createdAt: 1700000000,
+      }],
+      selectedRepoIds: [1],
+      dashboard: null,
+      loadingDashboard: true,
+    });
+    render(<App />);
+    expect(screen.getByTestId("dashboard-skeleton")).toBeTruthy();
+  });
+
   it("renders onboarding prompt when no repositories are added", async () => {
     render(<App />);
     expect(await screen.findByText(/Add a local Git folder/i)).toBeTruthy();
     expect(screen.queryByText(/Git executable not found in PATH/i)).toBeNull();
+    expect(screen.getByRole("button", { name: "Add repository" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add GitHub/GitLab profile" })).toBeTruthy();
   });
 
   it("renders git-not-found banner and opens settings modal from it (dismissible via Escape)", async () => {
@@ -269,6 +288,34 @@ describe("ContributorDrawer", () => {
     act(() => { useAppStore.setState({ dashboard: { totalCommits: 5 } as never }); });
     await act(async () => { await Promise.resolve(); });
     expect(api.getTeamInsights).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows What's new once after the app version changes", async () => {
+    vi.mocked(api.getSettings).mockResolvedValueOnce({
+      theme: "dark",
+      avatarsOnlineEnabled: false,
+      gitBinaryPath: "",
+      lastSeenVersion: "v2.2.0",
+    });
+    vi.mocked(api.getAppVersion).mockResolvedValueOnce("v2.2.1");
+    render(<App />);
+    expect(await screen.findByRole("dialog", { name: "What's new" })).toBeTruthy();
+    expect(screen.getByText("v2.2.1")).toBeTruthy();
+    expect(api.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ lastSeenVersion: "v2.2.1" }));
+  });
+
+  it("opens the keyboard shortcuts help with ? and ignores it while typing", async () => {
+    render(<App />);
+    fireEvent.keyDown(document, { key: "?" });
+    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
+
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    fireEvent.keyDown(input, { key: "?" });
+    expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
+    input.remove();
   });
 
   it("keeps the same commit search input mounted and focused across debounced re-fetches", async () => {

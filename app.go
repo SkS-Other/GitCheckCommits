@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -8,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -34,6 +36,7 @@ import (
 	"github.com/krl76/GitCheckCommits/internal/repo"
 	"github.com/krl76/GitCheckCommits/internal/store"
 	"github.com/krl76/GitCheckCommits/internal/updater"
+	"github.com/krl76/GitCheckCommits/internal/windowstate"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -63,6 +66,7 @@ type AppSettings struct {
 	Language             string `json:"language"`
 	CustomTheme          string `json:"customTheme"`
 	AutoSyncIntervalMin  int    `json:"autoSyncIntervalMin"`
+	LastSeenVersion      string `json:"lastSeenVersion,omitempty"`
 }
 
 type App struct {
@@ -83,6 +87,9 @@ type App struct {
 	imageCacheOrder   []string
 	imageHTTPClient   *http.Client
 	imageLookupIP     func(ctx context.Context, host string) ([]net.IPAddr, error)
+	dataDir           string
+	windowStatePath   string
+	savedWindowState  windowstate.State
 	openDialog        func() (string, error)
 	saveDialog        func(defaultName, pattern string) (string, error)
 	emitEvent         func(name string, data any)
@@ -131,6 +138,12 @@ func (a *App) startup(ctx context.Context) {
 	}
 	appDir := filepath.Join(cfgDir, "GitCheckCommits")
 	_ = os.MkdirAll(appDir, 0o755)
+	a.dataDir = appDir
+	a.windowStatePath = filepath.Join(appDir, "window-state.json")
+	if saved, ok := windowstate.Load(a.windowStatePath); ok {
+		a.savedWindowState = saved
+	}
+	slog.Info("app startup", "dataDir", appDir)
 
 	st, err := store.Open(filepath.Join(appDir, "cache.db"))
 	if err != nil {
@@ -168,7 +181,28 @@ func (a *App) startup(ctx context.Context) {
 	}
 }
 
+func (a *App) domReady(ctx context.Context) {
+	if !a.savedWindowState.Valid() {
+		return
+	}
+	wailsruntime.WindowSetSize(ctx, a.savedWindowState.Width, a.savedWindowState.Height)
+	wailsruntime.WindowSetPosition(ctx, a.savedWindowState.X, a.savedWindowState.Y)
+}
+
+func (a *App) beforeClose(ctx context.Context) bool {
+	if a.windowStatePath == "" {
+		return false
+	}
+	width, height := wailsruntime.WindowGetSize(ctx)
+	x, y := wailsruntime.WindowGetPosition(ctx)
+	if width > 0 && height > 0 {
+		_ = windowstate.Save(a.windowStatePath, windowstate.State{Width: width, Height: height, X: x, Y: y})
+	}
+	return false
+}
+
 func (a *App) shutdown(ctx context.Context) {
+	slog.Info("app shutdown")
 	if a.store != nil {
 		_ = a.store.Close()
 	}
@@ -866,6 +900,50 @@ func (a *App) ResetNoiseRulesToDefault() ([]store.NoiseRule, error) {
 	return a.store.ResetNoiseRulesToDefault(a.ctx)
 }
 
+type UISession struct {
+	ViewMode               string  `json:"viewMode"`
+	SelectedRepoIDs        []int64 `json:"selectedRepoIds"`
+	SelectedProfileIDs     []int64 `json:"selectedProfileIds"`
+	ActiveUnifiedProfileID int64   `json:"activeUnifiedProfileId"`
+}
+
+func (a *App) GetUISession() (UISession, error) {
+	session := UISession{ViewMode: "dashboard", SelectedRepoIDs: []int64{}, SelectedProfileIDs: []int64{}}
+	raw, err := a.store.GetSetting(a.ctx, "ui_session")
+	if err != nil || strings.TrimSpace(raw) == "" {
+		return session, nil
+	}
+	if err := json.Unmarshal([]byte(raw), &session); err != nil {
+		return UISession{ViewMode: "dashboard", SelectedRepoIDs: []int64{}, SelectedProfileIDs: []int64{}}, nil
+	}
+	switch session.ViewMode {
+	case "dashboard", "profile", "compare-profiles", "unified-profile":
+	default:
+		session.ViewMode = "dashboard"
+	}
+	if session.SelectedRepoIDs == nil {
+		session.SelectedRepoIDs = []int64{}
+	}
+	if session.SelectedProfileIDs == nil {
+		session.SelectedProfileIDs = []int64{}
+	}
+	return session, nil
+}
+
+func (a *App) SaveUISession(session UISession) error {
+	if session.SelectedRepoIDs == nil {
+		session.SelectedRepoIDs = []int64{}
+	}
+	if session.SelectedProfileIDs == nil {
+		session.SelectedProfileIDs = []int64{}
+	}
+	data, err := json.Marshal(session)
+	if err != nil {
+		return err
+	}
+	return a.store.SetSetting(a.ctx, "ui_session", string(data))
+}
+
 func (a *App) GetSettings() (AppSettings, error) {
 	theme, _ := a.store.GetSetting(a.ctx, "theme")
 	if theme == "" {
@@ -879,6 +957,7 @@ func (a *App) GetSettings() (AppSettings, error) {
 		lang = "en"
 	}
 	customTheme, _ := a.store.GetSetting(a.ctx, "custom_theme")
+	lastSeenVersion, _ := a.store.GetSetting(a.ctx, "last_seen_version")
 	autoSyncStr, _ := a.store.GetSetting(a.ctx, "auto_sync_interval_min")
 	autoSyncIntervalMin, err := strconv.Atoi(strings.TrimSpace(autoSyncStr))
 	if err != nil || autoSyncIntervalMin < 0 {
@@ -892,6 +971,7 @@ func (a *App) GetSettings() (AppSettings, error) {
 		Language:             lang,
 		CustomTheme:          customTheme,
 		AutoSyncIntervalMin:  autoSyncIntervalMin,
+		LastSeenVersion:      lastSeenVersion,
 	}, nil
 }
 
@@ -932,6 +1012,11 @@ func (a *App) SaveSettings(s AppSettings) error {
 	}
 	if err := a.store.SetSetting(a.ctx, "auto_sync_interval_min", strconv.Itoa(autoSyncInterval)); err != nil {
 		return err
+	}
+	if v := strings.TrimSpace(s.LastSeenVersion); v != "" {
+		if err := a.store.SetSetting(a.ctx, "last_seen_version", v); err != nil {
+			return err
+		}
 	}
 	a.runner.SetBinary(s.GitBinaryPath)
 	return nil
@@ -1163,6 +1248,66 @@ func (a *App) ExportCSV(q analytics.AnalyticsQuery, mode string) (string, error)
 		return "", err
 	}
 	if err := os.WriteFile(outPath, buf.Bytes(), 0o644); err != nil {
+		return "", err
+	}
+	return outPath, nil
+}
+
+func (a *App) ExportDiagnostics() (string, error) {
+	outPath, err := a.saveDialog("gitcheckcommits-diagnostics.zip", "*.zip")
+	if err != nil || outPath == "" {
+		return "", err
+	}
+	dataDir := a.dataDir
+	if dataDir == "" {
+		cfgDir, cfgErr := os.UserConfigDir()
+		if cfgErr != nil {
+			cfgDir = "."
+		}
+		dataDir = filepath.Join(cfgDir, "GitCheckCommits")
+	}
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	summary := fmt.Sprintf("version: %s\nos: %s/%s\ngo: %s\ndataDir: %s\n", updater.AppVersion, runtime.GOOS, runtime.GOARCH, runtime.Version(), dataDir)
+	if a.runner != nil {
+		ctx := a.ctx
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		gitStatus := a.runner.CheckGit(ctx)
+		summary += fmt.Sprintf("gitAvailable: %v\ngitVersion: %s\ngitPath: %s\n", gitStatus.Available, gitStatus.Version, gitStatus.BinaryPath)
+	}
+	summaryFile, err := zw.Create("summary.txt")
+	if err != nil {
+		return "", err
+	}
+	if _, err := summaryFile.Write([]byte(summary)); err != nil {
+		return "", err
+	}
+	logsDir := filepath.Join(dataDir, "logs")
+	if entries, readErr := os.ReadDir(logsDir); readErr == nil {
+		for _, entry := range entries {
+			if entry.IsDir() {
+				continue
+			}
+			name := entry.Name()
+			content, err := os.ReadFile(filepath.Join(logsDir, name))
+			if err != nil {
+				continue
+			}
+			f, err := zw.Create("logs/" + name)
+			if err != nil {
+				return "", err
+			}
+			if _, err := f.Write(content); err != nil {
+				return "", err
+			}
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(outPath, buf.Bytes(), 0o600); err != nil {
 		return "", err
 	}
 	return outPath, nil
