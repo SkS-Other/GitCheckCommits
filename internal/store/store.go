@@ -671,8 +671,10 @@ func (s *Store) UpsertCommitsBatch(ctx context.Context, repoID int64, commits []
 	}
 	defer stmtFile.Close()
 
+	touchedDays := make(map[int64]struct{})
 	for _, c := range commits {
 		norm := strings.ToLower(strings.TrimSpace(c.AuthorEmail))
+		touchedDays[commitDay(c.AuthoredAt)] = struct{}{}
 		if _, err := stmtCommit.ExecContext(ctx, repoID, c.SHA, c.AuthorName, c.AuthorEmail, norm, c.AuthoredAt, c.AuthorOffsetMin, c.FirstParentSHA, c.Subject, c.ParentCount, boolToInt(c.IsMerge)); err != nil {
 			return err
 		}
@@ -685,7 +687,64 @@ func (s *Store) UpsertCommitsBatch(ctx context.Context, repoID int64, commits []
 			}
 		}
 	}
+	for day := range touchedDays {
+		if err := recomputeCommitDailyDay(ctx, tx, repoID, day); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
+}
+
+const daySeconds int64 = 86400
+
+func commitDay(ts int64) int64 {
+	return ts - ((ts%daySeconds)+daySeconds)%daySeconds
+}
+
+func recomputeCommitDailyDay(ctx context.Context, tx *sql.Tx, repoID, day int64) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM commit_daily WHERE repo_id = ? AND day = ?`, repoID, day); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO commit_daily(repo_id, day, commits, additions, deletions)
+		SELECT c.repo_id, ?, COUNT(DISTINCT c.sha), COALESCE(SUM(cf.additions), 0), COALESCE(SUM(cf.deletions), 0)
+		FROM commits c
+		LEFT JOIN commit_files cf ON cf.repo_id = c.repo_id AND cf.commit_sha = c.sha
+		WHERE c.repo_id = ? AND c.authored_at >= ? AND c.authored_at < ?
+		GROUP BY c.repo_id`, day, repoID, day, day+daySeconds)
+	return err
+}
+
+func (s *Store) QueryCommitDaily(ctx context.Context, repoIDs []int64, fromDay, toDay *int64) ([]CommitDailyStat, error) {
+	if len(repoIDs) == 0 {
+		return []CommitDailyStat{}, nil
+	}
+	ph, args := int64Placeholders(repoIDs)
+	var qb strings.Builder
+	qb.WriteString(`SELECT repo_id, day, commits, additions, deletions FROM commit_daily WHERE repo_id IN (` + ph + `) `)
+	if fromDay != nil {
+		qb.WriteString(`AND day >= ? `)
+		args = append(args, *fromDay)
+	}
+	if toDay != nil {
+		qb.WriteString(`AND day <= ? `)
+		args = append(args, *toDay)
+	}
+	qb.WriteString(`ORDER BY day ASC, repo_id ASC`)
+	rows, err := s.db.QueryContext(ctx, qb.String(), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]CommitDailyStat, 0)
+	for rows.Next() {
+		var stat CommitDailyStat
+		if err := rows.Scan(&stat.RepoID, &stat.Day, &stat.Commits, &stat.Additions, &stat.Deletions); err != nil {
+			return nil, err
+		}
+		out = append(out, stat)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) GetBranchTips(ctx context.Context, repoID int64) (map[string]string, error) {
@@ -778,13 +837,49 @@ func (s *Store) DeleteMissingBranches(ctx context.Context, repoID int64, active 
 }
 
 func (s *Store) PruneOrphanCommits(ctx context.Context, repoID int64) error {
-	_, err := s.db.ExecContext(ctx, `
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `
 		DELETE FROM commits
 		WHERE repo_id = ?
 		  AND NOT EXISTS (
 		    SELECT 1 FROM branch_commits bc
 		    WHERE bc.repo_id = commits.repo_id AND bc.commit_sha = commits.sha
-		  )`, repoID)
+		  )`, repoID); err != nil {
+		return err
+	}
+	if err := s.rebuildCommitDailyTx(ctx, tx, repoID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) RebuildCommitDaily(ctx context.Context, repoID int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := s.rebuildCommitDailyTx(ctx, tx, repoID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) rebuildCommitDailyTx(ctx context.Context, tx *sql.Tx, repoID int64) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM commit_daily WHERE repo_id = ?`, repoID); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO commit_daily(repo_id, day, commits, additions, deletions)
+		SELECT c.repo_id, c.authored_at - (c.authored_at % 86400), COUNT(DISTINCT c.sha), COALESCE(SUM(cf.additions), 0), COALESCE(SUM(cf.deletions), 0)
+		FROM commits c
+		LEFT JOIN commit_files cf ON cf.repo_id = c.repo_id AND cf.commit_sha = c.sha
+		WHERE c.repo_id = ?
+		GROUP BY c.repo_id, c.authored_at - (c.authored_at % 86400)`, repoID)
 	return err
 }
 

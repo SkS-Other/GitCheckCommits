@@ -51,6 +51,14 @@ type CommitRecord struct {
 	Files           []CommitFileRecord `json:"files"`
 }
 
+type CommitDailyStat struct {
+	RepoID    int64 `json:"repoId"`
+	Day       int64 `json:"day"`
+	Commits   int   `json:"commits"`
+	Additions int   `json:"additions"`
+	Deletions int   `json:"deletions"`
+}
+
 type AliasGroup struct {
 	ID             int64    `json:"id"`
 	CanonicalName  string   `json:"canonicalName"`
