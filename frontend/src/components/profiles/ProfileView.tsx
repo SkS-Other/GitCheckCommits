@@ -28,6 +28,7 @@ import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { formatCount, formatRelativeSync, formatShortDate, getInitials } from "../../utils/format";
 import { openExternalUrl, getPatCreationUrl } from "../../utils/openExternal";
+import { isDarkTheme } from "../../utils/themes";
 import { EChartBox } from "../charts/EChartBox";
 import { DateRangePicker } from "../common/DateRangePicker";
 import { WrappedModal } from "../modals/WrappedModal";
@@ -515,7 +516,7 @@ export function ProfileView() {
 
   const activityOption = useMemo<EChartsOption>(() => {
     const sorted = [...filteredActivity].sort((a, b) => a.dayBucket.localeCompare(b.dayBucket));
-    const isDark = settings.theme === "dark";
+    const isDark = isDarkTheme(settings.theme, settings.customTheme);
     const bgSurface = getCssVar("--bg-surface", isDark ? "#161b22" : "#f6f8fa");
     const textPrimary = getCssVar("--text-primary", isDark ? "#e6edf3" : "#1f2328");
     const textMuted = getCssVar("--text-muted", isDark ? "#8b949e" : "#656d76");
@@ -578,7 +579,7 @@ export function ProfileView() {
         },
       ],
     };
-  }, [filteredActivity, settings.theme, selectedDay]);
+  }, [filteredActivity, settings.theme, settings.customTheme, selectedDay]);
 
   const languages = useMemo(() => computeLanguageStats(detail?.repos ?? []), [detail?.repos]);
 
@@ -955,7 +956,7 @@ export function ProfileView() {
     if (!profile || !profileRef.current) return;
     setExportingPng(true);
     try {
-      const bgCanvas = getCssVar("--bg-canvas", settings.theme === "dark" ? "#0d1117" : "#ffffff");
+      const bgCanvas = getCssVar("--bg-canvas", isDarkTheme(settings.theme, settings.customTheme) ? "#0d1117" : "#ffffff");
       const dataUrl = await toPng(profileRef.current, {
         pixelRatio: 2,
         backgroundColor: bgCanvas,

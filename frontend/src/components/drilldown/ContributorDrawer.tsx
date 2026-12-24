@@ -5,13 +5,16 @@ import type { ContributorDetailResponse } from "../../api/types";
 import { isCommitsOnlySelection, useAppStore } from "../../store/useAppStore";
 import { useT } from "../../i18n";
 import { formatCount, formatShortDate } from "../../utils/format";
+import { isDarkTheme } from "../../utils/themes";
 import { AuthorAvatar } from "../common/AuthorAvatar";
 import { LanguageChart } from "../charts/LanguageChart";
 import { useEscapeKey } from "../modals/useEscapeKey";
 
 export function ContributorDrawer() {
   const t = useT();
-  const { activeAuthorKey, setActiveAuthorKey, buildQuery, settings, repos, selectedRepoIds, dashboard, setToast } = useAppStore();
+  const { activeAuthorKey, setActiveAuthorKey, buildQuery, settings, repos, selectedRepoIds, setToast } = useAppStore();
+  const queryKey = JSON.stringify(buildQuery());
+  const excludeMerges = useAppStore((s) => s.excludeMerges);
   const commitsOnly = isCommitsOnlySelection(repos ?? [], selectedRepoIds ?? []);
   const [tab, setTab] = useState<"commits" | "files" | "languages">("commits");
   const [search, setSearch] = useState("");
@@ -73,7 +76,7 @@ export function ContributorDrawer() {
     return () => {
       cancelled = true;
     };
-  }, [activeAuthorKey, effectiveSearch, dashboard, buildQuery, setToast]);
+  }, [activeAuthorKey, effectiveSearch, queryKey, buildQuery, setToast]);
 
   if (!activeAuthorKey) return null;
 
@@ -193,10 +196,19 @@ export function ContributorDrawer() {
                           </div>
                         </div>
                         {!commitsOnly && (
-                          <div className="flex gap-2 shrink-0 font-mono">
-                            <span className="text-[var(--stat-add)]">+{c.additions}</span>
-                            <span className="text-[var(--stat-del)]">-{c.deletions}</span>
-                          </div>
+                          c.isMerge && !excludeMerges ? (
+                            <span
+                              title={t("mergeStatsHint")}
+                              className="shrink-0 px-1.5 py-0.5 rounded border border-[var(--border-default)] bg-[var(--bg-surface)] text-[10px] text-[var(--text-muted)]"
+                            >
+                              {t("merge")}
+                            </span>
+                          ) : (
+                            <div className="flex gap-2 shrink-0 font-mono">
+                              <span className="text-[var(--stat-add)]">+{c.additions}</span>
+                              <span className="text-[var(--stat-del)]">-{c.deletions}</span>
+                            </div>
+                          )
                         )}
                       </div>
 
@@ -204,7 +216,7 @@ export function ContributorDrawer() {
                         <div className="mt-2 ml-5 space-y-1 border-t border-[var(--border-default)] pt-2">
                           {c.files.length === 0 ? (
                             <div className="text-[11px] text-[var(--text-muted)]">
-                              {commitsOnly ? "File stats are not downloaded in Commits Only mode." : "No file changes recorded."}
+                              {commitsOnly ? "File stats are not downloaded in Commits Only mode." : c.isMerge ? t("mergeStatsHint") : "No file changes recorded."}
                             </div>
                           ) : (
                             c.files.map((f, idx) => (
@@ -280,7 +292,7 @@ export function ContributorDrawer() {
               </div>
             ) : (
               <div className="space-y-4 text-xs">
-              <LanguageChart langs={detail.languages} isDark={settings.theme === "dark"} />
+              <LanguageChart langs={detail.languages} isDark={isDarkTheme(settings.theme, settings.customTheme)} />
               <div className="divide-y divide-[var(--border-default)] border border-[var(--border-default)] rounded-md">
                 {detail.languages.map((l) => (
                   <div key={l.extension} className="px-3 py-2 flex items-center justify-between">

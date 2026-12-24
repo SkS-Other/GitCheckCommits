@@ -10,15 +10,46 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 )
 
 // GitStatus describes whether git is available on the system and its version/path.
 type GitStatus struct {
-	Available  bool   `json:"available"`
-	Version    string `json:"version"`
-	BinaryPath string `json:"binaryPath"`
+	Available      bool   `json:"available"`
+	Version        string `json:"version"`
+	BinaryPath     string `json:"binaryPath"`
+	VersionWarning string `json:"versionWarning,omitempty"`
+}
+
+var gitVersionRe = regexp.MustCompile(`(\d+)\.(\d+)(?:\.(\d+))?`)
+
+// ParseGitVersion extracts major/minor/patch from git --version output.
+func ParseGitVersion(versionOutput string) (major, minor, patch int, ok bool) {
+	m := gitVersionRe.FindStringSubmatch(versionOutput)
+	if len(m) < 3 {
+		return 0, 0, 0, false
+	}
+	major, _ = strconv.Atoi(m[1])
+	minor, _ = strconv.Atoi(m[2])
+	if len(m) > 3 && m[3] != "" {
+		patch, _ = strconv.Atoi(m[3])
+	}
+	return major, minor, patch, true
+}
+
+// VersionAtLeast reports whether git --version output is at least major.minor.
+func VersionAtLeast(versionOutput string, major, minor int) bool {
+	gotMajor, gotMinor, _, ok := ParseGitVersion(versionOutput)
+	if !ok {
+		return false
+	}
+	if gotMajor != major {
+		return gotMajor > major
+	}
+	return gotMinor >= minor
 }
 
 // GitError represents a failed git command execution with redacted stderr.
@@ -66,6 +97,9 @@ func (s *StreamCmd) Wait() error {
 type Runner struct {
 	mu     sync.RWMutex
 	gitBin string
+	verMu  sync.Mutex
+	verRaw string
+	verBin string
 }
 
 // NewRunner creates a Runner using gitBin (defaulting to "git" if blank).
@@ -82,9 +116,13 @@ func (r *Runner) SetBinary(path string) {
 	defer r.mu.Unlock()
 	if strings.TrimSpace(path) == "" {
 		r.gitBin = "git"
-		return
+	} else {
+		r.gitBin = path
 	}
-	r.gitBin = path
+	r.verMu.Lock()
+	r.verRaw = ""
+	r.verBin = ""
+	r.verMu.Unlock()
 }
 
 func (r *Runner) binary() string {
@@ -104,11 +142,53 @@ func (r *Runner) CheckGit(ctx context.Context) GitStatus {
 	if err != nil {
 		return GitStatus{Available: false, BinaryPath: resolved}
 	}
-	return GitStatus{
-		Available:  true,
-		Version:    strings.TrimSpace(out),
-		BinaryPath: resolved,
+	version := strings.TrimSpace(out)
+	warning := ""
+	if !VersionAtLeast(version, 2, 31) {
+		if VersionAtLeast(version, 2, 19) {
+			warning = "Git 2.31 or newer is required for authenticated private repositories; update Git to avoid authentication failures."
+		} else {
+			warning = "Git 2.31 or newer is required for authenticated repositories and Git 2.19+ for commits-only clones; update Git."
+		}
 	}
+	return GitStatus{
+		Available:      true,
+		Version:        version,
+		BinaryPath:     resolved,
+		VersionWarning: warning,
+	}
+}
+
+func (r *Runner) versionOutput(ctx context.Context) (string, error) {
+	bin := r.binary()
+	r.verMu.Lock()
+	if r.verRaw != "" && r.verBin == bin {
+		out := r.verRaw
+		r.verMu.Unlock()
+		return out, nil
+	}
+	r.verMu.Unlock()
+	out, err := r.Run(ctx, "", "", "--version")
+	if err != nil {
+		return "", err
+	}
+	r.verMu.Lock()
+	r.verRaw = out
+	r.verBin = bin
+	r.verMu.Unlock()
+	return out, nil
+}
+
+// RequireVersion returns an explanatory error when installed git is older than major.minor.
+func (r *Runner) RequireVersion(ctx context.Context, major, minor int, feature string) error {
+	out, err := r.versionOutput(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to determine git version for %s: %w", feature, err)
+	}
+	if VersionAtLeast(out, major, minor) {
+		return nil
+	}
+	return fmt.Errorf("git %d.%d or newer is required for %s (installed: %s)", major, minor, feature, strings.TrimSpace(out))
 }
 
 func (r *Runner) prepareCmd(ctx context.Context, dir string, token string, args []string) *exec.Cmd {
@@ -141,6 +221,11 @@ func (r *Runner) prepareCmd(ctx context.Context, dir string, token string, args 
 
 // Run executes git with the provided arguments and returns stdout or a redacted GitError.
 func (r *Runner) Run(ctx context.Context, dir string, token string, args ...string) (string, error) {
+	if token != "" {
+		if err := r.RequireVersion(ctx, 2, 31, "authenticated remote access (GIT_CONFIG_COUNT)"); err != nil {
+			return "", err
+		}
+	}
 	cmd := r.prepareCmd(ctx, dir, token, args)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
@@ -157,6 +242,11 @@ func (r *Runner) Run(ctx context.Context, dir string, token string, args ...stri
 
 // StartStream starts git with stdout piped for streaming reads.
 func (r *Runner) StartStream(ctx context.Context, dir string, token string, args ...string) (*StreamCmd, error) {
+	if token != "" {
+		if err := r.RequireVersion(ctx, 2, 31, "authenticated remote access (GIT_CONFIG_COUNT)"); err != nil {
+			return nil, err
+		}
+	}
 	cmd := r.prepareCmd(ctx, dir, token, args)
 	var stderr bytes.Buffer
 	cmd.Stderr = &stderr

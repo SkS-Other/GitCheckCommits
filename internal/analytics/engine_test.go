@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"reflect"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -69,6 +70,50 @@ func seedAnalyticsFixture(t *testing.T) (*Engine, *store.Store, int64, int64) {
 	}, "manual")
 
 	return NewEngine(st), st, r1.ID, r2.ID
+}
+
+func TestConcurrentDashboardRequestsShareResult(t *testing.T) {
+	ctx := context.Background()
+	eng, _, r1, r2 := seedAnalyticsFixture(t)
+	q := AnalyticsQuery{RepoIDs: []int64{r1, r2}, ExcludeMerges: true, NoiseFilterEnabled: true}
+	const workers = 8
+	results := make([]DashboardResponse, workers)
+	errs := make([]error, workers)
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			results[idx], errs[idx] = eng.GetDashboard(ctx, q)
+		}(i)
+	}
+	wg.Wait()
+	for i := 0; i < workers; i++ {
+		if errs[i] != nil {
+			t.Fatalf("worker %d: %v", i, errs[i])
+		}
+		if !reflect.DeepEqual(results[i], results[0]) {
+			t.Fatalf("worker %d got different dashboard result", i)
+		}
+	}
+	if results[0].TotalCommits == 0 {
+		t.Fatalf("expected non-empty dashboard")
+	}
+}
+
+func TestExtensionToLanguage(t *testing.T) {
+	if len(languageByExtension) < 150 {
+		t.Fatalf("expected at least 150 language extensions, got %d", len(languageByExtension))
+	}
+	cases := map[string]string{
+		".tsx": "TypeScript", ".vue": "Vue", ".svelte": "Svelte", ".hpp": "C++", ".rs": "Rust",
+		".env": ".ENV", ".gitignore": "Git", ".xyz": "XYZ", "(none)": "No extension",
+	}
+	for ext, want := range cases {
+		if got := ExtensionToLanguage(ext); got != want {
+			t.Errorf("ExtensionToLanguage(%q) = %q, want %q", ext, got, want)
+		}
+	}
 }
 
 func TestDashboardMultiRepoAliasesNoiseAndSharedMaxY(t *testing.T) {

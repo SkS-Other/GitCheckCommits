@@ -6,6 +6,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/krl76/GitCheckCommits/internal/filter"
+	"github.com/krl76/GitCheckCommits/internal/identity"
 	"github.com/krl76/GitCheckCommits/internal/store"
 )
 
@@ -40,7 +42,7 @@ type TeamInsights struct {
 	Ownership     []DirOwnership `json:"ownership"`
 }
 
-func ComputeTeamInsights(commits []store.CommitRecord, aliases []store.AliasGroup) TeamInsights {
+func ComputeTeamInsights(commits []store.CommitRecord, aliases []store.AliasGroup, matcher *filter.Matcher, hideNoiseOnly bool) TeamInsights {
 	out := TeamInsights{
 		Chronotype: "balanced",
 		Hotspots:   make([]FileHotspot, 0),
@@ -50,21 +52,8 @@ func ComputeTeamInsights(commits []store.CommitRecord, aliases []store.AliasGrou
 		return out
 	}
 
-	aliasMap := make(map[string]string)
-	for _, g := range aliases {
-		canon := strings.TrimSpace(g.CanonicalName)
-		if canon == "" {
-			continue
-		}
-		if e := strings.ToLower(strings.TrimSpace(g.CanonicalEmail)); e != "" {
-			aliasMap[e] = canon
-		}
-		for _, m := range g.MemberEmails {
-			if e := strings.ToLower(strings.TrimSpace(m)); e != "" {
-				aliasMap[e] = canon
-			}
-		}
-	}
+	resolver := identity.NewResolver(aliases)
+	authorNames := make(map[string]string)
 
 	type dirAccum struct {
 		commits int
@@ -83,7 +72,22 @@ func ComputeTeamInsights(commits []store.CommitRecord, aliases []store.AliasGrou
 	var hourTotals [24]int
 	var dayTotals [7]int
 
+	included := 0
 	for _, c := range commits {
+		files := c.Files
+		if matcher != nil {
+			clean := make([]store.CommitFileRecord, 0, len(files))
+			for _, f := range files {
+				if !matcher.IsNoisy(f.FilePath) {
+					clean = append(clean, f)
+				}
+			}
+			if hideNoiseOnly && len(files) > 0 && len(clean) == 0 {
+				continue
+			}
+			files = clean
+		}
+		included++
 		t := time.Unix(c.AuthoredAt, 0).UTC()
 		monIdx := (int(t.Weekday()) + 6) % 7 // Mon=0..Sat=5, Sun=6
 		hour := t.Hour()
@@ -102,11 +106,20 @@ func ComputeTeamInsights(commits []store.CommitRecord, aliases []store.AliasGrou
 			morningCount++
 		}
 
-		author := resolveInsightAuthor(c, aliasMap)
+		emailNorm := strings.ToLower(strings.TrimSpace(c.AuthorEmailNorm))
+		if emailNorm == "" {
+			emailNorm = strings.ToLower(strings.TrimSpace(c.AuthorEmail))
+		}
+		author := resolver.Resolve(emailNorm, c.AuthorName)
+		authorName := strings.TrimSpace(author.DisplayName)
+		if authorName == "" {
+			authorName = author.PrimaryEmail
+		}
+		authorNames[author.Key] = authorName
 		seenFiles := make(map[string]bool)
 		seenDirs := make(map[string]bool)
 
-		for _, f := range c.Files {
+		for _, f := range files {
 			fp := strings.TrimSpace(f.FilePath)
 			totalAdd += f.Additions
 			totalDel += f.Deletions
@@ -136,12 +149,15 @@ func ComputeTeamInsights(commits []store.CommitRecord, aliases []store.AliasGrou
 					dirMap[dir] = da
 				}
 				da.commits++
-				da.authors[author]++
+				da.authors[author.Key]++
 			}
 		}
 	}
 
-	out.TotalCommits = len(commits)
+	if included == 0 {
+		return out
+	}
+	out.TotalCommits = included
 	out.TotalLines = totalAdd + totalDel
 	denom := totalAdd
 	if denom < 1 {
@@ -201,8 +217,8 @@ func ComputeTeamInsights(commits []store.CommitRecord, aliases []store.AliasGrou
 			count int
 		}
 		counts := make([]authorCount, 0, len(da.authors))
-		for name, cnt := range da.authors {
-			counts = append(counts, authorCount{name: name, count: cnt})
+		for key, cnt := range da.authors {
+			counts = append(counts, authorCount{name: authorNames[key], count: cnt})
 		}
 		sort.Slice(counts, func(i, j int) bool {
 			if counts[i].count != counts[j].count {
@@ -254,23 +270,6 @@ func ComputeTeamInsights(commits []store.CommitRecord, aliases []store.AliasGrou
 	out.Ownership = ownership
 
 	return out
-}
-
-func resolveInsightAuthor(c store.CommitRecord, aliasMap map[string]string) string {
-	emailKey := strings.ToLower(strings.TrimSpace(c.AuthorEmail))
-	if emailKey == "" {
-		emailKey = strings.ToLower(strings.TrimSpace(c.AuthorEmailNorm))
-	}
-	if canon, ok := aliasMap[emailKey]; ok {
-		return canon
-	}
-	if name := strings.TrimSpace(c.AuthorName); name != "" {
-		return name
-	}
-	if email := strings.TrimSpace(c.AuthorEmail); email != "" {
-		return email
-	}
-	return c.AuthorEmailNorm
 }
 
 func firstSegmentDir(filePath string) string {

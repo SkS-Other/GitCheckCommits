@@ -60,7 +60,10 @@ type Manager struct {
 
 	mu      sync.Mutex
 	cancels map[int64]*syncHandle
+	syncSem chan struct{}
 }
+
+const maxConcurrentSyncs = 4
 
 // NewManager creates a repository Manager backed by st, runner, tokens, and cacheRoot.
 func NewManager(st *store.Store, runner *gitexec.Runner, tokens keyring.TokenStore, cacheRoot string, onProgress func(SyncProgress)) *Manager {
@@ -71,6 +74,7 @@ func NewManager(st *store.Store, runner *gitexec.Runner, tokens keyring.TokenSto
 		cacheRoot:  cacheRoot,
 		onProgress: onProgress,
 		cancels:    make(map[int64]*syncHandle),
+		syncSem:    make(chan struct{}, maxConcurrentSyncs),
 	}
 }
 
@@ -276,6 +280,13 @@ func (m *Manager) cancelAndWaitLocked(repoID int64) {
 // Sync clones/fetches remote updates (if remote) and incrementally indexes branch commits into SQLite.
 func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 	ctx, cancel := context.WithCancel(parentCtx)
+	select {
+	case m.syncSem <- struct{}{}:
+		defer func() { <-m.syncSem }()
+	case <-ctx.Done():
+		cancel()
+		return ctx.Err()
+	}
 	handle := &syncHandle{
 		cancel: cancel,
 		done:   make(chan struct{}),
@@ -315,16 +326,33 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 			cloneArgs := []string{"clone", "--bare"}
 			cloneMsg := "Cloning bare repository..."
 			if r.CloneMode == CloneModeCommitsOnly {
+				if err := m.runner.RequireVersion(ctx, 2, 19, "partial clone (--filter=tree:0)"); err != nil {
+					return m.failSync(parentCtx, repoID, ctx, err)
+				}
 				cloneArgs = append(cloneArgs, "--filter=tree:0")
 				cloneMsg = "Cloning commits-only repository..."
 			}
 			cloneArgs = append(cloneArgs, "--", r.SourceLocation, r.CachePath)
 			m.emit(SyncProgress{RepoID: repoID, Stage: "cloning", Message: cloneMsg})
 			if _, err := m.runner.Run(ctx, "", token, cloneArgs...); err != nil {
-				if isUnderDir(m.cacheRoot, r.CachePath) {
-					_ = os.RemoveAll(r.CachePath)
+				if r.CloneMode == CloneModeCommitsOnly && isFilterUnsupported(err) {
+					if isUnderDir(m.cacheRoot, r.CachePath) {
+						_ = os.RemoveAll(r.CachePath)
+					}
+					m.emit(SyncProgress{RepoID: repoID, Stage: "cloning", Message: "Partial clone unsupported by server, cloning full repository..."})
+					retryArgs := []string{"clone", "--bare", "--", r.SourceLocation, r.CachePath}
+					if _, retryErr := m.runner.Run(ctx, "", token, retryArgs...); retryErr != nil {
+						if isUnderDir(m.cacheRoot, r.CachePath) {
+							_ = os.RemoveAll(r.CachePath)
+						}
+						return m.failSync(parentCtx, repoID, ctx, retryErr)
+					}
+				} else {
+					if isUnderDir(m.cacheRoot, r.CachePath) {
+						_ = os.RemoveAll(r.CachePath)
+					}
+					return m.failSync(parentCtx, repoID, ctx, err)
 				}
-				return m.failSync(parentCtx, repoID, ctx, err)
 			}
 		} else {
 			m.emit(SyncProgress{RepoID: repoID, Stage: "fetching", Message: "Fetching updates..."})
@@ -394,7 +422,7 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 			return nil
 		}
 
-		includeStats := r.CloneMode != CloneModeCommitsOnly
+		includeStats := r.CloneMode != CloneModeCommitsOnly || !m.isPartialClone(ctx, r.CachePath)
 		err := gitlog.StreamRepoLogWithOptions(ctx, m.runner, r.CachePath, revRange, includeStats, func(c gitlog.ParsedCommit) error {
 			batch = append(batch, c)
 			if len(batch) >= batchSize {
@@ -456,6 +484,35 @@ func (m *Manager) ReadMailmap(ctx context.Context, repoID int64) (string, error)
 		return "", nil
 	}
 	return out, nil
+}
+
+func (m *Manager) isPartialClone(ctx context.Context, cachePath string) bool {
+	out, err := m.runner.Run(ctx, cachePath, "", "rev-list", "--objects", "--missing=print", "HEAD", "--")
+	if err != nil {
+		return true
+	}
+	for _, line := range strings.Split(out, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(line), "?") {
+			return true
+		}
+	}
+	return false
+}
+
+func isFilterUnsupported(err error) bool {
+	if err == nil {
+		return false
+	}
+	lower := strings.ToLower(err.Error())
+	if !strings.Contains(lower, "filter") {
+		return false
+	}
+	for _, marker := range []string{"not supported", "not recognized", "unsupported", "invalid filter-spec"} {
+		if strings.Contains(lower, marker) {
+			return true
+		}
+	}
+	return false
 }
 
 func (m *Manager) failSync(parentCtx context.Context, repoID int64, syncCtx context.Context, err error) error {

@@ -1,10 +1,14 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"os"
@@ -17,8 +21,11 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/sync/singleflight"
+
 	"github.com/krl76/GitCheckCommits/internal/analytics"
 	"github.com/krl76/GitCheckCommits/internal/exporter"
+	"github.com/krl76/GitCheckCommits/internal/filter"
 	"github.com/krl76/GitCheckCommits/internal/gitexec"
 	"github.com/krl76/GitCheckCommits/internal/github"
 	"github.com/krl76/GitCheckCommits/internal/gitlab"
@@ -59,22 +66,26 @@ type AppSettings struct {
 }
 
 type App struct {
-	ctx              context.Context
-	store            *store.Store
-	runner           *gitexec.Runner
-	tokens           keyring.TokenStore
-	repoMgr          *repo.Manager
-	analytics        *analytics.Engine
-	githubClient     *github.Client
-	gitlabClient     *gitlab.Client
-	deviceFlowMu     sync.Mutex
-	deviceFlowCancel context.CancelFunc
-	deviceFlowSeq    uint64
-	imageCacheMu     sync.Mutex
-	imageCache       map[string]string
-	openDialog       func() (string, error)
-	saveDialog       func(defaultName, pattern string) (string, error)
-	emitEvent        func(name string, data any)
+	ctx               context.Context
+	store             *store.Store
+	runner            *gitexec.Runner
+	tokens            keyring.TokenStore
+	repoMgr           *repo.Manager
+	analytics         *analytics.Engine
+	githubClient      *github.Client
+	gitlabClient      *gitlab.Client
+	deviceFlowMu      sync.Mutex
+	deviceFlowCancel  context.CancelFunc
+	deviceFlowSeq     uint64
+	teamInsightsGroup singleflight.Group
+	imageCacheMu      sync.Mutex
+	imageCache        map[string]string
+	imageCacheOrder   []string
+	imageHTTPClient   *http.Client
+	imageLookupIP     func(ctx context.Context, host string) ([]net.IPAddr, error)
+	openDialog        func() (string, error)
+	saveDialog        func(defaultName, pattern string) (string, error)
+	emitEvent         func(name string, data any)
 }
 
 func NewApp() *App {
@@ -98,6 +109,21 @@ func newAppWithDeps(st *store.Store, runner *gitexec.Runner, tokens keyring.Toke
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	installPath := ""
+	if exe, exeErr := os.Executable(); exeErr == nil {
+		installPath = updater.InstalledPath(exe)
+		if rolledBack, err := updater.HandleUpdateStartup(installPath); err == nil && rolledBack {
+			if runtime.GOOS == "darwin" {
+				_ = exec.Command("open", "-n", installPath).Start()
+			} else {
+				_ = exec.Command(exe).Start()
+			}
+			if ctx != nil {
+				wailsruntime.Quit(ctx)
+			}
+			return
+		}
+	}
 	go updater.CleanupOldWindowsBinary()
 	cfgDir, err := os.UserConfigDir()
 	if err != nil {
@@ -137,6 +163,9 @@ func (a *App) startup(ctx context.Context) {
 		}
 	})
 	a.repoMgr.BackfillMissingOwners(ctx)
+	if installPath != "" {
+		_ = updater.ConfirmUpdateStartup(installPath)
+	}
 }
 
 func (a *App) shutdown(ctx context.Context) {
@@ -199,22 +228,18 @@ func (a *App) SyncRepo(repoID int64) error {
 
 func (a *App) SyncRepos(repoIDs []int64) error {
 	var wg sync.WaitGroup
-	errCh := make(chan error, len(repoIDs))
-	for _, id := range repoIDs {
+	errs := make([]error, len(repoIDs))
+	for i, id := range repoIDs {
 		wg.Add(1)
-		go func(rid int64) {
+		go func(idx int, rid int64) {
 			defer wg.Done()
 			if err := a.repoMgr.Sync(a.ctx, rid); err != nil {
-				errCh <- err
+				errs[idx] = fmt.Errorf("repo %d: %w", rid, err)
 			}
-		}(id)
+		}(i, id)
 	}
 	wg.Wait()
-	close(errCh)
-	for err := range errCh {
-		return err
-	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func (a *App) CancelSync(repoID int64) {
@@ -452,9 +477,24 @@ func (a *App) FetchGitHubYearActivity(profileID int64, year int) (github.YearAct
 	}
 	token := a.getGitHubProfileToken(profileID)
 	if prof.Provider == "gitlab" {
-		return a.glClient().FetchContributionsForYear(a.ctx, prof.BaseURL, prof.Login, token, year)
+		payload, err := a.glClient().FetchContributionsForYear(a.ctx, prof.BaseURL, prof.Login, token, year)
+		if err != nil {
+			return github.YearActivityPayload{}, err
+		}
+		return stampActivityProfileID(payload, profileID), nil
 	}
-	return a.ghClient().FetchContributionsForYear(a.ctx, prof.Login, token, year)
+	payload, err := a.ghClient().FetchContributionsForYear(a.ctx, prof.Login, token, year)
+	if err != nil {
+		return github.YearActivityPayload{}, err
+	}
+	return stampActivityProfileID(payload, profileID), nil
+}
+
+func stampActivityProfileID(payload github.YearActivityPayload, profileID int64) github.YearActivityPayload {
+	for i := range payload.Activity {
+		payload.Activity[i].ProfileID = profileID
+	}
+	return payload
 }
 
 func (a *App) FetchGitHubRangeActivity(profileID int64, fromDate, toDate string) (github.YearActivityPayload, error) {
@@ -519,9 +559,13 @@ func (a *App) FetchGitHubRangeActivity(profileID int64, fromDate, toDate string)
 			}
 			return out.TopRepos[i].FullName < out.TopRepos[j].FullName
 		})
-		return out, nil
+		return stampActivityProfileID(out, profileID), nil
 	}
-	return a.ghClient().FetchContributionsForRange(a.ctx, prof.Login, token, fromDate, toDate)
+	payload, err := a.ghClient().FetchContributionsForRange(a.ctx, prof.Login, token, fromDate, toDate)
+	if err != nil {
+		return github.YearActivityPayload{}, err
+	}
+	return stampActivityProfileID(payload, profileID), nil
 }
 
 func (a *App) SetSelfGitHubProfile(profileID int64) error {
@@ -701,6 +745,20 @@ func (a *App) GetDashboard(q analytics.AnalyticsQuery) (analytics.DashboardRespo
 }
 
 func (a *App) GetTeamInsights(q analytics.AnalyticsQuery) (analytics.TeamInsights, error) {
+	key, err := json.Marshal(q)
+	if err != nil {
+		return a.getTeamInsights(q)
+	}
+	v, err, _ := a.teamInsightsGroup.Do(string(key), func() (any, error) {
+		return a.getTeamInsights(q)
+	})
+	if err != nil {
+		return analytics.TeamInsights{}, err
+	}
+	return v.(analytics.TeamInsights), nil
+}
+
+func (a *App) getTeamInsights(q analytics.AnalyticsQuery) (analytics.TeamInsights, error) {
 	commits, err := a.store.QueryCommitsWithFiles(a.ctx, q.RepoIDs, q.BranchMode, q.BranchName, q.ExcludeMerges, q.FromUnix, q.ToUnix)
 	if err != nil {
 		return analytics.TeamInsights{}, err
@@ -709,7 +767,15 @@ func (a *App) GetTeamInsights(q analytics.AnalyticsQuery) (analytics.TeamInsight
 	if err != nil {
 		return analytics.TeamInsights{}, err
 	}
-	return analytics.ComputeTeamInsights(commits, aliases), nil
+	var matcher *filter.Matcher
+	if q.NoiseFilterEnabled {
+		rules, err := a.store.ListNoiseRules(a.ctx)
+		if err != nil {
+			return analytics.TeamInsights{}, err
+		}
+		matcher = filter.NewMatcher(rules)
+	}
+	return analytics.ComputeTeamInsights(commits, aliases, matcher, q.HideNoiseOnlyCommits), nil
 }
 
 func (a *App) GetContributorDetail(q analytics.ContributorDetailQuery) (analytics.ContributorDetailResponse, error) {
@@ -993,12 +1059,18 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 		if err := updater.ApplyWindowsUpdate(currentExe, tmpPath); err != nil {
 			return fail(err)
 		}
+		installPath := updater.InstalledPath(currentExe)
+		if err := updater.BeginUpdateTrial(installPath); err != nil {
+			_ = updater.RollbackUpdate(installPath)
+			return fail(err)
+		}
 		emitProgress(updater.UpdateProgress{
 			Stage:   "done",
 			Percent: 100,
 			Message: "Restarting...",
 		})
 		if err := exec.Command(currentExe).Start(); err != nil {
+			_ = updater.RollbackUpdate(installPath)
 			return fail(fmt.Errorf("failed to relaunch updated application: %w", err))
 		}
 		if a.ctx != nil {
@@ -1011,12 +1083,18 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 		if err != nil {
 			return fail(err)
 		}
+		installPath := updater.InstalledPath(appPath)
+		if err := updater.BeginUpdateTrial(installPath); err != nil {
+			_ = updater.RollbackUpdate(installPath)
+			return fail(err)
+		}
 		emitProgress(updater.UpdateProgress{
 			Stage:   "done",
 			Percent: 100,
 			Message: "Restarting...",
 		})
 		if err := exec.Command("open", "-n", appPath).Start(); err != nil {
+			_ = updater.RollbackUpdate(installPath)
 			return fail(fmt.Errorf("failed to relaunch updated application: %w", err))
 		}
 		if a.ctx != nil {
@@ -1028,12 +1106,18 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 		if err := updater.ApplyLinuxUpdate(currentExe, tmpPath, tmpDir); err != nil {
 			return fail(err)
 		}
+		installPath := updater.InstalledPath(currentExe)
+		if err := updater.BeginUpdateTrial(installPath); err != nil {
+			_ = updater.RollbackUpdate(installPath)
+			return fail(err)
+		}
 		emitProgress(updater.UpdateProgress{
 			Stage:   "done",
 			Percent: 100,
 			Message: "Restarting...",
 		})
 		if err := exec.Command(currentExe).Start(); err != nil {
+			_ = updater.RollbackUpdate(installPath)
 			return fail(fmt.Errorf("failed to relaunch updated application: %w", err))
 		}
 		if a.ctx != nil {
@@ -1049,42 +1133,36 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 }
 
 func (a *App) ExportCSV(q analytics.AnalyticsQuery, mode string) (string, error) {
+	if len(q.RepoIDs) == 0 {
+		return "", fmt.Errorf("no repositories selected for export")
+	}
 	defaultName := "contributors-summary.csv"
 	if mode == "commits" {
 		defaultName = "contributors-commits.csv"
+	}
+	var buf bytes.Buffer
+	if mode == "commits" {
+		all, err := a.analytics.ListCommitDetails(a.ctx, q)
+		if err != nil {
+			return "", err
+		}
+		if err := exporter.WriteCommitsCSV(&buf, all); err != nil {
+			return "", err
+		}
+	} else {
+		dash, err := a.analytics.GetDashboard(a.ctx, q)
+		if err != nil {
+			return "", err
+		}
+		if err := exporter.WriteSummaryCSV(&buf, dash); err != nil {
+			return "", err
+		}
 	}
 	outPath, err := a.saveDialog(defaultName, "*.csv")
 	if err != nil || outPath == "" {
 		return "", err
 	}
-	f, err := os.Create(outPath)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	dash, err := a.analytics.GetDashboard(a.ctx, q)
-	if err != nil {
-		return "", err
-	}
-	if mode == "commits" {
-		var all []analytics.CommitDetail
-		for _, c := range dash.Contributors {
-			det, err := a.analytics.GetContributorDetail(a.ctx, analytics.ContributorDetailQuery{
-				AnalyticsQuery: q,
-				AuthorKey:      c.Key,
-			})
-			if err != nil {
-				return "", err
-			}
-			all = append(all, det.Commits...)
-		}
-		if err := exporter.WriteCommitsCSV(f, all); err != nil {
-			return "", err
-		}
-		return outPath, nil
-	}
-	if err := exporter.WriteSummaryCSV(f, dash); err != nil {
+	if err := os.WriteFile(outPath, buf.Bytes(), 0o644); err != nil {
 		return "", err
 	}
 	return outPath, nil
@@ -1115,23 +1193,204 @@ const (
 	maxImageCacheEntries = 64
 )
 
+var imageHostAllowlist = map[string]struct{}{
+	"github.com":                    {},
+	"avatars.githubusercontent.com": {},
+	"www.gravatar.com":              {},
+}
+
+func parseAllowedImageURL(raw string) (*url.URL, error) {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return nil, fmt.Errorf("invalid image URL: only http and https URLs are allowed")
+	}
+	if parsed.User != nil {
+		return nil, fmt.Errorf("invalid image URL: credentials are not allowed")
+	}
+	host := strings.ToLower(strings.TrimSuffix(parsed.Hostname(), "."))
+	if _, ok := imageHostAllowlist[host]; !ok {
+		return nil, fmt.Errorf("image host is not allowed: %s", host)
+	}
+	if p := parsed.Port(); p != "" && !((parsed.Scheme == "https" && p == "443") || (parsed.Scheme == "http" && p == "80")) {
+		return nil, fmt.Errorf("image URL port is not allowed: %s", p)
+	}
+	return parsed, nil
+}
+
+func isBlockedImageIP(ip net.IP) bool {
+	if ip == nil {
+		return true
+	}
+	if ip.IsLoopback() || ip.IsPrivate() || ip.IsUnspecified() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsMulticast() {
+		return true
+	}
+	if ip4 := ip.To4(); ip4 != nil && ip4[0] == 100 && ip4[1] >= 64 && ip4[1] <= 127 {
+		return true
+	}
+	return false
+}
+
+func (a *App) lookupImageIPs(ctx context.Context, host string) ([]net.IPAddr, error) {
+	if a.imageLookupIP != nil {
+		return a.imageLookupIP(ctx, host)
+	}
+	return net.DefaultResolver.LookupIPAddr(ctx, host)
+}
+
+func (a *App) validateImageHost(ctx context.Context, host string) error {
+	ips, err := a.lookupImageIPs(ctx, host)
+	if err != nil {
+		return fmt.Errorf("failed to resolve image host %s: %w", host, err)
+	}
+	if len(ips) == 0 {
+		return fmt.Errorf("image host %s resolved to no addresses", host)
+	}
+	for _, item := range ips {
+		if isBlockedImageIP(item.IP) {
+			return fmt.Errorf("image host %s resolves to a blocked address", host)
+		}
+	}
+	return nil
+}
+
+func validateImageURLWithLookup(ctx context.Context, rawURL string, lookup imageIPLookup) (*url.URL, error) {
+	parsed, err := parseAllowedImageURL(rawURL)
+	if err != nil {
+		return nil, err
+	}
+	ips, err := lookup(ctx, strings.ToLower(strings.TrimSuffix(parsed.Hostname(), ".")))
+	if err != nil {
+		return nil, fmt.Errorf("failed to resolve image host: %w", err)
+	}
+	if len(ips) == 0 {
+		return nil, fmt.Errorf("image host resolved to no addresses")
+	}
+	for _, item := range ips {
+		if isBlockedImageIP(item.IP) {
+			return nil, fmt.Errorf("image host resolves to a blocked address")
+		}
+	}
+	return parsed, nil
+}
+
+type imageIPLookup func(ctx context.Context, host string) ([]net.IPAddr, error)
+
+func (a *App) imageClient() *http.Client {
+	lookup := imageIPLookup(func(ctx context.Context, host string) ([]net.IPAddr, error) {
+		return a.lookupImageIPs(ctx, host)
+	})
+	checkRedirect := func(req *http.Request, via []*http.Request) error {
+		if len(via) >= 5 {
+			return fmt.Errorf("too many image redirects")
+		}
+		_, err := validateImageURLWithLookup(req.Context(), req.URL.String(), lookup)
+		return err
+	}
+	if a.imageHTTPClient != nil {
+		client := *a.imageHTTPClient
+		prev := client.CheckRedirect
+		client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+			if err := checkRedirect(req, via); err != nil {
+				return err
+			}
+			if prev != nil {
+				return prev(req, via)
+			}
+			return nil
+		}
+		if client.Timeout == 0 {
+			client.Timeout = 10 * time.Second
+		}
+		return &client
+	}
+	dialer := &net.Dialer{Timeout: 5 * time.Second}
+	transport := &http.Transport{
+		Proxy:               nil,
+		TLSHandshakeTimeout: 10 * time.Second,
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			host, port, err := net.SplitHostPort(addr)
+			if err != nil {
+				return nil, err
+			}
+			ips, err := lookup(ctx, host)
+			if err != nil {
+				return nil, err
+			}
+			var lastErr error
+			for _, item := range ips {
+				if isBlockedImageIP(item.IP) {
+					continue
+				}
+				conn, err := dialer.DialContext(ctx, network, net.JoinHostPort(item.IP.String(), port))
+				if err == nil {
+					return conn, nil
+				}
+				lastErr = err
+			}
+			if lastErr != nil {
+				return nil, lastErr
+			}
+			return nil, fmt.Errorf("no allowed address for image host %s", host)
+		},
+	}
+	return &http.Client{Timeout: 10 * time.Second, Transport: transport, CheckRedirect: checkRedirect}
+}
+
+func (a *App) imageCacheGet(key string) (string, bool) {
+	a.imageCacheMu.Lock()
+	defer a.imageCacheMu.Unlock()
+	cached, ok := a.imageCache[key]
+	if !ok {
+		return "", false
+	}
+	for i, k := range a.imageCacheOrder {
+		if k == key {
+			a.imageCacheOrder = append(a.imageCacheOrder[:i], a.imageCacheOrder[i+1:]...)
+			break
+		}
+	}
+	a.imageCacheOrder = append(a.imageCacheOrder, key)
+	return cached, true
+}
+
+func (a *App) imageCachePut(key, value string) {
+	a.imageCacheMu.Lock()
+	defer a.imageCacheMu.Unlock()
+	if a.imageCache == nil {
+		a.imageCache = make(map[string]string)
+	}
+	if _, exists := a.imageCache[key]; exists {
+		for i, k := range a.imageCacheOrder {
+			if k == key {
+				a.imageCacheOrder = append(a.imageCacheOrder[:i], a.imageCacheOrder[i+1:]...)
+				break
+			}
+		}
+	} else if len(a.imageCache) >= maxImageCacheEntries && len(a.imageCacheOrder) > 0 {
+		oldest := a.imageCacheOrder[0]
+		a.imageCacheOrder = a.imageCacheOrder[1:]
+		delete(a.imageCache, oldest)
+	}
+	a.imageCache[key] = value
+	a.imageCacheOrder = append(a.imageCacheOrder, key)
+}
+
 func (a *App) FetchImageDataURL(imageURL string) (string, error) {
 	rawURL := strings.TrimSpace(imageURL)
-	parsed, err := url.Parse(rawURL)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Host == "" {
-		return "", fmt.Errorf("invalid image URL: only http and https URLs are allowed")
+	parsed, err := parseAllowedImageURL(rawURL)
+	if err != nil {
+		return "", err
 	}
-
-	a.imageCacheMu.Lock()
-	if cached, ok := a.imageCache[rawURL]; ok {
-		a.imageCacheMu.Unlock()
+	if cached, ok := a.imageCacheGet(rawURL); ok {
 		return cached, nil
 	}
-	a.imageCacheMu.Unlock()
 
 	ctx := a.ctx
 	if ctx == nil {
 		ctx = context.Background()
+	}
+	if err := a.validateImageHost(ctx, strings.ToLower(strings.TrimSuffix(parsed.Hostname(), "."))); err != nil {
+		return "", err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, rawURL, nil)
 	if err != nil {
@@ -1139,7 +1398,7 @@ func (a *App) FetchImageDataURL(imageURL string) (string, error) {
 	}
 	req.Header.Set("User-Agent", "GitCheckCommits")
 
-	client := http.Client{Timeout: 10 * time.Second}
+	client := a.imageClient()
 	resp, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("failed to fetch image: %w", err)
@@ -1179,18 +1438,7 @@ func (a *App) FetchImageDataURL(imageURL string) (string, error) {
 
 	dataURL := "data:" + mimeType + ";base64," + base64.StdEncoding.EncodeToString(data)
 
-	a.imageCacheMu.Lock()
-	if a.imageCache == nil {
-		a.imageCache = make(map[string]string)
-	}
-	if len(a.imageCache) >= maxImageCacheEntries {
-		for k := range a.imageCache {
-			delete(a.imageCache, k)
-			break
-		}
-	}
-	a.imageCache[rawURL] = dataURL
-	a.imageCacheMu.Unlock()
+	a.imageCachePut(rawURL, dataURL)
 
 	return dataURL, nil
 }

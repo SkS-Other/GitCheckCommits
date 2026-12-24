@@ -4,12 +4,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/krl76/GitCheckCommits/internal/filter"
 	"github.com/krl76/GitCheckCommits/internal/store"
 )
 
 func TestComputeTeamInsights(t *testing.T) {
 	t.Run("empty input", func(t *testing.T) {
-		got := ComputeTeamInsights(nil, nil)
+		got := ComputeTeamInsights(nil, nil, nil, false)
 		if got.TotalCommits != 0 || got.Chronotype != "balanced" {
 			t.Fatalf("unexpected empty insights: %+v", got)
 		}
@@ -74,7 +75,7 @@ func TestComputeTeamInsights(t *testing.T) {
 		},
 	}
 
-	got := ComputeTeamInsights(commits, aliases)
+	got := ComputeTeamInsights(commits, aliases, nil, false)
 
 	if got.TotalCommits != 4 {
 		t.Fatalf("TotalCommits = %d, want 4", got.TotalCommits)
@@ -134,13 +135,53 @@ func TestComputeTeamInsights(t *testing.T) {
 		t.Fatalf("expected root directory '/' owned by Alice Canonical, got %+v", got.Ownership)
 	}
 
+	noisy := []store.NoiseRule{{Pattern: "docs/**", Enabled: true}}
+	matcher := filter.NewMatcher(noisy)
+	commitsWithNested := append([]store.CommitRecord{}, commits...)
+	commitsWithNested = append(commitsWithNested, store.CommitRecord{
+		SHA: "c5", AuthorName: "Bob", AuthorEmail: "bob@example.com", AuthoredAt: monNight,
+		Files: []store.CommitFileRecord{{FilePath: "docs/guide.md", Additions: 999, Deletions: 999}},
+	})
+	filtered := ComputeTeamInsights(commitsWithNested, aliases, matcher, true)
+	if filtered.TotalCommits != 4 {
+		t.Fatalf("TotalCommits with noise = %d, want 4", filtered.TotalCommits)
+	}
+	if filtered.TotalLines != 290 {
+		t.Fatalf("TotalLines with noise = %d, want 290", filtered.TotalLines)
+	}
+
 	// Lark chronotype check
 	larkCommits := []store.CommitRecord{
 		{SHA: "l1", AuthorName: "Early", AuthoredAt: time.Date(2024, 1, 1, 7, 0, 0, 0, time.UTC).Unix()},
 		{SHA: "l2", AuthorName: "Early", AuthoredAt: time.Date(2024, 1, 2, 8, 0, 0, 0, time.UTC).Unix()},
 	}
-	lark := ComputeTeamInsights(larkCommits, nil)
+	lark := ComputeTeamInsights(larkCommits, nil, nil, false)
 	if lark.Chronotype != "lark" {
 		t.Fatalf("expected lark chronotype, got %q", lark.Chronotype)
+	}
+}
+
+func TestComputeTeamInsightsKeepsSameNameDifferentEmailsSeparate(t *testing.T) {
+	ts := time.Date(2024, 1, 1, 10, 0, 0, 0, time.UTC).Unix()
+	commits := []store.CommitRecord{
+		{
+			SHA: "a", AuthorName: "Bob", AuthorEmail: "bob@one.example", AuthoredAt: ts,
+			Files: []store.CommitFileRecord{{FilePath: "internal/a.go", Additions: 1}},
+		},
+		{
+			SHA: "b", AuthorName: "Bob", AuthorEmail: "bob@two.example", AuthoredAt: ts,
+			Files: []store.CommitFileRecord{{FilePath: "internal/b.go", Additions: 1}},
+		},
+		{
+			SHA: "c", AuthorName: "Bob", AuthorEmail: "bob@three.example", AuthoredAt: ts,
+			Files: []store.CommitFileRecord{{FilePath: "internal/c.go", Additions: 1}},
+		},
+	}
+	got := ComputeTeamInsights(commits, nil, nil, false)
+	if len(got.Ownership) != 1 {
+		t.Fatalf("len(Ownership) = %d, want 1", len(got.Ownership))
+	}
+	if got.Ownership[0].BusFactor != 2 || got.Ownership[0].SharePct != 33.3 {
+		t.Fatalf("same-name authors merged: %+v", got.Ownership[0])
 	}
 }

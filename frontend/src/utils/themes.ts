@@ -187,19 +187,22 @@ export function parseCustomTheme(raw?: string): CustomThemeColors {
   }
 }
 
+function resolveTheme(themeId: string, customThemeRaw?: string): { colors: CustomThemeColors; colorScheme: "dark" | "light" } {
+  if (themeId === "custom") {
+    const colors = parseCustomTheme(customThemeRaw);
+    return { colors, colorScheme: relativeLuminance(colors.bgCanvas) > 0.5 ? "light" : "dark" };
+  }
+  const preset = THEME_PRESETS.find((p) => p.id === themeId) ?? THEME_PRESETS[0];
+  return { colors: preset.colors, colorScheme: preset.colorScheme };
+}
+
+export function isDarkTheme(themeId: string, customThemeRaw?: string): boolean {
+  return resolveTheme(themeId, customThemeRaw).colorScheme === "dark";
+}
+
 export function applyThemeToDocument(themeId: string, customThemeRaw?: string): void {
   const root = document.documentElement;
-  let colors: CustomThemeColors;
-  let colorScheme: "dark" | "light";
-
-  if (themeId === "custom") {
-    colors = parseCustomTheme(customThemeRaw);
-    colorScheme = relativeLuminance(colors.bgCanvas) > 0.5 ? "light" : "dark";
-  } else {
-    const preset = THEME_PRESETS.find((p) => p.id === themeId) ?? THEME_PRESETS[0];
-    colors = preset.colors;
-    colorScheme = preset.colorScheme;
-  }
+  const { colors, colorScheme } = resolveTheme(themeId, customThemeRaw);
 
   root.classList.remove("dark", "light");
   root.classList.add(colorScheme);

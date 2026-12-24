@@ -428,6 +428,7 @@ const en = {
   presetLastYear: "Last year",
   commitsInRepos: "Repositories for",
   clearLabel: "Clear",
+  mergeStatsHint: "Merge commit: line additions/deletions are not calculated for merge commits.",
 };
 
 export type TranslationKey = keyof typeof en;
@@ -850,6 +851,7 @@ const ru: Record<TranslationKey, string> = {
   presetLastYear: "Прошлый год",
   commitsInRepos: "Репозитории для",
   clearLabel: "Сбросить",
+  mergeStatsHint: "Merge-коммит: добавления и удаления строк для merge-коммитов не рассчитываются.",
 };
 
 const es: Record<TranslationKey, string> = {
@@ -1270,6 +1272,7 @@ const es: Record<TranslationKey, string> = {
   presetLastYear: "Año pasado",
   commitsInRepos: "Repositorios de",
   clearLabel: "Limpiar",
+  mergeStatsHint: "Commit de merge: las líneas añadidas/eliminadas no se calculan para commits de merge.",
 };
 
 const zh: Record<TranslationKey, string> = {
@@ -1690,6 +1693,7 @@ const zh: Record<TranslationKey, string> = {
   presetLastYear: "去年",
   commitsInRepos: "对应仓库",
   clearLabel: "清除",
+  mergeStatsHint: "合并提交：不会计算合并提交的新增/删除行数。",
 };
 
 const TRANSLATIONS: Record<Language, Record<TranslationKey, string>> = {

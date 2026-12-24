@@ -1,15 +1,19 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/csv"
 	"encoding/json"
+	"fmt"
+	"io"
+	"net"
 	"net/http"
-	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/krl76/GitCheckCommits/internal/analytics"
@@ -172,6 +176,49 @@ func TestAppExportCSVAndJSON(t *testing.T) {
 	}
 	if parsed["exportedAt"] == nil || parsed["query"] == nil || parsed["dashboard"] == nil {
 		t.Fatalf("missing top-level JSON fields: %+v", parsed)
+	}
+}
+
+func TestSyncReposReturnsAllErrors(t *testing.T) {
+	st, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	app := newAppWithDeps(st, gitexec.NewRunner(""), keyring.NewMemoryStore(), t.TempDir())
+	app.ctx = context.Background()
+	err = app.SyncRepos([]int64{999, 998})
+	if err == nil {
+		t.Fatal("expected errors for missing repositories")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "repo 999") || !strings.Contains(msg, "repo 998") {
+		t.Fatalf("expected both repo errors, got %q", msg)
+	}
+}
+
+func TestExportCSVRejectsEmptyQueryWithoutCreatingFile(t *testing.T) {
+	st, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	app := newAppWithDeps(st, gitexec.NewRunner(""), keyring.NewMemoryStore(), t.TempDir())
+	app.ctx = context.Background()
+	outPath := filepath.Join(t.TempDir(), "should-not-exist.csv")
+	dialogCalled := false
+	app.saveDialog = func(defaultName, pattern string) (string, error) {
+		dialogCalled = true
+		return outPath, nil
+	}
+	if _, err := app.ExportCSV(analytics.AnalyticsQuery{}, "summary"); err == nil {
+		t.Fatal("expected validation error for empty repo selection")
+	}
+	if dialogCalled {
+		t.Fatal("save dialog should not open before query validation")
+	}
+	if _, err := os.Stat(outPath); !os.IsNotExist(err) {
+		t.Fatalf("file must not be created on validation failure, stat err=%v", err)
 	}
 }
 
@@ -340,35 +387,68 @@ func TestAppSettings(t *testing.T) {
 	}
 }
 
-func TestFetchImageDataURL(t *testing.T) {
-	pngBytes := []byte{
+type roundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+func imageTestResponse(req *http.Request, status int, contentType string, body []byte) *http.Response {
+	header := make(http.Header)
+	if contentType != "" {
+		header.Set("Content-Type", contentType)
+	}
+	return &http.Response{
+		StatusCode: status,
+		Header:     header,
+		Body:       io.NopCloser(bytes.NewReader(body)),
+		Request:    req,
+	}
+}
+
+func testImagePNG() []byte {
+	return []byte{
 		0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
 		0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
 	}
-	var hits int
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		switch r.URL.Path {
-		case "/avatar.png":
-			hits++
-			if got := r.Header.Get("User-Agent"); got != "GitCheckCommits" {
-				t.Errorf("User-Agent = %q, want GitCheckCommits", got)
-			}
-			w.Header().Set("Content-Type", "image/png; charset=binary")
-			_, _ = w.Write(pngBytes)
-		case "/not-image":
-			w.Header().Set("Content-Type", "text/plain")
-			_, _ = w.Write([]byte("hello"))
-		default:
-			http.NotFound(w, r)
-		}
-	}))
-	defer srv.Close()
+}
 
+func publicTestLookup(context.Context, string) ([]net.IPAddr, error) {
+	return []net.IPAddr{{IP: net.ParseIP("140.82.112.3")}}, nil
+}
+
+func TestFetchImageDataURL(t *testing.T) {
+	pngBytes := testImagePNG()
+	var mu sync.Mutex
+	var hits int
 	app := NewApp()
 	app.ctx = context.Background()
+	app.imageLookupIP = publicTestLookup
+	app.imageHTTPClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		if req.URL.Hostname() != "avatars.githubusercontent.com" {
+			t.Errorf("unexpected host %q", req.URL.Hostname())
+		}
+		switch req.URL.Path {
+		case "/avatar.png":
+			mu.Lock()
+			hits++
+			mu.Unlock()
+			if got := req.Header.Get("User-Agent"); got != "GitCheckCommits" {
+				t.Errorf("User-Agent = %q, want GitCheckCommits", got)
+			}
+			return imageTestResponse(req, http.StatusOK, "image/png; charset=binary", pngBytes), nil
+		case "/not-image":
+			return imageTestResponse(req, http.StatusOK, "text/plain", []byte("hello")), nil
+		case "/redirect":
+			resp := imageTestResponse(req, http.StatusFound, "", nil)
+			resp.Header.Set("Location", "http://127.0.0.1/secret")
+			return resp, nil
+		default:
+			return imageTestResponse(req, http.StatusNotFound, "text/plain", nil), nil
+		}
+	})}
 
+	avatarURL := "https://avatars.githubusercontent.com/avatar.png"
 	want := "data:image/png;base64," + base64.StdEncoding.EncodeToString(pngBytes)
-	got1, err := app.FetchImageDataURL(srv.URL + "/avatar.png")
+	got1, err := app.FetchImageDataURL(avatarURL)
 	if err != nil {
 		t.Fatalf("FetchImageDataURL first call failed: %v", err)
 	}
@@ -379,24 +459,78 @@ func TestFetchImageDataURL(t *testing.T) {
 		t.Fatalf("expected 1 server hit, got %d", hits)
 	}
 
-	got2, err := app.FetchImageDataURL(srv.URL + "/avatar.png")
+	got2, err := app.FetchImageDataURL(avatarURL)
 	if err != nil {
 		t.Fatalf("FetchImageDataURL cached call failed: %v", err)
 	}
-	if got2 != want {
-		t.Fatalf("FetchImageDataURL cached = %q, want %q", got2, want)
-	}
-	if hits != 1 {
-		t.Fatalf("expected cached call not to hit server, got %d hits", hits)
+	if got2 != want || hits != 1 {
+		t.Fatalf("cached call mismatch: got=%q hits=%d", got2, hits)
 	}
 
-	if _, err := app.FetchImageDataURL(srv.URL + "/not-image"); err == nil {
+	if _, err := app.FetchImageDataURL("https://avatars.githubusercontent.com/not-image"); err == nil {
 		t.Fatalf("expected error for non-image content type")
 	}
+	if _, err := app.FetchImageDataURL("https://avatars.githubusercontent.com/redirect"); err == nil {
+		t.Fatalf("expected redirect to private IP to be rejected")
+	}
 
-	for _, bad := range []string{"", "file:///etc/passwd", "data:image/png;base64,AAAA", "ftp://example.com/a.png"} {
+	for _, bad := range []string{
+		"", "file:///etc/passwd", "data:image/png;base64,AAAA", "ftp://example.com/a.png",
+		"https://example.com/avatar.png", "https://avatars.githubusercontent.com:8443/avatar.png",
+		"https://user:pass@avatars.githubusercontent.com/avatar.png",
+	} {
 		if _, err := app.FetchImageDataURL(bad); err == nil {
-			t.Fatalf("expected error for non-http URL %q", bad)
+			t.Fatalf("expected error for invalid URL %q", bad)
 		}
+	}
+
+	blocked := NewApp()
+	blocked.ctx = context.Background()
+	blocked.imageLookupIP = func(context.Context, string) ([]net.IPAddr, error) {
+		return []net.IPAddr{{IP: net.ParseIP("127.0.0.1")}}, nil
+	}
+	if _, err := blocked.FetchImageDataURL(avatarURL); err == nil {
+		t.Fatal("expected private IP to be rejected")
+	}
+}
+
+func TestFetchImageDataURLLRUEviction(t *testing.T) {
+	pngBytes := testImagePNG()
+	var mu sync.Mutex
+	hits := make(map[string]int)
+	app := NewApp()
+	app.ctx = context.Background()
+	app.imageLookupIP = publicTestLookup
+	app.imageHTTPClient = &http.Client{Transport: roundTripFunc(func(req *http.Request) (*http.Response, error) {
+		mu.Lock()
+		hits[req.URL.Path]++
+		mu.Unlock()
+		return imageTestResponse(req, http.StatusOK, "image/png", pngBytes), nil
+	})}
+	urlFor := func(i int) string {
+		return fmt.Sprintf("https://avatars.githubusercontent.com/img-%d.png", i)
+	}
+	for i := 0; i < maxImageCacheEntries; i++ {
+		if _, err := app.FetchImageDataURL(urlFor(i)); err != nil {
+			t.Fatalf("fetch %d: %v", i, err)
+		}
+	}
+	if _, err := app.FetchImageDataURL(urlFor(0)); err != nil {
+		t.Fatalf("touch 0: %v", err)
+	}
+	if _, err := app.FetchImageDataURL(urlFor(maxImageCacheEntries)); err != nil {
+		t.Fatalf("fetch 64: %v", err)
+	}
+	if _, err := app.FetchImageDataURL(urlFor(0)); err != nil {
+		t.Fatalf("cached 0: %v", err)
+	}
+	if _, err := app.FetchImageDataURL(urlFor(1)); err != nil {
+		t.Fatalf("evicted 1: %v", err)
+	}
+	if got := hits["/img-0.png"]; got != 1 {
+		t.Fatalf("recently used entry was evicted, hits=%d", got)
+	}
+	if got := hits["/img-1.png"]; got != 2 {
+		t.Fatalf("expected least recently used entry to be evicted, hits=%d", got)
 	}
 }

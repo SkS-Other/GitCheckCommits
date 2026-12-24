@@ -3,6 +3,7 @@ import { Search } from "lucide-react";
 import { isCommitsOnlySelection, useAppStore } from "../../store/useAppStore";
 import { useT } from "../../i18n";
 import { formatCount } from "../../utils/format";
+import { isDarkTheme } from "../../utils/themes";
 import { ContributorCard } from "./ContributorCard";
 
 const PAGE_SIZE = 30;
@@ -77,7 +78,7 @@ export function ContributorGrid({ onOpenAliases }: { onOpenAliases: () => void }
               buckets={dashboard.windowBuckets}
               sharedMaxY={dashboard.sharedMaxY}
               metric={metric}
-              isDark={settings.theme === "dark"}
+              isDark={isDarkTheme(settings.theme, settings.customTheme)}
               avatarsOnline={settings.avatarsOnlineEnabled}
               multiRepo={selectedRepoIds.length > 1}
               commitsOnly={commitsOnly}

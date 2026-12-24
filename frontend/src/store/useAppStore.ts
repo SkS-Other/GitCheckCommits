@@ -127,6 +127,15 @@ export function isCommitsOnlySelection(repos: Repository[], selectedRepoIds: num
 let dashboardRequestId = 0;
 let branchesRequestId = 0;
 let deviceFlowSeq = 0;
+let searchDebounceTimer: ReturnType<typeof setTimeout> | null = null;
+const SEARCH_DEBOUNCE_MS = 200;
+
+function clearSearchDebounce() {
+  if (searchDebounceTimer !== null) {
+    clearTimeout(searchDebounceTimer);
+    searchDebounceTimer = null;
+  }
+}
 
 export const useAppStore = create<AppStoreState>((set, get) => {
   const fetchBranches = (repoIds: number[]) => {
@@ -301,6 +310,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
   },
 
   refreshDashboard: async () => {
+    clearSearchDebounce();
     const reqId = ++dashboardRequestId;
     const q = get().buildQuery();
     if (q.repoIds.length === 0) {
@@ -812,7 +822,11 @@ export const useAppStore = create<AppStoreState>((set, get) => {
 
   setSearchAuthor: (searchAuthor) => {
     set({ searchAuthor });
-    void get().refreshDashboard();
+    clearSearchDebounce();
+    searchDebounceTimer = setTimeout(() => {
+      searchDebounceTimer = null;
+      void get().refreshDashboard();
+    }, SEARCH_DEBOUNCE_MS);
   },
 
   setActiveAuthorKey: (activeAuthorKey) => set({ activeAuthorKey }),
