@@ -473,6 +473,77 @@ func (e *Engine) getContributorDetail(ctx context.Context, q ContributorDetailQu
 	}, nil
 }
 
+// ListCommitDetails returns all matching commits across selected repos in a single store pass.
+func (e *Engine) ListCommitDetails(ctx context.Context, q AnalyticsQuery) ([]CommitDetail, error) {
+	q = normalizeQuery(q)
+	commits, err := e.store.QueryCommitsWithFiles(ctx, q.RepoIDs, q.BranchMode, q.BranchName, q.ExcludeMerges, q.FromUnix, q.ToUnix)
+	if err != nil {
+		return nil, err
+	}
+	groups, err := e.store.ListAliasGroups(ctx)
+	if err != nil {
+		return nil, err
+	}
+	noiseRules, err := e.store.ListNoiseRules(ctx)
+	if err != nil {
+		return nil, err
+	}
+	resolver := identity.NewResolver(groups)
+	var matcher *filter.Matcher
+	if q.NoiseFilterEnabled {
+		matcher = filter.NewMatcher(noiseRules)
+	}
+	searchLower := strings.ToLower(strings.TrimSpace(q.SearchAuthor))
+	details := make([]CommitDetail, 0, len(commits))
+	for _, c := range commits {
+		emailNorm := strings.ToLower(strings.TrimSpace(c.AuthorEmailNorm))
+		if emailNorm == "" {
+			emailNorm = strings.ToLower(strings.TrimSpace(c.AuthorEmail))
+		}
+		author := resolver.Resolve(emailNorm, c.AuthorName)
+		if searchLower != "" &&
+			!strings.Contains(strings.ToLower(author.DisplayName), searchLower) &&
+			!strings.Contains(strings.ToLower(author.PrimaryEmail), searchLower) {
+			continue
+		}
+		add, del, _, _, _, skip := evaluateCommitFiles(c.Files, matcher, q.HideNoiseOnlyCommits)
+		if skip {
+			continue
+		}
+		fDetails := make([]CommitFileDetail, 0, len(c.Files))
+		for _, f := range c.Files {
+			fDetails = append(fDetails, CommitFileDetail{
+				FilePath:  f.FilePath,
+				Extension: f.Extension,
+				Additions: f.Additions,
+				Deletions: f.Deletions,
+				IsBinary:  f.IsBinary,
+				IsNoisy:   matcher != nil && matcher.IsNoisy(f.FilePath),
+			})
+		}
+		short := c.SHA
+		if len(short) > 7 {
+			short = short[:7]
+		}
+		details = append(details, CommitDetail{
+			RepoID:     c.RepoID,
+			RepoName:   c.RepoName,
+			SHA:        c.SHA,
+			ShortSHA:   short,
+			AuthoredAt: c.AuthoredAt,
+			Subject:    c.Subject,
+			IsMerge:    c.IsMerge,
+			Additions:  add,
+			Deletions:  del,
+			Files:      fDetails,
+		})
+	}
+	for i, j := 0, len(details)-1; i < j; i, j = i+1, j-1 {
+		details[i], details[j] = details[j], details[i]
+	}
+	return details, nil
+}
+
 func evaluateCommitFiles(files []store.CommitFileRecord, matcher *filter.Matcher, hideNoiseOnly bool) (add, del, exFiles, exAdd, exDel int, skip bool) {
 	if len(files) == 0 {
 		return 0, 0, 0, 0, 0, false
