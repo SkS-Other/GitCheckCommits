@@ -41,9 +41,9 @@ type failingSetTokenStore struct {
 	err error
 }
 
-func (f failingSetTokenStore) Set(int64, string) error    { return f.err }
-func (f failingSetTokenStore) Get(int64) (string, error)  { return "", keyring.ErrNotFound }
-func (f failingSetTokenStore) Delete(int64) error         { return nil }
+func (f failingSetTokenStore) Set(int64, string) error   { return f.err }
+func (f failingSetTokenStore) Get(int64) (string, error) { return "", keyring.ErrNotFound }
+func (f failingSetTokenStore) Delete(int64) error        { return nil }
 
 func TestLocalRepoSyncIncrementalAndForcePush(t *testing.T) {
 	ctx := context.Background()
@@ -655,6 +655,40 @@ func TestProbeRemoteSuccessAndFailure(t *testing.T) {
 	}
 }
 
+func TestRemoteCommitsOnlyFallsBackWhenFilterIgnored(t *testing.T) {
+	ctx := context.Background()
+	mgr, st, runner := setupTestEnv(t)
+	originDir := t.TempDir()
+	mustGit := func(args ...string) {
+		t.Helper()
+		if _, err := runner.Run(ctx, originDir, "", args...); err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+	}
+	mustGit("init", "-b", "main")
+	mustGit("config", "user.name", "Bob")
+	mustGit("config", "user.email", "bob@example.com")
+	_ = os.WriteFile(filepath.Join(originDir, "a.txt"), []byte("one\ntwo\n"), 0o644)
+	mustGit("add", ".")
+	mustGit("commit", "-m", "full fallback")
+
+	fileURL := "file://" + filepath.ToSlash(originDir)
+	r, err := mgr.AddRemoteWithMode(ctx, fileURL, "commits-only-fallback", "", CloneModeCommitsOnly)
+	if err != nil {
+		t.Fatalf("AddRemoteWithMode failed: %v", err)
+	}
+	if err := mgr.Sync(ctx, r.ID); err != nil {
+		t.Fatalf("Sync failed: %v", err)
+	}
+	commits, err := st.QueryCommitsWithFiles(ctx, []int64{r.ID}, "default", "", true, nil, nil)
+	if err != nil || len(commits) != 1 {
+		t.Fatalf("expected 1 commit, got %d err=%v", len(commits), err)
+	}
+	if len(commits[0].Files) != 1 || commits[0].Files[0].FilePath != "a.txt" {
+		t.Fatalf("expected file stats when server ignores filter, got %+v", commits[0].Files)
+	}
+}
+
 func TestRemoteCommitsOnlyMode(t *testing.T) {
 	ctx := context.Background()
 	mgr, st, runner := setupTestEnv(t)
@@ -669,6 +703,7 @@ func TestRemoteCommitsOnlyMode(t *testing.T) {
 	mustGit("init", "-b", "main")
 	mustGit("config", "user.name", "Alice")
 	mustGit("config", "user.email", "alice@example.com")
+	mustGit("config", "uploadpack.allowFilter", "true")
 	_ = os.WriteFile(filepath.Join(originDir, "a.txt"), []byte("one\ntwo\n"), 0o644)
 	mustGit("add", ".")
 	mustGit("commit", "-m", "first commit")
