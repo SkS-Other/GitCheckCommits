@@ -175,6 +175,31 @@ func TestAppExportCSVAndJSON(t *testing.T) {
 	}
 }
 
+func TestExportCSVRejectsEmptyQueryWithoutCreatingFile(t *testing.T) {
+	st, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	app := newAppWithDeps(st, gitexec.NewRunner(""), keyring.NewMemoryStore(), t.TempDir())
+	app.ctx = context.Background()
+	outPath := filepath.Join(t.TempDir(), "should-not-exist.csv")
+	dialogCalled := false
+	app.saveDialog = func(defaultName, pattern string) (string, error) {
+		dialogCalled = true
+		return outPath, nil
+	}
+	if _, err := app.ExportCSV(analytics.AnalyticsQuery{}, "summary"); err == nil {
+		t.Fatal("expected validation error for empty repo selection")
+	}
+	if dialogCalled {
+		t.Fatal("save dialog should not open before query validation")
+	}
+	if _, err := os.Stat(outPath); !os.IsNotExist(err) {
+		t.Fatalf("file must not be created on validation failure, stat err=%v", err)
+	}
+}
+
 func TestAppAliasesAndMailmap(t *testing.T) {
 	st, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
 	if err != nil {

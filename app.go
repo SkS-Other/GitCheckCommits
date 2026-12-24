@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -1076,42 +1077,36 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 }
 
 func (a *App) ExportCSV(q analytics.AnalyticsQuery, mode string) (string, error) {
+	if len(q.RepoIDs) == 0 {
+		return "", fmt.Errorf("no repositories selected for export")
+	}
 	defaultName := "contributors-summary.csv"
 	if mode == "commits" {
 		defaultName = "contributors-commits.csv"
+	}
+	var buf bytes.Buffer
+	if mode == "commits" {
+		all, err := a.analytics.ListCommitDetails(a.ctx, q)
+		if err != nil {
+			return "", err
+		}
+		if err := exporter.WriteCommitsCSV(&buf, all); err != nil {
+			return "", err
+		}
+	} else {
+		dash, err := a.analytics.GetDashboard(a.ctx, q)
+		if err != nil {
+			return "", err
+		}
+		if err := exporter.WriteSummaryCSV(&buf, dash); err != nil {
+			return "", err
+		}
 	}
 	outPath, err := a.saveDialog(defaultName, "*.csv")
 	if err != nil || outPath == "" {
 		return "", err
 	}
-	f, err := os.Create(outPath)
-	if err != nil {
-		return "", err
-	}
-	defer f.Close()
-
-	dash, err := a.analytics.GetDashboard(a.ctx, q)
-	if err != nil {
-		return "", err
-	}
-	if mode == "commits" {
-		var all []analytics.CommitDetail
-		for _, c := range dash.Contributors {
-			det, err := a.analytics.GetContributorDetail(a.ctx, analytics.ContributorDetailQuery{
-				AnalyticsQuery: q,
-				AuthorKey:      c.Key,
-			})
-			if err != nil {
-				return "", err
-			}
-			all = append(all, det.Commits...)
-		}
-		if err := exporter.WriteCommitsCSV(f, all); err != nil {
-			return "", err
-		}
-		return outPath, nil
-	}
-	if err := exporter.WriteSummaryCSV(f, dash); err != nil {
+	if err := os.WriteFile(outPath, buf.Bytes(), 0o644); err != nil {
 		return "", err
 	}
 	return outPath, nil
