@@ -109,6 +109,21 @@ func newAppWithDeps(st *store.Store, runner *gitexec.Runner, tokens keyring.Toke
 
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
+	installPath := ""
+	if exe, exeErr := os.Executable(); exeErr == nil {
+		installPath = updater.InstalledPath(exe)
+		if rolledBack, err := updater.HandleUpdateStartup(installPath); err == nil && rolledBack {
+			if runtime.GOOS == "darwin" {
+				_ = exec.Command("open", "-n", installPath).Start()
+			} else {
+				_ = exec.Command(exe).Start()
+			}
+			if ctx != nil {
+				wailsruntime.Quit(ctx)
+			}
+			return
+		}
+	}
 	go updater.CleanupOldWindowsBinary()
 	cfgDir, err := os.UserConfigDir()
 	if err != nil {
@@ -148,6 +163,9 @@ func (a *App) startup(ctx context.Context) {
 		}
 	})
 	a.repoMgr.BackfillMissingOwners(ctx)
+	if installPath != "" {
+		_ = updater.ConfirmUpdateStartup(installPath)
+	}
 }
 
 func (a *App) shutdown(ctx context.Context) {
@@ -1022,12 +1040,18 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 		if err := updater.ApplyWindowsUpdate(currentExe, tmpPath); err != nil {
 			return fail(err)
 		}
+		installPath := updater.InstalledPath(currentExe)
+		if err := updater.BeginUpdateTrial(installPath); err != nil {
+			_ = updater.RollbackUpdate(installPath)
+			return fail(err)
+		}
 		emitProgress(updater.UpdateProgress{
 			Stage:   "done",
 			Percent: 100,
 			Message: "Restarting...",
 		})
 		if err := exec.Command(currentExe).Start(); err != nil {
+			_ = updater.RollbackUpdate(installPath)
 			return fail(fmt.Errorf("failed to relaunch updated application: %w", err))
 		}
 		if a.ctx != nil {
@@ -1040,12 +1064,18 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 		if err != nil {
 			return fail(err)
 		}
+		installPath := updater.InstalledPath(appPath)
+		if err := updater.BeginUpdateTrial(installPath); err != nil {
+			_ = updater.RollbackUpdate(installPath)
+			return fail(err)
+		}
 		emitProgress(updater.UpdateProgress{
 			Stage:   "done",
 			Percent: 100,
 			Message: "Restarting...",
 		})
 		if err := exec.Command("open", "-n", appPath).Start(); err != nil {
+			_ = updater.RollbackUpdate(installPath)
 			return fail(fmt.Errorf("failed to relaunch updated application: %w", err))
 		}
 		if a.ctx != nil {
@@ -1057,12 +1087,18 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 		if err := updater.ApplyLinuxUpdate(currentExe, tmpPath, tmpDir); err != nil {
 			return fail(err)
 		}
+		installPath := updater.InstalledPath(currentExe)
+		if err := updater.BeginUpdateTrial(installPath); err != nil {
+			_ = updater.RollbackUpdate(installPath)
+			return fail(err)
+		}
 		emitProgress(updater.UpdateProgress{
 			Stage:   "done",
 			Percent: 100,
 			Message: "Restarting...",
 		})
 		if err := exec.Command(currentExe).Start(); err != nil {
+			_ = updater.RollbackUpdate(installPath)
 			return fail(fmt.Errorf("failed to relaunch updated application: %w", err))
 		}
 		if a.ctx != nil {

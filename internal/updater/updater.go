@@ -768,20 +768,114 @@ func ApplyLinuxUpdate(currentExe, tarGzPath, tmpDir string) error {
 	return ApplyWindowsUpdate(currentExe, extractedPath)
 }
 
-// CleanupOldWindowsBinary removes a leftover .old executable, leftover .app.old
-// bundle directory (on macOS), and any staging directories left behind by a prior update.
+type updateTrial struct {
+	Attempt int `json:"attempt"`
+}
+
+func trialMarkerPath(installPath string) string {
+	return installPath + ".trial"
+}
+
+// InstalledPath resolves the path that owns update backups: the .app bundle on
+// macOS when available, otherwise the executable itself.
+func InstalledPath(exe string) string {
+	if appDir, err := findAppBundle(exe); err == nil {
+		return appDir
+	}
+	return filepath.Clean(exe)
+}
+
+// BeginUpdateTrial records a pending update before launching the new build.
+func BeginUpdateTrial(installPath string) error {
+	data, err := json.Marshal(updateTrial{Attempt: 0})
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(trialMarkerPath(installPath), data, 0o600); err != nil {
+		return fmt.Errorf("failed to write update trial marker: %w", err)
+	}
+	return nil
+}
+
+// RollbackUpdate restores the previous install from the .old backup and clears the trial marker.
+func RollbackUpdate(installPath string) error {
+	backupPath := installPath + ".old"
+	if _, err := os.Stat(backupPath); err != nil {
+		return fmt.Errorf("update backup not found: %w", err)
+	}
+	failedPath := installPath + ".failed"
+	_ = os.RemoveAll(failedPath)
+	if err := os.Rename(installPath, failedPath); err != nil {
+		return fmt.Errorf("failed to move failed update aside: %w", err)
+	}
+	if err := os.Rename(backupPath, installPath); err != nil {
+		_ = os.Rename(failedPath, installPath)
+		return fmt.Errorf("failed to restore previous version: %w", err)
+	}
+	_ = os.RemoveAll(failedPath)
+	_ = os.Remove(trialMarkerPath(installPath))
+	return nil
+}
+
+// HandleUpdateStartup returns rolledBack=true when the previous launch after an
+// update failed to reach confirmation and the backup was restored.
+func HandleUpdateStartup(installPath string) (rolledBack bool, err error) {
+	markerPath := trialMarkerPath(installPath)
+	data, err := os.ReadFile(markerPath)
+	if err != nil {
+		if os.IsNotExist(err) {
+			return false, nil
+		}
+		return false, err
+	}
+	var trial updateTrial
+	if err := json.Unmarshal(data, &trial); err != nil {
+		return false, fmt.Errorf("invalid update trial marker: %w", err)
+	}
+	if trial.Attempt >= 1 {
+		if err := RollbackUpdate(installPath); err != nil {
+			return false, err
+		}
+		return true, nil
+	}
+	trial.Attempt = 1
+	updated, err := json.Marshal(trial)
+	if err != nil {
+		return false, err
+	}
+	if err := os.WriteFile(markerPath, updated, 0o600); err != nil {
+		return false, fmt.Errorf("failed to update trial marker: %w", err)
+	}
+	return false, nil
+}
+
+// ConfirmUpdateStartup marks the updated build as healthy and removes backup files.
+func ConfirmUpdateStartup(installPath string) error {
+	if err := os.Remove(trialMarkerPath(installPath)); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	_ = os.RemoveAll(installPath + ".old")
+	_ = os.RemoveAll(installPath + ".failed")
+	return nil
+}
+
+// CleanupOldWindowsBinary removes staging directories and stale backups when no
+// update trial is pending.
 func CleanupOldWindowsBinary() {
 	exe, err := os.Executable()
 	if err != nil {
 		return
 	}
-	oldPath := exe + ".old"
-	for i := 0; i < 5; i++ {
-		err := os.Remove(oldPath)
-		if err == nil || os.IsNotExist(err) {
-			break
+	installPath := InstalledPath(exe)
+	if _, statErr := os.Stat(trialMarkerPath(installPath)); os.IsNotExist(statErr) {
+		oldPath := installPath + ".old"
+		for i := 0; i < 5; i++ {
+			err := os.RemoveAll(oldPath)
+			if err == nil || os.IsNotExist(err) {
+				break
+			}
+			time.Sleep(500 * time.Millisecond)
 		}
-		time.Sleep(500 * time.Millisecond)
 	}
 
 	dirsToClean := []string{filepath.Dir(exe)}
