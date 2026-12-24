@@ -65,6 +65,7 @@ type AppSettings struct {
 	Language             string `json:"language"`
 	CustomTheme          string `json:"customTheme"`
 	AutoSyncIntervalMin  int    `json:"autoSyncIntervalMin"`
+	LastSeenVersion      string `json:"lastSeenVersion,omitempty"`
 }
 
 type App struct {
@@ -885,6 +886,7 @@ func (a *App) GetSettings() (AppSettings, error) {
 		lang = "en"
 	}
 	customTheme, _ := a.store.GetSetting(a.ctx, "custom_theme")
+	lastSeenVersion, _ := a.store.GetSetting(a.ctx, "last_seen_version")
 	autoSyncStr, _ := a.store.GetSetting(a.ctx, "auto_sync_interval_min")
 	autoSyncIntervalMin, err := strconv.Atoi(strings.TrimSpace(autoSyncStr))
 	if err != nil || autoSyncIntervalMin < 0 {
@@ -898,6 +900,7 @@ func (a *App) GetSettings() (AppSettings, error) {
 		Language:             lang,
 		CustomTheme:          customTheme,
 		AutoSyncIntervalMin:  autoSyncIntervalMin,
+		LastSeenVersion:      lastSeenVersion,
 	}, nil
 }
 
@@ -938,6 +941,11 @@ func (a *App) SaveSettings(s AppSettings) error {
 	}
 	if err := a.store.SetSetting(a.ctx, "auto_sync_interval_min", strconv.Itoa(autoSyncInterval)); err != nil {
 		return err
+	}
+	if v := strings.TrimSpace(s.LastSeenVersion); v != "" {
+		if err := a.store.SetSetting(a.ctx, "last_seen_version", v); err != nil {
+			return err
+		}
 	}
 	a.runner.SetBinary(s.GitBinaryPath)
 	return nil

@@ -92,18 +92,13 @@ export function App() {
 
   useEffect(() => {
     if (!appVersion || appVersion === "dev") return;
-    const key = "gcc:lastSeenVersion";
-    let previous: string | null = null;
-    try {
-      previous = window.localStorage.getItem(key);
-      window.localStorage.setItem(key, appVersion);
-    } catch {
-      return;
-    }
-    if (previous && previous !== appVersion) {
-      setWhatsNewOpen(true);
-    }
-  }, [appVersion]);
+    const previous = settings.lastSeenVersion;
+    if (previous === appVersion) return;
+    if (previous) setWhatsNewOpen(true);
+    const next = { ...settings, lastSeenVersion: appVersion };
+    useAppStore.setState({ settings: next });
+    void api.saveSettings(next).catch(() => {});
+  }, [appVersion, settings]);
 
   useEffect(() => {
     const intervalMin = settings.autoSyncIntervalMin ?? 0;
