@@ -113,15 +113,6 @@ export function App() {
   }, [appVersion, settings]);
 
   useEffect(() => {
-    const intervalMin = settings.autoSyncIntervalMin ?? 0;
-    if (intervalMin <= 0 || selectedRepoIds.length === 0) return;
-    const id = window.setInterval(() => {
-      void api.syncRepos(selectedRepoIds).catch(() => {});
-    }, intervalMin * 60_000);
-    return () => window.clearInterval(id);
-  }, [settings.autoSyncIntervalMin, selectedRepoIds]);
-
-  useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const typing =

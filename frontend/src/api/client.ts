@@ -1,5 +1,5 @@
-import * as AppBindings from "../../wailsjs/go/main/App";
-import { EventsOn } from "../../wailsjs/runtime/runtime";
+import { Events } from "@wailsio/runtime";
+import * as AppBindings from "../../bindings/github.com/krl76/GitCheckCommits/app";
 import type {
   AliasGroup,
   AliasState,
@@ -118,14 +118,14 @@ export const api = {
     b.SavePNGsToFolder(files) as Promise<string>,
   onSyncProgress: (cb: (p: SyncProgress) => void) => {
     try {
-      return EventsOn("sync:progress", cb);
+      return Events.On("sync:progress", (ev) => cb(ev.data as SyncProgress));
     } catch {
       return () => {};
     }
   },
   onUpdateProgress: (cb: (p: UpdateProgress) => void) => {
     try {
-      return EventsOn("update:progress", cb);
+      return Events.On("update:progress", (ev) => cb(ev.data as UpdateProgress));
     } catch {
       return () => {};
     }

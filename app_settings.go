@@ -126,6 +126,7 @@ func (a *App) SaveSettings(s AppSettings) error {
 	if err := a.store.SetSetting(a.ctx, "auto_sync_interval_min", strconv.Itoa(autoSyncInterval)); err != nil {
 		return err
 	}
+	a.restartAutoSync()
 	detectRenames := "false"
 	if s.DetectRenames {
 		detectRenames = "true"

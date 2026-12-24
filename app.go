@@ -10,7 +10,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
+	"strings"
 	"sync"
+	"time"
 
 	"golang.org/x/sync/singleflight"
 
@@ -24,7 +27,7 @@ import (
 	"github.com/krl76/GitCheckCommits/internal/store"
 	"github.com/krl76/GitCheckCommits/internal/updater"
 	"github.com/krl76/GitCheckCommits/internal/windowstate"
-	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 type AddRemoteRepoRequest struct {
@@ -82,6 +85,8 @@ type App struct {
 	openDialog        func() (string, error)
 	saveDialog        func(defaultName, pattern string) (string, error)
 	emitEvent         func(name string, data any)
+	autoSyncMu        sync.Mutex
+	autoSyncCancel    context.CancelFunc
 }
 
 func NewApp() *App {
@@ -103,6 +108,16 @@ func newAppWithDeps(st *store.Store, runner *gitexec.Runner, tokens keyring.Toke
 	return a
 }
 
+func (a *App) ServiceStartup(ctx context.Context, _ application.ServiceOptions) error {
+	a.startup(ctx)
+	return nil
+}
+
+func (a *App) ServiceShutdown() error {
+	a.shutdown(a.ctx)
+	return nil
+}
+
 func (a *App) startup(ctx context.Context) {
 	a.ctx = ctx
 	installPath := ""
@@ -114,8 +129,8 @@ func (a *App) startup(ctx context.Context) {
 			} else {
 				_ = exec.Command(exe).Start()
 			}
-			if ctx != nil {
-				wailsruntime.Quit(ctx)
+			if app := application.Get(); app != nil {
+				app.Quit()
 			}
 			return
 		}
@@ -147,17 +162,31 @@ func (a *App) startup(ctx context.Context) {
 	a.tokens = tokens
 	a.analytics = analytics.NewEngine(st)
 	a.emitEvent = func(name string, data any) {
-		wailsruntime.EventsEmit(a.ctx, name, data)
+		if app := application.Get(); app != nil {
+			app.Event.Emit(name, data)
+		}
 	}
 	a.openDialog = func() (string, error) {
-		return wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{Title: "Select Git Repository Folder"})
+		app := application.Get()
+		if app == nil {
+			return "", fmt.Errorf("application is not initialized")
+		}
+		return app.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
+			Title:                "Select Git Repository Folder",
+			CanChooseDirectories: true,
+			CanChooseFiles:       false,
+		}).PromptForSingleSelection()
 	}
 	a.saveDialog = func(defaultName, pattern string) (string, error) {
-		return wailsruntime.SaveFileDialog(a.ctx, wailsruntime.SaveDialogOptions{
-			Title:           "Export Report",
-			DefaultFilename: defaultName,
-			Filters:         []wailsruntime.FileFilter{{DisplayName: pattern, Pattern: pattern}},
-		})
+		app := application.Get()
+		if app == nil {
+			return "", fmt.Errorf("application is not initialized")
+		}
+		return app.Dialog.SaveFileWithOptions(&application.SaveFileDialogOptions{
+			Title:    "Export Report",
+			Filename: defaultName,
+			Filters:  []application.FileFilter{{DisplayName: pattern, Pattern: pattern}},
+		}).PromptForSingleSelection()
 	}
 	a.repoMgr = repo.NewManager(st, runner, tokens, filepath.Join(appDir, "repos"), func(p repo.SyncProgress) {
 		if a.emitEvent != nil {
@@ -171,31 +200,85 @@ func (a *App) startup(ctx context.Context) {
 	if installPath != "" {
 		_ = updater.ConfirmUpdateStartup(installPath)
 	}
+	a.restartAutoSync()
 }
 
-func (a *App) domReady(ctx context.Context) {
-	if !a.savedWindowState.Valid() {
+func (a *App) saveWindowState(win application.Window) {
+	if a.windowStatePath == "" || win == nil {
 		return
 	}
-	wailsruntime.WindowSetSize(ctx, a.savedWindowState.Width, a.savedWindowState.Height)
-	wailsruntime.WindowSetPosition(ctx, a.savedWindowState.X, a.savedWindowState.Y)
-}
-
-func (a *App) beforeClose(ctx context.Context) bool {
-	if a.windowStatePath == "" {
-		return false
-	}
-	width, height := wailsruntime.WindowGetSize(ctx)
-	x, y := wailsruntime.WindowGetPosition(ctx)
+	width, height := win.Size()
+	x, y := win.Position()
 	if width > 0 && height > 0 {
 		_ = windowstate.Save(a.windowStatePath, windowstate.State{Width: width, Height: height, X: x, Y: y})
 	}
-	return false
 }
 
 func (a *App) shutdown(ctx context.Context) {
 	slog.Info("app shutdown")
+	a.stopAutoSync()
 	if a.store != nil {
 		_ = a.store.Close()
+	}
+}
+
+func (a *App) restartAutoSync() {
+	a.stopAutoSync()
+	if a.store == nil {
+		return
+	}
+	raw, _ := a.store.GetSetting(a.ctx, "auto_sync_interval_min")
+	minutes, err := strconv.Atoi(strings.TrimSpace(raw))
+	if err != nil || minutes <= 0 {
+		return
+	}
+	parent := a.ctx
+	if parent == nil {
+		parent = context.Background()
+	}
+	ctx, cancel := context.WithCancel(parent)
+	a.autoSyncMu.Lock()
+	a.autoSyncCancel = cancel
+	a.autoSyncMu.Unlock()
+	go func() {
+		ticker := time.NewTicker(time.Duration(minutes) * time.Minute)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				a.syncAllRepos(ctx)
+			}
+		}
+	}()
+}
+
+func (a *App) stopAutoSync() {
+	a.autoSyncMu.Lock()
+	cancel := a.autoSyncCancel
+	a.autoSyncCancel = nil
+	a.autoSyncMu.Unlock()
+	if cancel != nil {
+		cancel()
+	}
+}
+
+func (a *App) syncAllRepos(ctx context.Context) {
+	if a.store == nil || a.repoMgr == nil {
+		return
+	}
+	repos, err := a.store.ListRepos(ctx)
+	if err != nil {
+		slog.Warn("auto sync list repos failed", "error", err)
+		return
+	}
+	for _, repo := range repos {
+		if ctx.Err() != nil {
+			return
+		}
+		if err := a.repoMgr.Sync(ctx, repo.ID); err != nil {
+			slog.Warn("auto sync repository failed", "repo", repo.ID, "error", err)
+		}
 	}
 }

@@ -1,58 +1,61 @@
 import { expect, test } from "@playwright/test";
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    const app = new Proxy(
-      {},
-      {
-        get: (_target, prop) => async (...args: unknown[]) => {
-          switch (prop) {
-            case "CheckGitAvailable":
-              return { available: true, version: "git version 2.45.0", binaryPath: "git" };
-            case "GetSettings":
-              return {
-                theme: "dark",
-                avatarsOnlineEnabled: false,
-                gitBinaryPath: "",
-                autoCheckUpdates: false,
-                language: "en",
-                customTheme: "",
-                autoSyncIntervalMin: 0,
-              };
-            case "ListRepos":
-            case "ListRepoGroups":
-            case "ListWorkspaces":
-            case "ListGitHubProfiles":
-            case "ListUnifiedProfiles":
-            case "ListNoiseRules":
-              return [];
-            case "ListAliases":
-              return { groups: [], ungrouped: [], suggestions: [] };
-            case "GetUISession":
-              return null;
-            case "GetAppVersion":
-              return "1.0.0";
-            case "CheckForUpdate":
-              return { available: false };
-            default:
-              void args;
-              return null;
-          }
-        },
-      }
-    );
-    const runtime = new Proxy(
-      {},
-      {
-        get: () => () => () => {},
-      }
-    );
-    (window as unknown as { go: unknown; runtime: unknown }).go = { main: { App: app } };
-    (window as unknown as { go: unknown; runtime: unknown }).runtime = runtime;
+  await page.route("**/wails/runtime", async (route) => {
+    let body: { object?: number; method?: number; args?: { methodID?: number; args?: unknown[] } | null } = {};
+    try {
+      body = route.request().postDataJSON();
+    } catch {
+      body = {};
+    }
+    if (body.object === 8) {
+      await route.fulfill({ status: 200, contentType: "application/json", body: "null" });
+      return;
+    }
+    let result: unknown = null;
+    switch (body.args?.methodID) {
+      case 1489604760:
+        result = { available: true, version: "git version 2.45.0", binaryPath: "git" };
+        break;
+      case 2554697378:
+        result = {
+          theme: "dark",
+          avatarsOnlineEnabled: false,
+          gitBinaryPath: "",
+          autoCheckUpdates: false,
+          language: "en",
+          customTheme: "",
+          autoSyncIntervalMin: 0,
+        };
+        break;
+      case 1802013974:
+      case 2132097265:
+      case 1856021707:
+      case 4081225392:
+      case 1219242339:
+      case 928568976:
+        result = [];
+        break;
+      case 410197931:
+        result = { groups: [], ungrouped: [], suggestions: [] };
+        break;
+      case 1480556887:
+        result = null;
+        break;
+      case 1780012486:
+        result = "1.0.0";
+        break;
+      case 2347956003:
+        result = { available: false };
+        break;
+      default:
+        result = null;
+    }
+    await route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(result) });
   });
 });
 
-test("loads the dashboard shell with mocked Wails bindings", async ({ page }) => {
+test("loads the dashboard shell with mocked Wails runtime", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByText("GitCheckCommits").first()).toBeVisible();
   await expect(page.getByText("Add repository").first()).toBeVisible();
