@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { MoreHorizontal } from "lucide-react";
 import type { ContributorSummary, MetricType, TimeBucket } from "../../api/types";
 import { api } from "../../api/client";
-import { useT } from "../../i18n";
+import { usePlural, useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { captureElementToPng, formatExportError } from "../../utils/exportPng";
 import { formatCount } from "../../utils/format";
@@ -35,6 +35,7 @@ export function ContributorCard({
   onMergeAlias,
 }: Props) {
   const t = useT();
+  const plural = usePlural();
   const cardRef = useRef<HTMLElement>(null);
   const menuContainerRef = useRef<HTMLDivElement>(null);
   const [menuOpen, setMenuOpen] = useState(false);
@@ -88,7 +89,7 @@ export function ContributorCard({
           <div className="min-w-0">
             <div className="text-sm font-semibold text-[#58a6ff] truncate">{contributor.displayName}</div>
             <div className="text-xs flex flex-wrap items-center gap-2 mt-0.5">
-              <span className="text-[var(--text-muted)]">{formatCount(contributor.commits)} {t("commitsLower")}</span>
+              <span className="text-[var(--text-muted)]">{plural("commitsCountPlural", contributor.commits)}</span>
               {!commitsOnly && (
                 <>
                   <span className="text-[var(--stat-add)] font-medium">{formatCount(contributor.additions)} ++</span>
