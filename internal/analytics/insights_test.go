@@ -160,3 +160,28 @@ func TestComputeTeamInsights(t *testing.T) {
 		t.Fatalf("expected lark chronotype, got %q", lark.Chronotype)
 	}
 }
+
+func TestComputeTeamInsightsKeepsSameNameDifferentEmailsSeparate(t *testing.T) {
+	ts := time.Date(2024, 1, 1, 10, 0, 0, 0, time.UTC).Unix()
+	commits := []store.CommitRecord{
+		{
+			SHA: "a", AuthorName: "Bob", AuthorEmail: "bob@one.example", AuthoredAt: ts,
+			Files: []store.CommitFileRecord{{FilePath: "internal/a.go", Additions: 1}},
+		},
+		{
+			SHA: "b", AuthorName: "Bob", AuthorEmail: "bob@two.example", AuthoredAt: ts,
+			Files: []store.CommitFileRecord{{FilePath: "internal/b.go", Additions: 1}},
+		},
+		{
+			SHA: "c", AuthorName: "Bob", AuthorEmail: "bob@three.example", AuthoredAt: ts,
+			Files: []store.CommitFileRecord{{FilePath: "internal/c.go", Additions: 1}},
+		},
+	}
+	got := ComputeTeamInsights(commits, nil, nil, false)
+	if len(got.Ownership) != 1 {
+		t.Fatalf("len(Ownership) = %d, want 1", len(got.Ownership))
+	}
+	if got.Ownership[0].BusFactor != 2 || got.Ownership[0].SharePct != 33.3 {
+		t.Fatalf("same-name authors merged: %+v", got.Ownership[0])
+	}
+}
