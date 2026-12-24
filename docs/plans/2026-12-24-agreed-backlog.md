@@ -71,7 +71,7 @@
 - [x] **C7** Radix Dialog для модальных окон (`Modal.tsx`: focus trap, aria-modal, overlay/Escape; переведены все 11 модалок).
 - [x] **F5** Контекстные меню сайдбара.
 - [x] **F9** Адаптив под узкие окна.
-- [ ] **C2** `shurcooL/githubv4` для GraphQL-запросов.
+- [x] **C2** `shurcooL/githubv4` для GraphQL-запросов — GraphQL профиля и годовой активности переведены на githubv4 (query-структуры, транспорт с заголовками/обработкой GraphQL-ошибок, lazy пагинация через REST осталась).
 - [ ] **C5** `sqlc` для типобезопасных SQL-запросов.
 - [x] **C11** Экспорт XLSX через `excelize`.
 - [x] **G18** Major-обновления инструментов (vite/vitest/typescript 7/jsdom/plugin-react/jest-dom) по одному.
