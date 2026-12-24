@@ -248,8 +248,16 @@ func (a *App) UpdateRemoteToken(repoID int64, token string) error {
 	return a.repoMgr.UpdateRemoteToken(a.ctx, repoID, token)
 }
 
+func (a *App) invalidateAnalyticsCache() {
+	if a.analytics != nil {
+		a.analytics.InvalidateCache()
+	}
+}
+
 func (a *App) RemoveRepo(repoID int64) error {
-	return a.repoMgr.Remove(a.ctx, repoID)
+	err := a.repoMgr.Remove(a.ctx, repoID)
+	a.invalidateAnalyticsCache()
+	return err
 }
 
 func (a *App) ListRepos() ([]store.Repository, error) {
@@ -257,7 +265,9 @@ func (a *App) ListRepos() ([]store.Repository, error) {
 }
 
 func (a *App) SyncRepo(repoID int64) error {
-	return a.repoMgr.Sync(a.ctx, repoID)
+	err := a.repoMgr.Sync(a.ctx, repoID)
+	a.invalidateAnalyticsCache()
+	return err
 }
 
 func (a *App) SyncRepos(repoIDs []int64) error {
@@ -273,6 +283,7 @@ func (a *App) SyncRepos(repoIDs []int64) error {
 		}(i, id)
 	}
 	wg.Wait()
+	a.invalidateAnalyticsCache()
 	return errors.Join(errs...)
 }
 
@@ -852,11 +863,19 @@ func (a *App) ListAliases() (AliasState, error) {
 }
 
 func (a *App) SaveAliasGroup(g store.AliasGroup) (store.AliasGroup, error) {
-	return a.store.SaveAliasGroup(a.ctx, g, "manual")
+	saved, err := a.store.SaveAliasGroup(a.ctx, g, "manual")
+	if err == nil {
+		a.invalidateAnalyticsCache()
+	}
+	return saved, err
 }
 
 func (a *App) DeleteAliasGroup(groupID int64) error {
-	return a.store.DeleteAliasGroup(a.ctx, groupID)
+	err := a.store.DeleteAliasGroup(a.ctx, groupID)
+	if err == nil {
+		a.invalidateAnalyticsCache()
+	}
+	return err
 }
 
 func (a *App) ImportMailmap(repoID int64) (int, error) {
@@ -885,6 +904,7 @@ func (a *App) ImportMailmap(repoID int64) (int, error) {
 		}
 		count++
 	}
+	a.invalidateAnalyticsCache()
 	return count, nil
 }
 
@@ -893,11 +913,19 @@ func (a *App) ListNoiseRules() ([]store.NoiseRule, error) {
 }
 
 func (a *App) SaveNoiseRules(rules []store.NoiseRule) error {
-	return a.store.SaveNoiseRules(a.ctx, rules)
+	err := a.store.SaveNoiseRules(a.ctx, rules)
+	if err == nil {
+		a.invalidateAnalyticsCache()
+	}
+	return err
 }
 
 func (a *App) ResetNoiseRulesToDefault() ([]store.NoiseRule, error) {
-	return a.store.ResetNoiseRulesToDefault(a.ctx)
+	rules, err := a.store.ResetNoiseRulesToDefault(a.ctx)
+	if err == nil {
+		a.invalidateAnalyticsCache()
+	}
+	return rules, err
 }
 
 type UISession struct {

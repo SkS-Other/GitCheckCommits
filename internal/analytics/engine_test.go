@@ -72,6 +72,41 @@ func seedAnalyticsFixture(t *testing.T) (*Engine, *store.Store, int64, int64) {
 	return NewEngine(st), st, r1.ID, r2.ID
 }
 
+func TestDashboardCacheInvalidation(t *testing.T) {
+	ctx := context.Background()
+	eng, st, r1, _ := seedAnalyticsFixture(t)
+	q := AnalyticsQuery{RepoIDs: []int64{r1}, ExcludeMerges: true, NoiseFilterEnabled: true}
+	first, err := eng.GetDashboard(ctx, q)
+	if err != nil {
+		t.Fatalf("first dashboard: %v", err)
+	}
+	if first.TotalCommits != 3 {
+		t.Fatalf("first total = %d, want 3", first.TotalCommits)
+	}
+	extra := gitlog.ParsedCommit{
+		SHA: "extra", AuthorName: "Alice", AuthorEmail: "alice@work.com", AuthoredAt: first.MaxTimestamp + 10, Subject: "feat: cached",
+		ParentCount: 0, Files: []gitlog.ParsedFile{{Path: "internal/new.go", Extension: ".go", Additions: 1}},
+	}
+	if err := st.UpsertCommitsBatch(ctx, r1, []gitlog.ParsedCommit{extra}); err != nil {
+		t.Fatalf("insert commit: %v", err)
+	}
+	if err := st.AppendBranchCommits(ctx, r1, "main", "extra", []string{"extra"}); err != nil {
+		t.Fatalf("append branch: %v", err)
+	}
+	second, _ := eng.GetDashboard(ctx, q)
+	if second.TotalCommits != 3 {
+		t.Fatalf("expected cached total 3, got %d", second.TotalCommits)
+	}
+	eng.InvalidateCache()
+	third, err := eng.GetDashboard(ctx, q)
+	if err != nil {
+		t.Fatalf("third dashboard: %v", err)
+	}
+	if third.TotalCommits != 4 {
+		t.Fatalf("expected refreshed total 4, got %d", third.TotalCommits)
+	}
+}
+
 func TestConcurrentDashboardRequestsShareResult(t *testing.T) {
 	ctx := context.Background()
 	eng, _, r1, r2 := seedAnalyticsFixture(t)
@@ -502,6 +537,7 @@ func TestDeterministicTieOrdering(t *testing.T) {
 		{SHA: "a5", AuthorName: "Same Name", AuthorEmail: "m@example.com", AuthoredAt: ts, Subject: "m3"},
 	})
 	_ = st.ReplaceBranchCommits(ctx, rA.ID, "main", "a5", []string{"a1", "a2", "a3", "a4", "a5"})
+	eng.InvalidateCache()
 
 	firstDash, err = eng.GetDashboard(ctx, dashQuery)
 	if err != nil {
