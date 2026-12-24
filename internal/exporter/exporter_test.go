@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/krl76/GitCheckCommits/internal/analytics"
+	"github.com/xuri/excelize/v2"
 )
 
 func TestExportCSVAndJSON(t *testing.T) {
@@ -104,5 +105,27 @@ func TestWriteReportHTMLSelfContainedAndEscaped(t *testing.T) {
 	}
 	if strings.Contains(html, "<script") || strings.Contains(html, "<link") {
 		t.Fatalf("HTML report should be self-contained: %s", html)
+	}
+}
+
+func TestWriteReportXLSX(t *testing.T) {
+	dash := analytics.DashboardResponse{Contributors: []analytics.ContributorSummary{{Rank: 1, DisplayName: "Alice", PrimaryEmail: "a@x.com", Commits: 3, Additions: 10, Deletions: 2}}}
+	commits := []analytics.CommitDetail{{RepoName: "repo", SHA: "abc", AuthoredAt: 1700000000, Subject: "feat: x", Additions: 5, Deletions: 1}}
+	var buf bytes.Buffer
+	if err := WriteReportXLSX(&buf, dash, commits); err != nil {
+		t.Fatalf("WriteReportXLSX failed: %v", err)
+	}
+	f, err := excelize.OpenReader(&buf)
+	if err != nil {
+		t.Fatalf("OpenReader failed: %v", err)
+	}
+	defer f.Close()
+	rows, err := f.GetRows("Summary")
+	if err != nil || len(rows) != 2 || rows[1][1] != "Alice" {
+		t.Fatalf("unexpected summary rows: %v err=%v", rows, err)
+	}
+	crows, err := f.GetRows("Commits")
+	if err != nil || len(crows) != 2 || crows[1][3] != "feat: x" {
+		t.Fatalf("unexpected commits rows: %v err=%v", crows, err)
 	}
 }
