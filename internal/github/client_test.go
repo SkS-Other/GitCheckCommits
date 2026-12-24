@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -291,8 +292,16 @@ func TestFetchProfileAuthenticatedSelfIncludesPrivateReposAndEvents(t *testing.T
 	if len(gotPaths) != 4 {
 		t.Fatalf("expected 4 HTTP calls (including /graphql fallback), got %d: %v", len(gotPaths), gotPaths)
 	}
-	if gotPaths[0] != "/user" || gotPaths[1] != "/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member" || gotPaths[2] != "/graphql" || gotPaths[3] != "/users/krl76/events?per_page=100" {
+	if gotPaths[0] != "/user" || gotPaths[2] != "/graphql" {
 		t.Fatalf("unexpected request paths: %v", gotPaths)
+	}
+	reposURL, err := url.Parse(gotPaths[1])
+	if err != nil || reposURL.Path != "/user/repos" || reposURL.Query().Get("per_page") != "100" || reposURL.Query().Get("sort") != "updated" || reposURL.Query().Get("affiliation") != "owner,collaborator,organization_member" {
+		t.Fatalf("unexpected repos request: %s", gotPaths[1])
+	}
+	eventsURL, err := url.Parse(gotPaths[3])
+	if err != nil || eventsURL.Path != "/users/krl76/events" || eventsURL.Query().Get("per_page") != "100" {
+		t.Fatalf("unexpected events request: %s", gotPaths[3])
 	}
 	for i, auth := range gotAuths {
 		if auth != "Bearer ghp_secret" {

@@ -1,7 +1,6 @@
 package github
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -141,85 +140,25 @@ func ParseProfileLogin(input string) (string, error) {
 }
 
 // FetchProfile loads a GitHub user's profile, repositories, and activity.
-// When token is provided and belongs to login, private repositories and events are included.
 func (c *Client) FetchProfile(ctx context.Context, login, token string) (ProfilePayload, error) {
 	var out ProfilePayload
-
-	userPath := "/users/" + url.PathEscape(login)
-	var rawUser ghUser
-	isAuthedSelf := false
-
-	if strings.TrimSpace(token) != "" {
-		var authedUser ghUser
-		if _, err := c.getJSON(ctx, "/user", token, &authedUser); err == nil && strings.EqualFold(authedUser.Login, login) {
-			rawUser = authedUser
-			isAuthedSelf = true
-		}
-	}
-
-	if !isAuthedSelf {
-		if status, err := c.getJSON(ctx, userPath, token, &rawUser); err != nil {
-			if status == http.StatusNotFound {
-				return out, fmt.Errorf("GitHub user %q not found", login)
-			}
-			return out, err
-		}
-	}
-
-	out.Profile = ProfileData{
-		Login:       rawUser.Login,
-		DisplayName: rawUser.Name,
-		AvatarURL:   rawUser.AvatarURL,
-		Bio:         rawUser.Bio,
-		Company:     rawUser.Company,
-		Location:    rawUser.Location,
-		Blog:        rawUser.Blog,
-		HTMLURL:     rawUser.HTMLURL,
-		PublicRepos: rawUser.PublicRepos,
-		Followers:   rawUser.Followers,
-		Following:   rawUser.Following,
-		CreatedAt:   parseTimestamp(rawUser.CreatedAt),
-	}
-
-	reposPath := userPath + "/repos?per_page=100&sort=updated"
-	eventsPath := userPath + "/events/public?per_page=100"
-	if isAuthedSelf {
-		reposPath = "/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member"
-		eventsPath = userPath + "/events?per_page=100"
-	}
-
-	var rawRepos []ghRepo
-	if _, err := c.getJSON(ctx, reposPath, token, &rawRepos); err != nil {
+	profile, isAuthedSelf, err := c.restProfile(ctx, login, token)
+	if err != nil {
 		return out, err
 	}
-
-	out.Repos = make([]RepoData, 0, len(rawRepos))
-	for _, r := range rawRepos {
-		out.Repos = append(out.Repos, RepoData{
-			RepoName:    r.Name,
-			FullName:    r.FullName,
-			Description: r.Description,
-			Language:    r.Language,
-			Stars:       r.StargazersCount,
-			Forks:       r.ForksCount,
-			OpenIssues:  r.OpenIssuesCount,
-			IsPrivate:   r.Private,
-			IsFork:      r.Fork,
-			CloneURL:    r.CloneURL,
-			HTMLURL:     r.HTMLURL,
-			PushedAt:    parseTimestamp(r.PushedAt),
-		})
+	out.Profile = profile
+	repos, err := c.restRepos(ctx, login, token, isAuthedSelf)
+	if err != nil {
+		return out, err
 	}
-
+	out.Repos = repos
 	if strings.TrimSpace(token) != "" {
 		if days, err := c.fetchContributionsGraphQL(ctx, out.Profile.Login, token); err == nil && len(days) > 0 {
 			out.Activity = days
 			return out, nil
 		}
 	}
-
-	var rawEvents []ghEvent
-	status, err := c.getJSON(ctx, eventsPath, token, &rawEvents)
+	days, status, err := c.restEvents(ctx, login, token, isAuthedSelf)
 	if err != nil {
 		if status == http.StatusNotFound {
 			out.Activity = []ActivityDay{}
@@ -227,8 +166,7 @@ func (c *Client) FetchProfile(ctx context.Context, login, token string) (Profile
 		}
 		return out, err
 	}
-
-	out.Activity = aggregateEvents(rawEvents)
+	out.Activity = days
 	return out, nil
 }
 
@@ -279,296 +217,6 @@ func (c *Client) getJSON(ctx context.Context, pathWithQuery, token string, dst a
 		return resp.StatusCode, fmt.Errorf("decode GitHub response for %s: %w", pathWithQuery, err)
 	}
 	return resp.StatusCode, nil
-}
-
-const contributionsGraphQLQuery = `query($login: String!) {
-  user(login: $login) {
-    contributionsCollection {
-      contributionCalendar {
-        weeks {
-          contributionDays {
-            date
-            contributionCount
-          }
-        }
-      }
-    }
-  }
-}`
-
-func (c *Client) fetchContributionsGraphQL(ctx context.Context, login, token string) ([]ActivityDay, error) {
-	payload, err := json.Marshal(struct {
-		Query     string            `json:"query"`
-		Variables map[string]string `json:"variables"`
-	}{
-		Query:     contributionsGraphQLQuery,
-		Variables: map[string]string{"login": login},
-	})
-	if err != nil {
-		return nil, fmt.Errorf("encode GitHub GraphQL request: %w", err)
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL()+"/graphql", bytes.NewReader(payload))
-	if err != nil {
-		return nil, fmt.Errorf("build GitHub GraphQL request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", acceptHeader)
-	req.Header.Set("User-Agent", defaultUserAgent)
-	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(token))
-
-	resp, err := c.httpClient().Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("GitHub GraphQL request failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 400 {
-		_, _ = io.Copy(io.Discard, resp.Body)
-		return nil, fmt.Errorf("GitHub GraphQL error %d", resp.StatusCode)
-	}
-
-	var gqlResp struct {
-		Data struct {
-			User *struct {
-				ContributionsCollection struct {
-					ContributionCalendar struct {
-						Weeks []struct {
-							ContributionDays []struct {
-								Date              string `json:"date"`
-								ContributionCount int    `json:"contributionCount"`
-							} `json:"contributionDays"`
-						} `json:"weeks"`
-					} `json:"contributionCalendar"`
-				} `json:"contributionsCollection"`
-			} `json:"user"`
-		} `json:"data"`
-		Errors []struct {
-			Message string `json:"message"`
-		} `json:"errors"`
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&gqlResp); err != nil {
-		return nil, fmt.Errorf("decode GitHub GraphQL response: %w", err)
-	}
-	if len(gqlResp.Errors) > 0 {
-		return nil, fmt.Errorf("GitHub GraphQL error: %s", gqlResp.Errors[0].Message)
-	}
-	if gqlResp.Data.User == nil {
-		return nil, fmt.Errorf("GitHub GraphQL user %q not found", login)
-	}
-
-	var days []ActivityDay
-	for _, week := range gqlResp.Data.User.ContributionsCollection.ContributionCalendar.Weeks {
-		for _, d := range week.ContributionDays {
-			if strings.TrimSpace(d.Date) == "" {
-				continue
-			}
-			days = append(days, ActivityDay{
-				DayBucket: d.Date,
-				Commits:   d.ContributionCount,
-			})
-		}
-	}
-
-	sort.Slice(days, func(i, j int) bool {
-		return days[i].DayBucket < days[j].DayBucket
-	})
-	return days, nil
-}
-
-const yearContributionsGraphQLQuery = `query($login: String!, $from: DateTime!, $to: DateTime!) {
-  user(login: $login) {
-    contributionsCollection(from: $from, to: $to) {
-      contributionCalendar {
-        totalContributions
-        weeks {
-          contributionDays {
-            date
-            contributionCount
-          }
-        }
-      }
-      commitContributionsByRepository(maxRepositories: 100) {
-        repository {
-          nameWithOwner
-          isPrivate
-          primaryLanguage {
-            name
-          }
-        }
-        contributions {
-          totalCount
-        }
-      }
-    }
-  }
-}`
-
-// FetchContributionsForYear loads a full calendar year of contribution data via GitHub GraphQL.
-func (c *Client) FetchContributionsForYear(ctx context.Context, login, token string, year int) (YearActivityPayload, error) {
-	from := fmt.Sprintf("%04d-01-01T00:00:00Z", year)
-	to := fmt.Sprintf("%04d-12-31T23:59:59Z", year)
-	return c.fetchContributionsRangeGraphQL(ctx, login, token, from, to, year)
-}
-
-// FetchContributionsForRange loads contribution data for an inclusive YYYY-MM-DD date range via GitHub GraphQL.
-func (c *Client) FetchContributionsForRange(ctx context.Context, login, token, fromDate, toDate string) (YearActivityPayload, error) {
-	fromClean := strings.TrimSpace(fromDate)
-	toClean := strings.TrimSpace(toDate)
-
-	fromTime, err := time.Parse("2006-01-02", fromClean)
-	if err != nil {
-		return YearActivityPayload{
-			Activity: make([]ActivityDay, 0),
-			TopRepos: make([]YearRepoContribution, 0),
-		}, fmt.Errorf("invalid fromDate %q (expected YYYY-MM-DD): %w", fromDate, err)
-	}
-	toTime, err := time.Parse("2006-01-02", toClean)
-	if err != nil {
-		return YearActivityPayload{
-			Activity: make([]ActivityDay, 0),
-			TopRepos: make([]YearRepoContribution, 0),
-		}, fmt.Errorf("invalid toDate %q (expected YYYY-MM-DD): %w", toDate, err)
-	}
-	if fromTime.After(toTime) {
-		return YearActivityPayload{
-			Activity: make([]ActivityDay, 0),
-			TopRepos: make([]YearRepoContribution, 0),
-		}, fmt.Errorf("fromDate %q must not be after toDate %q", fromClean, toClean)
-	}
-
-	return c.fetchContributionsRangeGraphQL(ctx, login, token, fromClean+"T00:00:00Z", toClean+"T23:59:59Z", fromTime.Year())
-}
-
-func (c *Client) fetchContributionsRangeGraphQL(ctx context.Context, login, token, from, to string, year int) (YearActivityPayload, error) {
-	out := YearActivityPayload{
-		Year:     year,
-		Activity: make([]ActivityDay, 0),
-		TopRepos: make([]YearRepoContribution, 0),
-	}
-
-	payload, err := json.Marshal(struct {
-		Query     string            `json:"query"`
-		Variables map[string]string `json:"variables"`
-	}{
-		Query: yearContributionsGraphQLQuery,
-		Variables: map[string]string{
-			"login": login,
-			"from":  from,
-			"to":    to,
-		},
-	})
-	if err != nil {
-		return out, fmt.Errorf("encode GitHub GraphQL request: %w", err)
-	}
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL()+"/graphql", bytes.NewReader(payload))
-	if err != nil {
-		return out, fmt.Errorf("build GitHub GraphQL request: %w", err)
-	}
-	req.Header.Set("Content-Type", "application/json")
-	req.Header.Set("Accept", acceptHeader)
-	req.Header.Set("User-Agent", defaultUserAgent)
-	if tok := strings.TrimSpace(token); tok != "" {
-		req.Header.Set("Authorization", "Bearer "+tok)
-	}
-
-	resp, err := c.httpClient().Do(req)
-	if err != nil {
-		return out, fmt.Errorf("GitHub GraphQL request failed: %w", err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode >= 400 {
-		_, _ = io.Copy(io.Discard, resp.Body)
-		return out, fmt.Errorf("GitHub GraphQL error %d", resp.StatusCode)
-	}
-
-	var gqlResp struct {
-		Data struct {
-			User *struct {
-				ContributionsCollection struct {
-					ContributionCalendar struct {
-						TotalContributions int `json:"totalContributions"`
-						Weeks              []struct {
-							ContributionDays []struct {
-								Date              string `json:"date"`
-								ContributionCount int    `json:"contributionCount"`
-							} `json:"contributionDays"`
-						} `json:"weeks"`
-					} `json:"contributionCalendar"`
-					CommitContributionsByRepository []struct {
-						Repository struct {
-							NameWithOwner   string `json:"nameWithOwner"`
-							IsPrivate       bool   `json:"isPrivate"`
-							PrimaryLanguage *struct {
-								Name string `json:"name"`
-							} `json:"primaryLanguage"`
-						} `json:"repository"`
-						Contributions struct {
-							TotalCount int `json:"totalCount"`
-						} `json:"contributions"`
-					} `json:"commitContributionsByRepository"`
-				} `json:"contributionsCollection"`
-			} `json:"user"`
-		} `json:"data"`
-		Errors []struct {
-			Message string `json:"message"`
-		} `json:"errors"`
-	}
-
-	if err := json.NewDecoder(resp.Body).Decode(&gqlResp); err != nil {
-		return out, fmt.Errorf("decode GitHub GraphQL response: %w", err)
-	}
-	if len(gqlResp.Errors) > 0 {
-		return out, fmt.Errorf("GitHub GraphQL error: %s", gqlResp.Errors[0].Message)
-	}
-	if gqlResp.Data.User == nil {
-		return out, fmt.Errorf("GitHub GraphQL user %q not found", login)
-	}
-
-	cc := gqlResp.Data.User.ContributionsCollection
-	out.Total = cc.ContributionCalendar.TotalContributions
-
-	for _, week := range cc.ContributionCalendar.Weeks {
-		for _, d := range week.ContributionDays {
-			if strings.TrimSpace(d.Date) == "" {
-				continue
-			}
-			out.Activity = append(out.Activity, ActivityDay{
-				DayBucket: d.Date,
-				Commits:   d.ContributionCount,
-			})
-		}
-	}
-	sort.Slice(out.Activity, func(i, j int) bool {
-		return out.Activity[i].DayBucket < out.Activity[j].DayBucket
-	})
-
-	for _, r := range cc.CommitContributionsByRepository {
-		if strings.TrimSpace(r.Repository.NameWithOwner) == "" {
-			continue
-		}
-		lang := ""
-		if r.Repository.PrimaryLanguage != nil {
-			lang = r.Repository.PrimaryLanguage.Name
-		}
-		out.TopRepos = append(out.TopRepos, YearRepoContribution{
-			FullName:  r.Repository.NameWithOwner,
-			Commits:   r.Contributions.TotalCount,
-			IsPrivate: r.Repository.IsPrivate,
-			Language:  lang,
-		})
-	}
-	sort.Slice(out.TopRepos, func(i, j int) bool {
-		if out.TopRepos[i].Commits != out.TopRepos[j].Commits {
-			return out.TopRepos[i].Commits > out.TopRepos[j].Commits
-		}
-		return out.TopRepos[i].FullName < out.TopRepos[j].FullName
-	})
-
-	return out, nil
 }
 
 func aggregateEvents(events []ghEvent) []ActivityDay {

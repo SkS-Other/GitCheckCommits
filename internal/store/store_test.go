@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"path/filepath"
 	"testing"
 
 	"github.com/krl76/GitCheckCommits/internal/gitlog"
@@ -618,5 +619,84 @@ func TestFirstParentQueryWalksFirstParentChain(t *testing.T) {
 		if c.SHA == "side" {
 			t.Fatalf("side branch commit leaked into first-parent query: %+v", fp)
 		}
+	}
+}
+
+func TestGooseMigrationsFreshAndLegacyBaseline(t *testing.T) {
+	ctx := context.Background()
+	fresh := openTestStore(t)
+	var version int64
+	if err := fresh.db.QueryRowContext(ctx, `SELECT MAX(version_id) FROM goose_db_version`).Scan(&version); err != nil {
+		t.Fatalf("fresh goose version: %v", err)
+	}
+	if version != 2 {
+		t.Fatalf("fresh goose version = %d, want 2", version)
+	}
+	dbPath := filepath.Join(t.TempDir(), "legacy.db")
+	raw, err := sql.Open("sqlite3", dbPath)
+	if err != nil {
+		t.Fatalf("open raw: %v", err)
+	}
+	if _, err := raw.Exec(schemaSQL); err != nil {
+		raw.Close()
+		t.Fatalf("create legacy schema: %v", err)
+	}
+	raw.Close()
+	legacy, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("open legacy: %v", err)
+	}
+	defer legacy.Close()
+	if err := legacy.db.QueryRowContext(ctx, `SELECT MAX(version_id) FROM goose_db_version`).Scan(&version); err != nil {
+		t.Fatalf("legacy goose version: %v", err)
+	}
+	if version != 2 {
+		t.Fatalf("legacy goose version = %d, want 2", version)
+	}
+}
+
+func TestCommitDailyIncrementalUpdatesAndPrune(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t)
+	repo, err := st.CreateRepo(ctx, Repository{Name: "daily", SourceType: "local", SourceLocation: "/tmp/daily", CachePath: "/tmp/daily", DefaultBranch: "main"})
+	if err != nil {
+		t.Fatalf("CreateRepo: %v", err)
+	}
+	day0 := int64(1700000000) - (int64(1700000000) % 86400)
+	day1 := day0 + 86400
+	commits := []gitlog.ParsedCommit{
+		{SHA: "a", AuthoredAt: day0 + 10, Subject: "a", Files: []gitlog.ParsedFile{{Path: "a.go", Extension: ".go", Additions: 10, Deletions: 2}}},
+		{SHA: "b", AuthoredAt: day0 + 20, Subject: "b", Files: []gitlog.ParsedFile{{Path: "b.go", Extension: ".go", Additions: 5, Deletions: 1}}},
+		{SHA: "c", AuthoredAt: day1 + 30, Subject: "c", Files: []gitlog.ParsedFile{{Path: "c.go", Extension: ".go", Additions: 7, Deletions: 3}}},
+	}
+	if err := st.UpsertCommitsBatch(ctx, repo.ID, commits); err != nil {
+		t.Fatalf("Upsert: %v", err)
+	}
+	stats, err := st.QueryCommitDaily(ctx, []int64{repo.ID}, nil, nil)
+	if err != nil || len(stats) != 2 {
+		t.Fatalf("daily stats = %+v err=%v, want 2 days", stats, err)
+	}
+	if stats[0].Day != day0 || stats[0].Commits != 2 || stats[0].Additions != 15 || stats[0].Deletions != 3 {
+		t.Fatalf("day0 = %+v", stats[0])
+	}
+	if stats[1].Day != day1 || stats[1].Commits != 1 || stats[1].Additions != 7 || stats[1].Deletions != 3 {
+		t.Fatalf("day1 = %+v", stats[1])
+	}
+	if err := st.UpsertCommitsBatch(ctx, repo.ID, []gitlog.ParsedCommit{{SHA: "a", AuthoredAt: day0 + 10, Subject: "a", Files: []gitlog.ParsedFile{{Path: "a.go", Extension: ".go", Additions: 100, Deletions: 50}}}}); err != nil {
+		t.Fatalf("re-upsert: %v", err)
+	}
+	stats, _ = st.QueryCommitDaily(ctx, []int64{repo.ID}, &day0, &day0)
+	if len(stats) != 1 || stats[0].Commits != 2 || stats[0].Additions != 105 || stats[0].Deletions != 51 {
+		t.Fatalf("updated day0 = %+v", stats)
+	}
+	if err := st.ReplaceBranchCommits(ctx, repo.ID, "main", "c", []string{"c"}); err != nil {
+		t.Fatalf("ReplaceBranch: %v", err)
+	}
+	if err := st.PruneOrphanCommits(ctx, repo.ID); err != nil {
+		t.Fatalf("Prune: %v", err)
+	}
+	stats, _ = st.QueryCommitDaily(ctx, []int64{repo.ID}, nil, nil)
+	if len(stats) != 1 || stats[0].Day != day1 || stats[0].Commits != 1 {
+		t.Fatalf("after prune = %+v", stats)
 	}
 }

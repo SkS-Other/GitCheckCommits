@@ -3,16 +3,24 @@ package store
 import (
 	"context"
 	"database/sql"
+	"embed"
 	"fmt"
+	"io/fs"
 	"strings"
 	"time"
 
 	"github.com/krl76/GitCheckCommits/internal/gitlog"
+	"github.com/krl76/GitCheckCommits/internal/store/sqlcgen"
 	_ "github.com/ncruces/go-sqlite3/driver"
+	"github.com/pressly/goose/v3"
 )
+
+//go:embed migrations/*.sql
+var migrationsFS embed.FS
 
 type Store struct {
 	db *sql.DB
+	q  *sqlcgen.Queries
 }
 
 func withDSNPragmas(dsn string) string {
@@ -39,11 +47,11 @@ func Open(dsn string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	if _, err := db.Exec(schemaSQL); err != nil {
+	if err := runGooseMigrations(context.Background(), db); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
-	s := &Store{db: db}
+	s := &Store{db: db, q: sqlcgen.New(db)}
 	if err := s.migrateColumns(context.Background()); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -69,6 +77,49 @@ func Open(dsn string) (*Store, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+func runGooseMigrations(ctx context.Context, db *sql.DB) error {
+	var legacyTables int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='commits'`).Scan(&legacyTables); err != nil {
+		return err
+	}
+	var gooseTables int
+	if err := db.QueryRowContext(ctx, `SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name='goose_db_version'`).Scan(&gooseTables); err != nil {
+		return err
+	}
+	if legacyTables > 0 && gooseTables == 0 {
+		tx, err := db.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `CREATE TABLE goose_db_version (
+			id INTEGER PRIMARY KEY AUTOINCREMENT,
+			version_id INTEGER NOT NULL,
+			is_applied INTEGER NOT NULL,
+			tstamp TIMESTAMP DEFAULT (datetime('now'))
+		)`); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO goose_db_version (version_id, is_applied) VALUES (0, 1), (1, 1)`); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	sub, err := fs.Sub(migrationsFS, "migrations")
+	if err != nil {
+		return err
+	}
+	provider, err := goose.NewProvider(goose.DialectSQLite3, db, sub)
+	if err != nil {
+		return err
+	}
+	_, err = provider.Up(ctx)
+	return err
 }
 
 func (s *Store) migrateColumns(ctx context.Context) error {
@@ -329,30 +380,54 @@ func (s *Store) CreateRepo(ctx context.Context, r Repository) (Repository, error
 	return r, err
 }
 
+func mapSQLCRepo(r sqlcgen.Repository) Repository {
+	repo := Repository{
+		ID:             r.ID,
+		Name:           r.Name,
+		SourceType:     r.SourceType,
+		SourceLocation: r.SourceLocation,
+		CachePath:      r.CachePath,
+		CloneMode:      r.CloneMode,
+		DefaultBranch:  r.DefaultBranch,
+		OwnerName:      r.OwnerName,
+		OwnerAvatarURL: r.OwnerAvatarUrl,
+		HasToken:       r.HasToken == 1,
+		LastError:      r.LastError,
+		SortOrder:      int(r.SortOrder),
+		CreatedAt:      r.CreatedAt,
+	}
+	if repo.CloneMode == "" {
+		repo.CloneMode = "full"
+	}
+	if r.LastSyncedAt.Valid {
+		v := r.LastSyncedAt.Int64
+		repo.LastSyncedAt = &v
+	}
+	if r.GroupID.Valid {
+		v := r.GroupID.Int64
+		repo.GroupID = &v
+	}
+	return repo
+}
+
 func (s *Store) GetRepo(ctx context.Context, id int64) (Repository, error) {
-	row := s.db.QueryRowContext(ctx, `
-		SELECT id, name, source_type, source_location, cache_path, clone_mode, default_branch, owner_name, owner_avatar_url, has_token, last_synced_at, last_error, group_id, sort_order, created_at
-		FROM repositories WHERE id = ?`, id)
-	return scanRepo(row)
+	r, err := s.q.GetRepo(ctx, id)
+	if err != nil {
+		return Repository{}, err
+	}
+	return mapSQLCRepo(r), nil
 }
 
 func (s *Store) ListRepos(ctx context.Context) ([]Repository, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, name, source_type, source_location, cache_path, clone_mode, default_branch, owner_name, owner_avatar_url, has_token, last_synced_at, last_error, group_id, sort_order, created_at
-		FROM repositories ORDER BY sort_order ASC, name COLLATE NOCASE ASC`)
+	rows, err := s.q.ListRepos(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := make([]Repository, 0)
-	for rows.Next() {
-		r, err := scanRepo(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, r)
+	out := make([]Repository, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, mapSQLCRepo(r))
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func (s *Store) UpdateRepoSyncState(ctx context.Context, id int64, defaultBranch string, syncedAt *int64, lastErr string, hasToken *bool) error {
@@ -378,25 +453,22 @@ func (s *Store) UpdateRepoOwner(ctx context.Context, id int64, ownerName, ownerA
 }
 
 func (s *Store) ListRepoGroups(ctx context.Context) ([]RepoGroup, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, name, color, collapsed, sort_order, created_at
-		FROM repo_groups
-		ORDER BY sort_order ASC, name COLLATE NOCASE ASC`)
+	rows, err := s.q.ListRepoGroups(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := make([]RepoGroup, 0)
-	for rows.Next() {
-		var g RepoGroup
-		var collapsed int
-		if err := rows.Scan(&g.ID, &g.Name, &g.Color, &collapsed, &g.SortOrder, &g.CreatedAt); err != nil {
-			return nil, err
-		}
-		g.Collapsed = collapsed == 1
-		out = append(out, g)
+	out := make([]RepoGroup, 0, len(rows))
+	for _, g := range rows {
+		out = append(out, RepoGroup{
+			ID:        g.ID,
+			Name:      g.Name,
+			Color:     g.Color,
+			Collapsed: g.Collapsed == 1,
+			SortOrder: int(g.SortOrder),
+			CreatedAt: g.CreatedAt,
+		})
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func (s *Store) CreateRepoGroup(ctx context.Context, name, color string) (RepoGroup, error) {
@@ -622,8 +694,10 @@ func (s *Store) UpsertCommitsBatch(ctx context.Context, repoID int64, commits []
 	}
 	defer stmtFile.Close()
 
+	touchedDays := make(map[int64]struct{})
 	for _, c := range commits {
 		norm := strings.ToLower(strings.TrimSpace(c.AuthorEmail))
+		touchedDays[commitDay(c.AuthoredAt)] = struct{}{}
 		if _, err := stmtCommit.ExecContext(ctx, repoID, c.SHA, c.AuthorName, c.AuthorEmail, norm, c.AuthoredAt, c.AuthorOffsetMin, c.FirstParentSHA, c.Subject, c.ParentCount, boolToInt(c.IsMerge)); err != nil {
 			return err
 		}
@@ -636,7 +710,64 @@ func (s *Store) UpsertCommitsBatch(ctx context.Context, repoID int64, commits []
 			}
 		}
 	}
+	for day := range touchedDays {
+		if err := recomputeCommitDailyDay(ctx, tx, repoID, day); err != nil {
+			return err
+		}
+	}
 	return tx.Commit()
+}
+
+const daySeconds int64 = 86400
+
+func commitDay(ts int64) int64 {
+	return ts - ((ts%daySeconds)+daySeconds)%daySeconds
+}
+
+func recomputeCommitDailyDay(ctx context.Context, tx *sql.Tx, repoID, day int64) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM commit_daily WHERE repo_id = ? AND day = ?`, repoID, day); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO commit_daily(repo_id, day, commits, additions, deletions)
+		SELECT c.repo_id, ?, COUNT(DISTINCT c.sha), COALESCE(SUM(cf.additions), 0), COALESCE(SUM(cf.deletions), 0)
+		FROM commits c
+		LEFT JOIN commit_files cf ON cf.repo_id = c.repo_id AND cf.commit_sha = c.sha
+		WHERE c.repo_id = ? AND c.authored_at >= ? AND c.authored_at < ?
+		GROUP BY c.repo_id`, day, repoID, day, day+daySeconds)
+	return err
+}
+
+func (s *Store) QueryCommitDaily(ctx context.Context, repoIDs []int64, fromDay, toDay *int64) ([]CommitDailyStat, error) {
+	if len(repoIDs) == 0 {
+		return []CommitDailyStat{}, nil
+	}
+	ph, args := int64Placeholders(repoIDs)
+	var qb strings.Builder
+	qb.WriteString(`SELECT repo_id, day, commits, additions, deletions FROM commit_daily WHERE repo_id IN (` + ph + `) `)
+	if fromDay != nil {
+		qb.WriteString(`AND day >= ? `)
+		args = append(args, *fromDay)
+	}
+	if toDay != nil {
+		qb.WriteString(`AND day <= ? `)
+		args = append(args, *toDay)
+	}
+	qb.WriteString(`ORDER BY day ASC, repo_id ASC`)
+	rows, err := s.db.QueryContext(ctx, qb.String(), args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make([]CommitDailyStat, 0)
+	for rows.Next() {
+		var stat CommitDailyStat
+		if err := rows.Scan(&stat.RepoID, &stat.Day, &stat.Commits, &stat.Additions, &stat.Deletions); err != nil {
+			return nil, err
+		}
+		out = append(out, stat)
+	}
+	return out, rows.Err()
 }
 
 func (s *Store) GetBranchTips(ctx context.Context, repoID int64) (map[string]string, error) {
@@ -729,13 +860,49 @@ func (s *Store) DeleteMissingBranches(ctx context.Context, repoID int64, active 
 }
 
 func (s *Store) PruneOrphanCommits(ctx context.Context, repoID int64) error {
-	_, err := s.db.ExecContext(ctx, `
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `
 		DELETE FROM commits
 		WHERE repo_id = ?
 		  AND NOT EXISTS (
 		    SELECT 1 FROM branch_commits bc
 		    WHERE bc.repo_id = commits.repo_id AND bc.commit_sha = commits.sha
-		  )`, repoID)
+		  )`, repoID); err != nil {
+		return err
+	}
+	if err := s.rebuildCommitDailyTx(ctx, tx, repoID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) RebuildCommitDaily(ctx context.Context, repoID int64) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if err := s.rebuildCommitDailyTx(ctx, tx, repoID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+func (s *Store) rebuildCommitDailyTx(ctx context.Context, tx *sql.Tx, repoID int64) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM commit_daily WHERE repo_id = ?`, repoID); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `
+		INSERT INTO commit_daily(repo_id, day, commits, additions, deletions)
+		SELECT c.repo_id, c.authored_at - (c.authored_at % 86400), COUNT(DISTINCT c.sha), COALESCE(SUM(cf.additions), 0), COALESCE(SUM(cf.deletions), 0)
+		FROM commits c
+		LEFT JOIN commit_files cf ON cf.repo_id = c.repo_id AND cf.commit_sha = c.sha
+		WHERE c.repo_id = ?
+		GROUP BY c.repo_id, c.authored_at - (c.authored_at % 86400)`, repoID)
 	return err
 }
 

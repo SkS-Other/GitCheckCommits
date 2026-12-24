@@ -194,11 +194,11 @@ func TestGitHubProfileReplaceDataAndDetailMatching(t *testing.T) {
 			CloneURL:    "https://github.com/octocat/hello-world.git",
 		},
 		{
-			RepoName:    "alpha-untracked",
-			FullName:    "octocat/alpha-untracked",
-			Language:    "TypeScript",
-			Stars:       10,
-			Forks:       1,
+			RepoName: "alpha-untracked",
+			FullName: "octocat/alpha-untracked",
+			Language: "TypeScript",
+			Stars:    10,
+			Forks:    1,
 		},
 	}
 	activity := []GitHubProfileActivity{
