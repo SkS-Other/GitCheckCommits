@@ -1,6 +1,6 @@
 import { Keyboard, X } from "lucide-react";
 import { useT } from "../../i18n";
-import { useEscapeKey } from "./useEscapeKey";
+import { Modal } from "./Modal";
 
 const SHORTCUTS = [
   { keys: "Ctrl/⌘ + K", label: "shortcutQuickSwitcher" },
@@ -12,14 +12,11 @@ const SHORTCUTS = [
 
 export function ShortcutsModal({ open, onClose }: { open: boolean; onClose: () => void }) {
   const t = useT();
-  useEscapeKey(open, onClose);
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={onClose}>
+    <Modal open={open} onClose={onClose} title={t("shortcutsTitle")}>
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("shortcutsTitle")}
+        data-label={t("shortcutsTitle")}
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] p-5 space-y-4 text-xs"
       >
@@ -43,6 +40,6 @@ export function ShortcutsModal({ open, onClose }: { open: boolean; onClose: () =
           ))}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

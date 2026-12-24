@@ -5,7 +5,7 @@ import type { CloneMode, GitHubProfileDetail, GitHubProfileRepo, RemoteRepoPrevi
 import { useAppStore } from "../../store/useAppStore";
 import { useT } from "../../i18n";
 import { RepoOwnerIcon } from "../common/AuthorAvatar";
-import { useEscapeKey } from "./useEscapeKey";
+import { Modal } from "./Modal";
 
 function looksLikeRemoteURL(raw: string): boolean {
   const s = raw.trim();
@@ -46,8 +46,6 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
   const [preview, setPreview] = useState<RemoteRepoPreview | null>(null);
   const [previewKey, setPreviewKey] = useState("");
   const probeSeqRef = useRef(0);
-
-  useEscapeKey(open, onClose);
 
   const currentKey = `${url.trim()}\n${token.trim()}`;
 
@@ -239,7 +237,7 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={onClose}>
+    <Modal open={open} onClose={onClose}>
       <form
         onSubmit={handleSubmit}
         onClick={(e) => e.stopPropagation()}
@@ -503,6 +501,6 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
           </button>
         </div>
       </form>
-    </div>
+    </Modal>
   );
 }
