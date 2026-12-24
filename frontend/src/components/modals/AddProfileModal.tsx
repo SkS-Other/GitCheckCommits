@@ -5,7 +5,7 @@ import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { getPatCreationUrl, openExternalUrl } from "../../utils/openExternal";
 import { DeviceFlowCard } from "../profiles/DeviceFlowCard";
-import { useEscapeKey } from "./useEscapeKey";
+import { Modal } from "./Modal";
 
 interface AddProfileModalProps {
   open: boolean;
@@ -28,8 +28,6 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
   const [isSelf, setIsSelf] = useState(false);
   const [saving, setSaving] = useState(false);
   const wasBusyRef = useRef(false);
-
-  useEscapeKey(open, onClose);
 
   useEffect(() => {
     if (wasBusyRef.current && !deviceFlowBusy && !deviceFlowError && open) {
@@ -72,7 +70,7 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={onClose}>
+    <Modal open={open} onClose={onClose}>
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] p-5 space-y-4"
@@ -227,6 +225,6 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
           </div>
         )}
       </div>
-    </div>
+    </Modal>
   );
 }

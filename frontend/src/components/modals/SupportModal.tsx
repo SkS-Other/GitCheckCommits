@@ -2,7 +2,7 @@ import { useState } from "react";
 import { Check, Copy, ExternalLink, Heart, Star, X } from "lucide-react";
 import { useT } from "../../i18n";
 import { openExternalUrl } from "../../utils/openExternal";
-import { useEscapeKey } from "./useEscapeKey";
+import { Modal } from "./Modal";
 
 const GITHUB_REPO_URL = "https://github.com/krl76/GitCheckCommits";
 
@@ -23,8 +23,6 @@ export function SupportModal({ open, onClose }: { open: boolean; onClose: () => 
   const t = useT();
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
-  useEscapeKey(open, onClose);
-
   if (!open) return null;
 
   const handleCopy = async (id: string, address: string) => {
@@ -40,10 +38,7 @@ export function SupportModal({ open, onClose }: { open: boolean; onClose: () => 
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
-      onClick={onClose}
-    >
+    <Modal open={open} onClose={onClose}>
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] p-5 space-y-4 text-xs"
@@ -129,6 +124,6 @@ export function SupportModal({ open, onClose }: { open: boolean; onClose: () => 
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

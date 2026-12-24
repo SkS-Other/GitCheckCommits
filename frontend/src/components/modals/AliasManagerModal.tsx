@@ -4,7 +4,7 @@ import { api } from "../../api/client";
 import type { AliasGroup, AliasState } from "../../api/types";
 import { useAppStore } from "../../store/useAppStore";
 import { useT } from "../../i18n";
-import { useEscapeKey } from "./useEscapeKey";
+import { Modal } from "./Modal";
 
 const ALIAS_DRAG_MIME = "application/x-gcc-alias-email";
 
@@ -22,8 +22,6 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
   const [dropTargetGroupId, setDropTargetGroupId] = useState<number | null>(null);
   const draggedEmailRef = useRef<string | null>(null);
   const { selectedRepoIds, refreshRepos, refreshDashboard, setToast } = useAppStore();
-
-  useEscapeKey(open, onClose);
 
   const reload = async () => {
     const s = await api.listAliases();
@@ -217,7 +215,7 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={onClose}>
+    <Modal open={open} onClose={onClose}>
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-2xl max-h-[85vh] rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] flex flex-col"
@@ -578,6 +576,6 @@ export function AliasManagerModal({ open, onClose }: { open: boolean; onClose: (
           )}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

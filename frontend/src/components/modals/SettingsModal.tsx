@@ -10,7 +10,7 @@ import {
   type CustomThemeColors,
 } from "../../utils/themes";
 import { UpdateProgressBar } from "../common/UpdateProgressBar";
-import { useEscapeKey } from "./useEscapeKey";
+import { Modal } from "./Modal";
 
 const CUSTOM_COLOR_FIELDS: { key: keyof CustomThemeColors; labelKey: "colorCanvas" | "colorSurface" | "colorElevated" | "colorBorder" | "colorText" | "colorMuted" | "colorAccent" | "colorAdditions" | "colorDeletions" }[] = [
   { key: "bgCanvas", labelKey: "colorCanvas" },
@@ -56,8 +56,6 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
     applyTheme(settings.theme, settings.customTheme);
     onClose();
   }, [applyTheme, onClose, settings.customTheme, settings.theme]);
-
-  useEscapeKey(open, handleCancel);
 
   useEffect(() => {
     if (open) {
@@ -134,10 +132,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
   };
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4"
-      onClick={handleCancel}
-    >
+    <Modal open={open} onClose={handleCancel}>
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-lg max-h-[90vh] overflow-y-auto rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] p-5 space-y-4 text-xs"
@@ -412,6 +407,6 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

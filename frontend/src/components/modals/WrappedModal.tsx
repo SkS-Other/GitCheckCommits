@@ -29,7 +29,7 @@ import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { formatCount, getInitials } from "../../utils/format";
 import { formatExportError } from "../../utils/exportPng";
-import { useEscapeKey } from "./useEscapeKey";
+import { Modal } from "./Modal";
 
 interface WrappedModalProps {
   open: boolean;
@@ -243,8 +243,6 @@ export function WrappedModal({
     setSlideDir(explicitDir ?? (next > slideIndex ? "right" : "left"));
     setSlideIndex(next);
   };
-
-  useEscapeKey(open && !exportMenuOpen, onClose);
 
   useEffect(() => {
     if (!exportMenuOpen) return;
@@ -758,10 +756,7 @@ export function WrappedModal({
   );
 
   return (
-    <div
-      className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4"
-      onClick={onClose}
-    >
+    <Modal open={open} onClose={onClose} overlayClassName="bg-black/75">
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-[1000px] rounded-xl bg-[var(--bg-surface)] border border-[var(--border-default)] p-4 space-y-3 shadow-2xl"
@@ -1643,6 +1638,6 @@ export function WrappedModal({
           </div>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
