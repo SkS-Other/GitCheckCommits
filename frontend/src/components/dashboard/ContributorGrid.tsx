@@ -61,7 +61,7 @@ export function ContributorGrid({ onOpenAliases }: { onOpenAliases: () => void }
             value={searchAuthor}
             onChange={(e) => setSearchAuthor(e.target.value)}
             placeholder={t("filterContributorsPlaceholder")}
-            className="pl-8 pr-3 py-1 text-xs rounded-md bg-[var(--bg-surface)] border border-[var(--border-default)] w-56"
+            className="pl-8 pr-3 py-1 text-xs rounded-md bg-[var(--bg-surface)] border border-[var(--border-default)] w-full sm:w-56"
           />
         </div>
       </div>

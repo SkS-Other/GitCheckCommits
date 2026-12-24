@@ -225,7 +225,7 @@ export function App() {
         onOpenSupport={() => setSupportOpen(true)}
       />
 
-      <main className="flex-1 overflow-y-auto p-6 space-y-5">
+      <main className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-4 lg:p-6 space-y-3 sm:space-y-4 lg:space-y-5">
         {updateInfo?.available && !updateDismissed && (
           <div className="rounded-lg border border-[#1f6feb]/50 bg-[#1f6feb]/10 px-4 py-2.5 space-y-2 text-xs">
             <div className="flex items-center justify-between gap-3">
