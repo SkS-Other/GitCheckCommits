@@ -271,6 +271,20 @@ describe("ContributorDrawer", () => {
     expect(api.getTeamInsights).toHaveBeenCalledTimes(1);
   });
 
+  it("opens the keyboard shortcuts help with ? and ignores it while typing", async () => {
+    render(<App />);
+    fireEvent.keyDown(document, { key: "?" });
+    expect(screen.getByRole("dialog", { name: "Keyboard shortcuts" })).toBeTruthy();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
+
+    const input = document.createElement("input");
+    document.body.appendChild(input);
+    fireEvent.keyDown(input, { key: "?" });
+    expect(screen.queryByRole("dialog", { name: "Keyboard shortcuts" })).toBeNull();
+    input.remove();
+  });
+
   it("keeps the same commit search input mounted and focused across debounced re-fetches", async () => {
     vi.useFakeTimers();
     try {
