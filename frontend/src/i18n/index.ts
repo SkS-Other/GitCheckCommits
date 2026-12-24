@@ -348,6 +348,9 @@ const en = {
   shortcutSettings: "Open settings",
   shortcutHelp: "Show keyboard shortcuts",
   shortcutClose: "Close modal or drawer",
+  whatsNewTitle: "What's new",
+  whatsNewDesc: "GitCheckCommits was updated to",
+  viewReleaseNotes: "View release notes",
   repoBadge: "Repo",
   profileBadge: "Profile",
 
@@ -782,6 +785,9 @@ const ru: Record<TranslationKey, string> = {
   shortcutSettings: "Открыть настройки",
   shortcutHelp: "Показать горячие клавиши",
   shortcutClose: "Закрыть окно или панель",
+  whatsNewTitle: "Что нового",
+  whatsNewDesc: "GitCheckCommits обновлён до версии",
+  viewReleaseNotes: "Открыть описание релиза",
   repoBadge: "Репо",
   profileBadge: "Профиль",
 
@@ -1214,6 +1220,9 @@ const es: Record<TranslationKey, string> = {
   shortcutSettings: "Abrir configuración",
   shortcutHelp: "Mostrar atajos de teclado",
   shortcutClose: "Cerrar ventana o panel",
+  whatsNewTitle: "Novedades",
+  whatsNewDesc: "GitCheckCommits se actualizó a",
+  viewReleaseNotes: "Ver notas de la versión",
   repoBadge: "Repo",
   profileBadge: "Perfil",
 
@@ -1646,6 +1655,9 @@ const zh: Record<TranslationKey, string> = {
   shortcutSettings: "打开设置",
   shortcutHelp: "显示键盘快捷键",
   shortcutClose: "关闭模态窗口或抽屉",
+  whatsNewTitle: "新功能",
+  whatsNewDesc: "GitCheckCommits 已更新至版本",
+  viewReleaseNotes: "查看更新日志",
   repoBadge: "仓库",
   profileBadge: "主页",
 

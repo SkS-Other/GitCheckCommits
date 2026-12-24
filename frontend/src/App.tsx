@@ -25,6 +25,7 @@ import { SettingsModal } from "./components/modals/SettingsModal";
 import { SupportModal } from "./components/modals/SupportModal";
 import { QuickSwitcherModal } from "./components/modals/QuickSwitcherModal";
 import { ShortcutsModal } from "./components/modals/ShortcutsModal";
+import { WhatsNewModal } from "./components/modals/WhatsNewModal";
 import { UpdateProgressBar } from "./components/common/UpdateProgressBar";
 
 export function App() {
@@ -38,6 +39,7 @@ export function App() {
     loadingDashboard,
     syncProgress,
     viewMode,
+    appVersion,
     toast,
     updateInfo,
     updateProgress,
@@ -60,6 +62,7 @@ export function App() {
   const [supportOpen, setSupportOpen] = useState(false);
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [whatsNewOpen, setWhatsNewOpen] = useState(false);
   const dashboardRef = useRef<HTMLDivElement>(null);
   const overviewChartRef = useRef<echarts.ECharts | null>(null);
 
@@ -86,6 +89,21 @@ export function App() {
     const t = window.setTimeout(() => setToast(null), 4000);
     return () => window.clearTimeout(t);
   }, [toast, setToast]);
+
+  useEffect(() => {
+    if (!appVersion || appVersion === "dev") return;
+    const key = "gcc:lastSeenVersion";
+    let previous: string | null = null;
+    try {
+      previous = window.localStorage.getItem(key);
+      window.localStorage.setItem(key, appVersion);
+    } catch {
+      return;
+    }
+    if (previous && previous !== appVersion) {
+      setWhatsNewOpen(true);
+    }
+  }, [appVersion]);
 
   useEffect(() => {
     const intervalMin = settings.autoSyncIntervalMin ?? 0;
@@ -317,6 +335,7 @@ export function App() {
       <SupportModal open={supportOpen} onClose={() => setSupportOpen(false)} />
       <QuickSwitcherModal open={quickSwitcherOpen} onClose={() => setQuickSwitcherOpen(false)} />
       <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
+      <WhatsNewModal open={whatsNewOpen} version={appVersion} releaseUrl={updateInfo?.releaseUrl} onClose={() => setWhatsNewOpen(false)} />
 
       {toast && (
         <div className="fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)] text-xs shadow-lg">
