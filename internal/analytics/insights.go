@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/krl76/GitCheckCommits/internal/filter"
 	"github.com/krl76/GitCheckCommits/internal/store"
 )
 
@@ -40,7 +41,7 @@ type TeamInsights struct {
 	Ownership     []DirOwnership `json:"ownership"`
 }
 
-func ComputeTeamInsights(commits []store.CommitRecord, aliases []store.AliasGroup) TeamInsights {
+func ComputeTeamInsights(commits []store.CommitRecord, aliases []store.AliasGroup, matcher *filter.Matcher, hideNoiseOnly bool) TeamInsights {
 	out := TeamInsights{
 		Chronotype: "balanced",
 		Hotspots:   make([]FileHotspot, 0),
@@ -83,7 +84,22 @@ func ComputeTeamInsights(commits []store.CommitRecord, aliases []store.AliasGrou
 	var hourTotals [24]int
 	var dayTotals [7]int
 
+	included := 0
 	for _, c := range commits {
+		files := c.Files
+		if matcher != nil {
+			clean := make([]store.CommitFileRecord, 0, len(files))
+			for _, f := range files {
+				if !matcher.IsNoisy(f.FilePath) {
+					clean = append(clean, f)
+				}
+			}
+			if hideNoiseOnly && len(files) > 0 && len(clean) == 0 {
+				continue
+			}
+			files = clean
+		}
+		included++
 		t := time.Unix(c.AuthoredAt, 0).UTC()
 		monIdx := (int(t.Weekday()) + 6) % 7 // Mon=0..Sat=5, Sun=6
 		hour := t.Hour()
@@ -106,7 +122,7 @@ func ComputeTeamInsights(commits []store.CommitRecord, aliases []store.AliasGrou
 		seenFiles := make(map[string]bool)
 		seenDirs := make(map[string]bool)
 
-		for _, f := range c.Files {
+		for _, f := range files {
 			fp := strings.TrimSpace(f.FilePath)
 			totalAdd += f.Additions
 			totalDel += f.Deletions
@@ -141,7 +157,10 @@ func ComputeTeamInsights(commits []store.CommitRecord, aliases []store.AliasGrou
 		}
 	}
 
-	out.TotalCommits = len(commits)
+	if included == 0 {
+		return out
+	}
+	out.TotalCommits = included
 	out.TotalLines = totalAdd + totalDel
 	denom := totalAdd
 	if denom < 1 {

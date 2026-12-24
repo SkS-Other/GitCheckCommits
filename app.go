@@ -19,6 +19,7 @@ import (
 
 	"github.com/krl76/GitCheckCommits/internal/analytics"
 	"github.com/krl76/GitCheckCommits/internal/exporter"
+	"github.com/krl76/GitCheckCommits/internal/filter"
 	"github.com/krl76/GitCheckCommits/internal/gitexec"
 	"github.com/krl76/GitCheckCommits/internal/github"
 	"github.com/krl76/GitCheckCommits/internal/gitlab"
@@ -709,7 +710,15 @@ func (a *App) GetTeamInsights(q analytics.AnalyticsQuery) (analytics.TeamInsight
 	if err != nil {
 		return analytics.TeamInsights{}, err
 	}
-	return analytics.ComputeTeamInsights(commits, aliases), nil
+	var matcher *filter.Matcher
+	if q.NoiseFilterEnabled {
+		rules, err := a.store.ListNoiseRules(a.ctx)
+		if err != nil {
+			return analytics.TeamInsights{}, err
+		}
+		matcher = filter.NewMatcher(rules)
+	}
+	return analytics.ComputeTeamInsights(commits, aliases, matcher, q.HideNoiseOnlyCommits), nil
 }
 
 func (a *App) GetContributorDetail(q analytics.ContributorDetailQuery) (analytics.ContributorDetailResponse, error) {
