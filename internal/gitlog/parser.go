@@ -7,6 +7,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/krl76/GitCheckCommits/internal/gitexec"
 )
@@ -14,7 +15,7 @@ import (
 const (
 	recordSep = "\x1e"
 	fieldSep  = "\x1f"
-	logFormat = "%x1e%H%x1f%aN%x1f%aE%x1f%at%x1f%P%x1f%s"
+	logFormat = "%x1e%H%x1f%aN%x1f%aE%x1f%at%x1f%P%x1f%s%x1f%ai"
 )
 
 // ParsedFile represents a single file entry from `git log --numstat`.
@@ -28,14 +29,16 @@ type ParsedFile struct {
 
 // ParsedCommit represents a single parsed commit and its modified files.
 type ParsedCommit struct {
-	SHA         string
-	AuthorName  string
-	AuthorEmail string
-	AuthoredAt  int64
-	Subject     string
-	ParentCount int
-	IsMerge     bool
-	Files       []ParsedFile
+	SHA             string
+	AuthorName      string
+	AuthorEmail     string
+	AuthoredAt      int64
+	AuthorOffsetMin int
+	FirstParentSHA  string
+	Subject         string
+	ParentCount     int
+	IsMerge         bool
+	Files           []ParsedFile
 }
 
 // StreamRepoLog runs `git log --numstat` in repoPath for revSpec and invokes onCommit for each commit.
@@ -141,14 +144,29 @@ func parseHeaderLine(line string) *ParsedCommit {
 	}
 	ts, _ := strconv.ParseInt(parts[3], 10, 64)
 	parents := strings.Fields(parts[4])
+	subject := parts[5]
+	offsetMin := 0
+	if idx := strings.LastIndex(subject, fieldSep); idx >= 0 {
+		if t, err := time.Parse("2006-01-02 15:04:05 -0700", strings.TrimSpace(subject[idx+len(fieldSep):])); err == nil {
+			_, offsetSec := t.Zone()
+			offsetMin = offsetSec / 60
+			subject = subject[:idx]
+		}
+	}
+	firstParent := ""
+	if len(parents) > 0 {
+		firstParent = parents[0]
+	}
 	return &ParsedCommit{
-		SHA:         parts[0],
-		AuthorName:  parts[1],
-		AuthorEmail: parts[2],
-		AuthoredAt:  ts,
-		Subject:     parts[5],
-		ParentCount: len(parents),
-		IsMerge:     len(parents) > 1,
+		SHA:             parts[0],
+		AuthorName:      parts[1],
+		AuthorEmail:     parts[2],
+		AuthoredAt:      ts,
+		AuthorOffsetMin: offsetMin,
+		FirstParentSHA:  firstParent,
+		Subject:         subject,
+		ParentCount:     len(parents),
+		IsMerge:         len(parents) > 1,
 	}
 }
 

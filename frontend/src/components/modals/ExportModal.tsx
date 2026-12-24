@@ -7,7 +7,7 @@ import { useT } from "../../i18n";
 import { captureElementToPng, formatExportError } from "../../utils/exportPng";
 import { isDarkTheme } from "../../utils/themes";
 import { formatCount, formatShortDate } from "../../utils/format";
-import { useEscapeKey } from "./useEscapeKey";
+import { Modal } from "./Modal";
 
 interface ExportModalProps {
   open: boolean;
@@ -35,8 +35,6 @@ export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }:
   const [busyKind, setBusyKind] = useState<ExportKind | null>(null);
   const [error, setError] = useState("");
   const [copiedMd, setCopiedMd] = useState(false);
-
-  useEscapeKey(open, onClose);
 
   useEffect(() => {
     if (open) {
@@ -118,7 +116,7 @@ export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }:
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={onClose}>
+    <Modal open={open} onClose={onClose}>
       <div
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] p-5 space-y-4 text-xs"
@@ -292,6 +290,6 @@ export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }:
           </div>
         )}
       </div>
-    </div>
+    </Modal>
   );
 }

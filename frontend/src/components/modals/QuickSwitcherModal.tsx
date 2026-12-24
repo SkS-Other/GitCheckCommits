@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { FolderGit2, Search, User } from "lucide-react";
 import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
-import { useEscapeKey } from "./useEscapeKey";
+import { Modal } from "./Modal";
 
 interface QuickSwitcherModalProps {
   open: boolean;
@@ -31,8 +31,6 @@ export function QuickSwitcherModal({ open, onClose }: QuickSwitcherModalProps) {
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
-
-  useEscapeKey(open, onClose);
 
   useEffect(() => {
     if (open) {
@@ -113,17 +111,9 @@ export function QuickSwitcherModal({ open, onClose }: QuickSwitcherModalProps) {
   };
 
   return (
-    <div
-      data-testid="quick-switcher-backdrop"
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
-      className="fixed inset-0 z-50 bg-black/60 flex items-start justify-center pt-[15vh] p-4"
-    >
+    <Modal open={open} onClose={onClose} align="top" title={t("quickSwitcherLabel")} testId="quick-switcher-backdrop">
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("quickSwitcherLabel")}
+        data-label={t("quickSwitcherLabel")}
         className="w-full max-w-lg rounded-lg border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-xl overflow-hidden"
       >
         <div className="flex items-center gap-2 px-3 py-2.5 border-b border-[var(--border-default)]">
@@ -183,6 +173,6 @@ export function QuickSwitcherModal({ open, onClose }: QuickSwitcherModalProps) {
           )}
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }

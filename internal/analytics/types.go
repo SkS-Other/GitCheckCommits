@@ -12,6 +12,8 @@ type AnalyticsQuery struct {
 	NoiseFilterEnabled   bool    `json:"noiseFilterEnabled"`
 	HideNoiseOnlyCommits bool    `json:"hideNoiseOnlyCommits"`
 	SearchAuthor         string  `json:"searchAuthor"`
+	TimezoneMode         string  `json:"timezoneMode"`
+	FirstParent          bool    `json:"firstParent"`
 }
 
 type TimeBucket struct {

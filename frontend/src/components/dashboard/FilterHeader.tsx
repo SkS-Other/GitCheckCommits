@@ -17,12 +17,14 @@ export function FilterHeader({ onOpenExport, onOpenNoise }: { onOpenExport: () =
     periodPreset,
     metric,
     excludeMerges,
+    firstParent,
     noiseFilterEnabled,
     dashboard,
     setBranchFilter,
     setPeriodPreset,
     setMetric,
     setExcludeMerges,
+    setFirstParent,
     setNoiseFilterEnabled,
   } = useAppStore();
 
@@ -112,15 +114,15 @@ export function FilterHeader({ onOpenExport, onOpenNoise }: { onOpenExport: () =
         <select
           value={metric}
           onChange={(e) => setMetric(e.target.value as MetricType)}
-          title={commitsOnly ? "Line stats unavailable in Commits Only mode" : undefined}
+          title={commitsOnly ? t("lineStatsUnavailableCommitsOnly") : undefined}
           className="px-2.5 py-1.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)]"
         >
           <option value="commits">{t("metricCommits")}</option>
           <option value="additions" disabled={commitsOnly}>
-            {t("metricAdditions")}{commitsOnly ? " (N/A)" : ""}
+            {t("metricAdditions")}{commitsOnly ? ` ${t("notApplicable")}` : ""}
           </option>
           <option value="deletions" disabled={commitsOnly}>
-            {t("metricDeletions")}{commitsOnly ? " (N/A)" : ""}
+            {t("metricDeletions")}{commitsOnly ? ` ${t("notApplicable")}` : ""}
           </option>
         </select>
 
@@ -132,6 +134,19 @@ export function FilterHeader({ onOpenExport, onOpenNoise }: { onOpenExport: () =
             className="accent-[#1f6feb]"
           />
           <span>{t("noMerges")}</span>
+        </label>
+
+        <label
+          title={t("firstParentHint")}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)] cursor-pointer"
+        >
+          <input
+            type="checkbox"
+            checked={firstParent}
+            onChange={(e) => setFirstParent(e.target.checked)}
+            className="accent-[#1f6feb]"
+          />
+          <span>{t("firstParentLabel")}</span>
         </label>
 
         {!commitsOnly && (

@@ -168,7 +168,7 @@ describe("App empty state and banners", () => {
     render(<App />);
 
     expect(await screen.findByText(/1\.2\.0/)).toBeTruthy();
-    expect(screen.getByText(/current: 1\.0\.0/)).toBeTruthy();
+    expect(screen.getByText(/Current version: 1\.0\.0/)).toBeTruthy();
     const link = screen.getByRole("link", { name: "Release notes" });
     expect(link.getAttribute("href")).toBe("https://github.com/krl76/GitCheckCommits/releases/tag/v1.2.0");
 

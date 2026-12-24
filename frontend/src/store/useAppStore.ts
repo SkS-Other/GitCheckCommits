@@ -24,6 +24,7 @@ import type {
   Workspace,
 } from "../api/types";
 import { computePeriodBounds } from "../utils/format";
+import { translate, type TranslationKey } from "../i18n";
 import { applyThemeToDocument } from "../utils/themes";
 
 interface AppStoreState {
@@ -55,6 +56,7 @@ interface AppStoreState {
   metric: MetricType;
   granularity: "auto" | "day" | "week" | "month";
   excludeMerges: boolean;
+  firstParent: boolean;
   noiseFilterEnabled: boolean;
   hideNoiseOnlyCommits: boolean;
   searchAuthor: string;
@@ -106,6 +108,7 @@ interface AppStoreState {
   setBrushRange: (fromUnix: number | null, toUnix: number | null) => void;
   setMetric: (metric: MetricType) => void;
   setExcludeMerges: (v: boolean) => void;
+  setFirstParent: (v: boolean) => void;
   setNoiseFilterEnabled: (v: boolean) => void;
   setHideNoiseOnlyCommits: (v: boolean) => void;
   setSearchAuthor: (s: string) => void;
@@ -139,6 +142,16 @@ function clearSearchDebounce() {
 }
 
 export const useAppStore = create<AppStoreState>((set, get) => {
+  const tr = (key: TranslationKey, vars?: Record<string, string | number>): string => {
+    let msg = translate(get().settings.language, key);
+    if (vars) {
+      for (const [name, value] of Object.entries(vars)) {
+        msg = msg.replaceAll(`{${name}}`, String(value));
+      }
+    }
+    return msg;
+  };
+
   const fetchBranches = (repoIds: number[]) => {
     const reqId = ++branchesRequestId;
     if (repoIds.length === 0) {
@@ -196,6 +209,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
   metric: "commits",
   granularity: "auto",
   excludeMerges: true,
+  firstParent: false,
   noiseFilterEnabled: true,
   hideNoiseOnlyCommits: false,
   searchAuthor: "",
@@ -227,6 +241,8 @@ export const useAppStore = create<AppStoreState>((set, get) => {
       noiseFilterEnabled: s.noiseFilterEnabled,
       hideNoiseOnlyCommits: s.hideNoiseOnlyCommits,
       searchAuthor: s.searchAuthor,
+      timezoneMode: s.settings.timezoneMode === "author" ? "author" : "utc",
+      firstParent: s.firstParent,
     };
   },
 
@@ -503,7 +519,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
       const count = await api.autoGroupReposByOwner();
       await get().refreshRepos();
       if (count > 0) {
-        set({ toast: `Grouped ${count} repositories by owner` });
+        set({ toast: tr("groupedReposToast", { count }) });
       }
     } catch (err) {
       set({ toast: String(err) });
@@ -571,7 +587,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
         profiles,
         profileDetails: { ...state.profileDetails, [profileId]: detail },
         syncingProfileIds: { ...state.syncingProfileIds, [profileId]: false },
-        toast: token.trim() ? "GitHub token updated" : "GitHub token removed",
+        toast: tr(token.trim() ? "githubTokenUpdated" : "githubTokenRemoved"),
       }));
     } catch (err) {
       set((state) => ({
@@ -645,7 +661,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
           set({ deviceFlow: null, deviceFlowBusy: false, deviceFlowError: null });
           await get().refreshRepos();
           get().selectOnlyProfile(profile.id);
-          set({ toast: `Signed in as @${profile.login}` });
+          set({ toast: tr("signedInAsToast", { login: profile.login }) });
         })
         .catch((err) => {
           if (seq !== deviceFlowSeq) return;
@@ -673,7 +689,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
           set({ deviceFlow: null, deviceFlowBusy: false, deviceFlowError: null });
           await get().refreshRepos();
           get().selectOnlyProfile(profile.id);
-          set({ toast: `Signed in as @${profile.login}` });
+          set({ toast: tr("signedInAsToast", { login: profile.login }) });
         })
         .catch((err) => {
           if (seq !== deviceFlowSeq) return;
@@ -836,6 +852,11 @@ export const useAppStore = create<AppStoreState>((set, get) => {
     void get().refreshDashboard();
   },
 
+  setFirstParent: (firstParent) => {
+    set({ firstParent });
+    void get().refreshDashboard();
+  },
+
   setNoiseFilterEnabled: (noiseFilterEnabled) => {
     set({ noiseFilterEnabled });
     void get().refreshDashboard();
@@ -873,7 +894,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
       set({
         updateProgress: p,
         installingUpdate: false,
-        toast: p.message || "Update failed",
+        toast: p.message || tr("updateFailedToast"),
       });
       return;
     }
@@ -896,8 +917,8 @@ export const useAppStore = create<AppStoreState>((set, get) => {
       if (!silent) {
         set({
           toast: info.available
-            ? `Update available: ${info.latestVersion}`
-            : `You are up to date (${info.currentVersion})`,
+            ? tr("updateAvailableToast", { version: info.latestVersion })
+            : tr("upToDateToast", { version: info.currentVersion }),
         });
       }
     } catch (err) {

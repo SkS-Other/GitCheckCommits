@@ -55,7 +55,8 @@ type TeamInsights struct {
 	Hygiene       CommitHygiene  `json:"commitHygiene"`
 }
 
-func ComputeTeamInsights(commits []store.CommitRecord, aliases []store.AliasGroup, matcher *filter.Matcher, hideNoiseOnly bool) TeamInsights {
+func ComputeTeamInsights(commits []store.CommitRecord, aliases []store.AliasGroup, matcher *filter.Matcher, hideNoiseOnly bool, timezoneMode ...string) TeamInsights {
+	authorTZ := len(timezoneMode) > 0 && timezoneMode[0] == "author"
 	out := TeamInsights{
 		Chronotype: "balanced",
 		Hotspots:   make([]FileHotspot, 0),
@@ -118,7 +119,11 @@ func ComputeTeamInsights(commits []store.CommitRecord, aliases []store.AliasGrou
 				out.Hygiene.FixupWIP++
 			}
 		}
-		t := time.Unix(c.AuthoredAt, 0).UTC()
+		ts := c.AuthoredAt
+		if authorTZ {
+			ts += int64(c.AuthorOffsetMin) * 60
+		}
+		t := time.Unix(ts, 0).UTC()
 		monIdx := (int(t.Weekday()) + 6) % 7 // Mon=0..Sat=5, Sun=6
 		hour := t.Hour()
 

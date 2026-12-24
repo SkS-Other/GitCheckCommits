@@ -1,7 +1,7 @@
 import { Sparkles, X } from "lucide-react";
 import { useT } from "../../i18n";
 import { openExternalUrl } from "../../utils/openExternal";
-import { useEscapeKey } from "./useEscapeKey";
+import { Modal } from "./Modal";
 
 export function WhatsNewModal({
   open,
@@ -15,15 +15,12 @@ export function WhatsNewModal({
   onClose: () => void;
 }) {
   const t = useT();
-  useEscapeKey(open, onClose);
   if (!open) return null;
   const url = releaseUrl || `https://github.com/krl76/GitCheckCommits/releases/tag/v${version.replace(/^v/, "")}`;
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4" onClick={onClose}>
+    <Modal open={open} onClose={onClose} title={t("whatsNewTitle")}>
       <div
-        role="dialog"
-        aria-modal="true"
-        aria-label={t("whatsNewTitle")}
+        data-label={t("whatsNewTitle")}
         onClick={(e) => e.stopPropagation()}
         className="w-full max-w-md rounded-lg bg-[var(--bg-surface)] border border-[var(--border-default)] p-5 space-y-4 text-xs"
       >
@@ -58,6 +55,6 @@ export function WhatsNewModal({
           </button>
         </div>
       </div>
-    </div>
+    </Modal>
   );
 }
