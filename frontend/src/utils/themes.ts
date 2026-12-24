@@ -5,7 +5,8 @@ export type ThemeId =
   | "dracula"
   | "tokyo-night"
   | "solarized-dark"
-  | "custom";
+  | "custom"
+  | "system";
 
 export interface CustomThemeColors {
   bgCanvas: string;
@@ -21,7 +22,7 @@ export interface CustomThemeColors {
 }
 
 export interface ThemePreset {
-  id: Exclude<ThemeId, "custom">;
+  id: Exclude<ThemeId, "custom" | "system">;
   label: string;
   colorScheme: "dark" | "light";
   colors: CustomThemeColors;
@@ -187,7 +188,17 @@ export function parseCustomTheme(raw?: string): CustomThemeColors {
   }
 }
 
+export function systemPrefersDark(): boolean {
+  if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+    return true;
+  }
+  return window.matchMedia("(prefers-color-scheme: dark)").matches;
+}
+
 function resolveTheme(themeId: string, customThemeRaw?: string): { colors: CustomThemeColors; colorScheme: "dark" | "light" } {
+  if (themeId === "system") {
+    themeId = systemPrefersDark() ? "dark" : "light";
+  }
   if (themeId === "custom") {
     const colors = parseCustomTheme(customThemeRaw);
     return { colors, colorScheme: relativeLuminance(colors.bgCanvas) > 0.5 ? "light" : "dark" };
