@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/krl76/GitCheckCommits/internal/analytics"
+	"github.com/xuri/excelize/v2"
 )
 
 // WriteSummaryCSV writes a contributor summary table in CSV format to w.
@@ -78,6 +79,45 @@ func WriteReportHTML(w io.Writer, q analytics.AnalyticsQuery, dash analytics.Das
 	b.WriteString("</tbody></table></body></html>")
 	_, err := io.WriteString(w, b.String())
 	return err
+}
+
+func WriteReportXLSX(w io.Writer, dash analytics.DashboardResponse, commits []analytics.CommitDetail) error {
+	f := excelize.NewFile()
+	defer f.Close()
+	summary := "Summary"
+	if err := f.SetSheetName("Sheet1", summary); err != nil {
+		return err
+	}
+	head := []any{"Rank", "Author", "Email", "Commits", "Additions", "Deletions"}
+	if err := f.SetSheetRow(summary, "A1", &head); err != nil {
+		return err
+	}
+	for i, c := range dash.Contributors {
+		row := []any{c.Rank, c.DisplayName, c.PrimaryEmail, c.Commits, c.Additions, c.Deletions}
+		cell := fmt.Sprintf("A%d", i+2)
+		if err := f.SetSheetRow(summary, cell, &row); err != nil {
+			return err
+		}
+	}
+	const commitsSheet = "Commits"
+	if _, err := f.NewSheet(commitsSheet); err != nil {
+		return err
+	}
+	commitHead := []any{"Repository", "SHA", "DateUTC", "Subject", "IsMerge", "Additions", "Deletions"}
+	if err := f.SetSheetRow(commitsSheet, "A1", &commitHead); err != nil {
+		return err
+	}
+	for i, c := range commits {
+		row := []any{c.RepoName, c.SHA, time.Unix(c.AuthoredAt, 0).UTC().Format(time.RFC3339), c.Subject, c.IsMerge, c.Additions, c.Deletions}
+		cell := fmt.Sprintf("A%d", i+2)
+		if err := f.SetSheetRow(commitsSheet, cell, &row); err != nil {
+			return err
+		}
+	}
+	_ = f.SetColWidth(summary, "B", "B", 28)
+	_ = f.SetColWidth(summary, "C", "C", 28)
+	_ = f.SetColWidth(commitsSheet, "D", "D", 60)
+	return f.Write(w)
 }
 
 func WriteReportJSON(w io.Writer, q analytics.AnalyticsQuery, dash analytics.DashboardResponse) error {

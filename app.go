@@ -1361,6 +1361,32 @@ func (a *App) ExportJSON(q analytics.AnalyticsQuery) (string, error) {
 	return outPath, nil
 }
 
+func (a *App) ExportXLSX(q analytics.AnalyticsQuery) (string, error) {
+	if len(q.RepoIDs) == 0 {
+		return "", fmt.Errorf("no repositories selected for export")
+	}
+	dash, err := a.analytics.GetDashboard(a.ctx, q)
+	if err != nil {
+		return "", err
+	}
+	commits, err := a.analytics.ListCommitDetails(a.ctx, q)
+	if err != nil {
+		return "", err
+	}
+	var buf bytes.Buffer
+	if err := exporter.WriteReportXLSX(&buf, dash, commits); err != nil {
+		return "", err
+	}
+	outPath, err := a.saveDialog("contributors-report.xlsx", "*.xlsx")
+	if err != nil || outPath == "" {
+		return "", err
+	}
+	if err := os.WriteFile(outPath, buf.Bytes(), 0o644); err != nil {
+		return "", err
+	}
+	return outPath, nil
+}
+
 func (a *App) ExportHTML(q analytics.AnalyticsQuery) (string, error) {
 	dash, err := a.analytics.GetDashboard(a.ctx, q)
 	if err != nil {
