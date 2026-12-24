@@ -317,7 +317,8 @@ GitCheckCommits/
 ```bash
 git clone https://github.com/krl76/GitCheckCommits.git
 cd GitCheckCommits
-cd frontend && npm ci && cd ..
+# frontend/dist is embedded into the Go binary, so build it before go test/go build
+cd frontend && npm ci && npm run build && cd ..
 
 # Generate Wails Go-to-JS bindings required by the frontend build
 wails generate module
