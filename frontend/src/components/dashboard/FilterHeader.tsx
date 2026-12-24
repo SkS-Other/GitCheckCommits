@@ -17,12 +17,14 @@ export function FilterHeader({ onOpenExport, onOpenNoise }: { onOpenExport: () =
     periodPreset,
     metric,
     excludeMerges,
+    firstParent,
     noiseFilterEnabled,
     dashboard,
     setBranchFilter,
     setPeriodPreset,
     setMetric,
     setExcludeMerges,
+    setFirstParent,
     setNoiseFilterEnabled,
   } = useAppStore();
 
@@ -132,6 +134,19 @@ export function FilterHeader({ onOpenExport, onOpenNoise }: { onOpenExport: () =
             className="accent-[#1f6feb]"
           />
           <span>{t("noMerges")}</span>
+        </label>
+
+        <label
+          title={t("firstParentHint")}
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)] cursor-pointer"
+        >
+          <input
+            type="checkbox"
+            checked={firstParent}
+            onChange={(e) => setFirstParent(e.target.checked)}
+            className="accent-[#1f6feb]"
+          />
+          <span>{t("firstParentLabel")}</span>
         </label>
 
         {!commitsOnly && (

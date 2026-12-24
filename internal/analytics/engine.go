@@ -104,7 +104,7 @@ func (e *Engine) getDashboard(ctx context.Context, q AnalyticsQuery) (DashboardR
 	}
 
 	// Load full range (unbounded by FromUnix/ToUnix) so FullTimeline always powers the brush slider.
-	allCommits, err := e.store.QueryCommitsWithFiles(ctx, q.RepoIDs, q.BranchMode, q.BranchName, q.ExcludeMerges, nil, nil)
+	allCommits, err := e.store.QueryCommitsWithFiles(ctx, q.RepoIDs, q.BranchMode, q.BranchName, q.ExcludeMerges, nil, nil, q.FirstParent)
 	if err != nil {
 		return DashboardResponse{}, err
 	}
@@ -382,7 +382,7 @@ func (e *Engine) GetContributorDetail(ctx context.Context, q ContributorDetailQu
 }
 
 func (e *Engine) getContributorDetail(ctx context.Context, q ContributorDetailQuery) (ContributorDetailResponse, error) {
-	commits, err := e.store.QueryCommitsWithFiles(ctx, q.RepoIDs, q.BranchMode, q.BranchName, q.ExcludeMerges, q.FromUnix, q.ToUnix)
+	commits, err := e.store.QueryCommitsWithFiles(ctx, q.RepoIDs, q.BranchMode, q.BranchName, q.ExcludeMerges, q.FromUnix, q.ToUnix, q.FirstParent)
 	if err != nil {
 		return ContributorDetailResponse{}, err
 	}
@@ -575,7 +575,7 @@ func (e *Engine) getContributorDetail(ctx context.Context, q ContributorDetailQu
 // ListCommitDetails returns all matching commits across selected repos in a single store pass.
 func (e *Engine) ListCommitDetails(ctx context.Context, q AnalyticsQuery) ([]CommitDetail, error) {
 	q = normalizeQuery(q)
-	commits, err := e.store.QueryCommitsWithFiles(ctx, q.RepoIDs, q.BranchMode, q.BranchName, q.ExcludeMerges, q.FromUnix, q.ToUnix)
+	commits, err := e.store.QueryCommitsWithFiles(ctx, q.RepoIDs, q.BranchMode, q.BranchName, q.ExcludeMerges, q.FromUnix, q.ToUnix, q.FirstParent)
 	if err != nil {
 		return nil, err
 	}
