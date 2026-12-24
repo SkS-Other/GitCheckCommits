@@ -591,3 +591,25 @@ func TestDeterministicTieOrdering(t *testing.T) {
 		}
 	}
 }
+
+func TestComputeBusFactorSeriesRollingWindow(t *testing.T) {
+	buckets := []TimeBucket{{Timestamp: 1}, {Timestamp: 2}, {Timestamp: 3}, {Timestamp: 4}, {Timestamp: 5}}
+	contributors := []ContributorSummary{
+		{Series: []int{5, 0, 0, 0, 0}},
+		{Series: []int{0, 5, 0, 0, 0}},
+		{Series: []int{0, 0, 5, 5, 5}},
+	}
+	points := computeBusFactorSeries(buckets, contributors, 4)
+	if len(points) != 5 {
+		t.Fatalf("expected 5 points, got %d", len(points))
+	}
+	if points[2].BusFactor != 2 || points[2].TopShare != 33 {
+		t.Fatalf("bucket 3: got %+v, want busFactor=2 topShare=33", points[2])
+	}
+	if points[3].BusFactor != 1 || points[3].TopShare != 50 {
+		t.Fatalf("bucket 4: got %+v, want busFactor=1 topShare=50", points[3])
+	}
+	if points[4].BusFactor != 1 || points[4].TopShare != 75 {
+		t.Fatalf("bucket 5: got %+v, want busFactor=1 topShare=75", points[4])
+	}
+}
