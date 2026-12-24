@@ -5,6 +5,7 @@ import { api } from "../../api/client";
 import { useAppStore } from "../../store/useAppStore";
 import { useT } from "../../i18n";
 import { captureElementToPng, formatExportError } from "../../utils/exportPng";
+import { isDarkTheme } from "../../utils/themes";
 import { formatCount, formatShortDate } from "../../utils/format";
 import { useEscapeKey } from "./useEscapeKey";
 
@@ -186,10 +187,11 @@ export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }:
                 if (!overviewChart) {
                   throw new Error("Overview chart is not ready yet.");
                 }
+                const canvasBg = getComputedStyle(document.documentElement).getPropertyValue("--bg-canvas").trim();
                 const dataUrl = overviewChart.getDataURL({
                   type: "png",
                   pixelRatio: 2,
-                  backgroundColor: settings.theme === "dark" ? "#0d1117" : "#ffffff",
+                  backgroundColor: canvasBg || (isDarkTheme(settings.theme, settings.customTheme) ? "#0d1117" : "#ffffff"),
                 });
                 return api.savePNGFile("commits-over-time.png", dataUrl);
               })
@@ -234,7 +236,7 @@ export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }:
                 if (!dashboardEl) {
                   throw new Error("Dashboard is not ready to export yet.");
                 }
-                const dataUrl = await captureElementToPng(dashboardEl, settings.theme === "dark");
+                const dataUrl = await captureElementToPng(dashboardEl, isDarkTheme(settings.theme, settings.customTheme));
                 return api.savePNGFile("contributors-dashboard.png", dataUrl);
               })
             }

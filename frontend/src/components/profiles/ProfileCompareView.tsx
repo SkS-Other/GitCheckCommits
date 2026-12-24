@@ -5,6 +5,7 @@ import type { GitHubProfileRepo } from "../../api/types";
 import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { formatCount, getInitials } from "../../utils/format";
+import { isDarkTheme } from "../../utils/themes";
 import { EChartBox } from "../charts/EChartBox";
 
 const COMPARE_COLORS = ["#58a6ff", "#3fb950", "#d2a8ff", "#f0883e", "#f85149", "#79c0ff"];
@@ -58,7 +59,7 @@ export function ProfileCompareView() {
       }
     }
     const days = Array.from(daySet).sort((a, b) => a.localeCompare(b));
-    const isDark = settings.theme === "dark";
+    const isDark = isDarkTheme(settings.theme, settings.customTheme);
     const textMuted = isDark ? "#8b949e" : "#57606a";
     const borderCol = isDark ? "#30363d" : "#d0d7de";
 
@@ -105,7 +106,7 @@ export function ProfileCompareView() {
         };
       }),
     };
-  }, [selectedProfiles, profileDetails, settings.theme]);
+  }, [selectedProfiles, profileDetails, settings.theme, settings.customTheme]);
 
   const handleSyncAll = () => {
     for (const p of selectedProfiles) {
