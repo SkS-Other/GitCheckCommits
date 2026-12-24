@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   ChevronDown,
   ChevronRight,
@@ -95,6 +95,31 @@ export function Sidebar({
   const [groupDropHighlightId, setGroupDropHighlightId] = useState<number | null>(null);
   const [groupReorderTarget, setGroupReorderTarget] = useState<{ groupId: number; edge: DropEdge } | null>(null);
   const [ungroupedHighlight, setUngroupedHighlight] = useState(false);
+
+  const [contextMenu, setContextMenu] = useState<
+    | { kind: "repo"; repoId: number; x: number; y: number }
+    | { kind: "group"; groupId: number; x: number; y: number }
+    | null
+  >(null);
+
+  useEffect(() => {
+    if (!contextMenu) return;
+    const close = (e: Event) => {
+      if (e.target instanceof Element && e.target.closest("[data-sidebar-menu]")) return;
+      setContextMenu(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setContextMenu(null);
+    };
+    window.addEventListener("pointerdown", close);
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("blur", close);
+    return () => {
+      window.removeEventListener("pointerdown", close);
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("blur", close);
+    };
+  }, [contextMenu]);
 
   // Sidebar repo search & quick filter state
   const [repoSearch, setRepoSearch] = useState("");
@@ -313,6 +338,10 @@ export function Sidebar({
       <div
         key={r.id}
         data-testid={`repo-row-${r.id}`}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          setContextMenu({ kind: "repo", repoId: r.id, x: e.clientX, y: e.clientY });
+        }}
         draggable
         onDragStart={(e) => {
           e.stopPropagation();
@@ -752,6 +781,10 @@ export function Sidebar({
             >
               <div
                 data-testid={`group-header-${g.id}`}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  setContextMenu({ kind: "group", groupId: g.id, x: e.clientX, y: e.clientY });
+                }}
                 draggable={renamingGroupId !== g.id}
                 onDragStart={(e) => {
                   dragRef.current = { kind: "group", id: g.id };
@@ -1208,6 +1241,91 @@ export function Sidebar({
           </div>
         </div>
       </div>
+
+      {contextMenu && (() => {
+        const menuRepos = contextMenu.kind === "repo" ? repos.find((r) => r.id === contextMenu.repoId) : undefined;
+        const menuGroup = contextMenu.kind === "group" ? sortedGroups.find((g) => g.id === contextMenu.groupId) : undefined;
+        if (!menuRepos && !menuGroup) return null;
+        const maxX = typeof window !== "undefined" ? window.innerWidth - 190 : contextMenu.x;
+        const maxY = typeof window !== "undefined" ? window.innerHeight - 180 : contextMenu.y;
+        const left = Math.max(8, Math.min(contextMenu.x, maxX));
+        const top = Math.max(8, Math.min(contextMenu.y, maxY));
+        const itemClass = "w-full text-left px-3 py-1.5 text-xs hover:bg-[var(--bg-elevated)] flex items-center gap-2";
+        const run = (action: () => void) => {
+          setContextMenu(null);
+          action();
+        };
+        return (
+          <div
+            role="menu"
+            data-testid="sidebar-context-menu"
+            data-sidebar-menu
+            onPointerDown={(e) => e.stopPropagation()}
+            className="fixed z-50 w-44 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] shadow-lg py-1"
+            style={{ left, top }}
+          >
+            {menuRepos && (
+              <>
+                <button type="button" role="menuitem" className={itemClass} onClick={() => run(() => selectOnlyRepo(menuRepos.id))}>
+                  {t("viewDetails")}
+                </button>
+                <button type="button" role="menuitem" className={itemClass} onClick={() => run(() => void api.syncRepo(menuRepos.id).catch((err) => setToast(String(err))))}>
+                  {t("sync")}
+                </button>
+                <button type="button" role="menuitem" className={itemClass} onClick={() => run(() => void handleRevealRepo(menuRepos.id))}>
+                  {t("openLocation")}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={itemClass + " text-[#f85149]"}
+                  onClick={() => run(() => void handleRemoveRepo(menuRepos.id))}
+                >
+                  {t("remove")}
+                </button>
+              </>
+            )}
+            {menuGroup && (
+              <>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={itemClass}
+                  onClick={() =>
+                    run(() => {
+                      const ids = repos.filter((r) => r.groupId === menuGroup.id).map((r) => r.id);
+                      if (ids.length > 0) void api.syncRepos(ids).catch((err) => setToast(String(err)));
+                    })
+                  }
+                >
+                  {t("syncGroup")}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={itemClass}
+                  onClick={() =>
+                    run(() => {
+                      setRenamingGroupId(menuGroup.id);
+                      setRenameDraft(menuGroup.name);
+                    })
+                  }
+                >
+                  {t("renameGroup")}
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  className={itemClass + " text-[#f85149]"}
+                  onClick={() => run(() => void deleteRepoGroup(menuGroup.id))}
+                >
+                  {t("deleteGroup")}
+                </button>
+              </>
+            )}
+          </div>
+        );
+      })()}
 
       <div className="p-2 border-t border-[var(--border-default)] space-y-1 text-xs">
         <button onClick={onOpenAliases} className="w-full flex items-center justify-between px-2 py-1.5 rounded hover:bg-[var(--bg-elevated)]">
