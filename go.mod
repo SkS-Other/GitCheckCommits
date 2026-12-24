@@ -4,8 +4,9 @@ go 1.26.5
 
 require (
 	github.com/bmatcuk/doublestar/v4 v4.10.7
-	github.com/wailsapp/wails/v2 v2.17.1
+	github.com/wailsapp/wails/v2 v2.17.4
 	github.com/zalando/go-keyring v0.2.8
+	golang.org/x/sync v0.25.0
 	modernc.org/sqlite v1.64.0
 )
 
@@ -40,7 +41,6 @@ require (
 	github.com/wailsapp/go-webview2 v1.0.22 // indirect
 	golang.org/x/crypto v0.57.0 // indirect
 	golang.org/x/net v0.60.0 // indirect
-	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.49.0 // indirect
 	golang.org/x/text v0.42.0 // indirect
 	modernc.org/libc v1.80.1 // indirect

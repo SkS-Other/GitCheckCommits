@@ -28,7 +28,7 @@
 - [x] **G17** Закрыть CVE: `echarts` ≥6.1.0 и `vitest` ≥4.1.11.
 - [x] **A14** Tree-shaking ECharts через `echarts/core` (только используемые модули).
 - [x] **G21** Субсеттинг шрифтов: latin/latin-ext/cyrillic, только woff2.
-- [ ] **G20** Обновить Wails v2 до 2.17.4.
+- [x] **G20** Обновить Wails v2 до 2.17.4.
 - [ ] **G2** Кэш Go/npm в CI.
 - [ ] **G16** Документировать локальную сборку (frontend dist до `go build`).
 - [ ] **G8** Заполнить `wails.json`: `info`, иконки, метаданные.
