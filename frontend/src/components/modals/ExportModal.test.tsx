@@ -13,6 +13,7 @@ vi.mock("../../api/client", () => ({
   api: {
     exportCSV: vi.fn(),
     exportJSON: vi.fn(),
+    exportHTML: vi.fn(),
     savePNGFile: vi.fn(),
   },
 }));

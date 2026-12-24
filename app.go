@@ -1361,6 +1361,25 @@ func (a *App) ExportJSON(q analytics.AnalyticsQuery) (string, error) {
 	return outPath, nil
 }
 
+func (a *App) ExportHTML(q analytics.AnalyticsQuery) (string, error) {
+	dash, err := a.analytics.GetDashboard(a.ctx, q)
+	if err != nil {
+		return "", err
+	}
+	var buf bytes.Buffer
+	if err := exporter.WriteReportHTML(&buf, q, dash); err != nil {
+		return "", err
+	}
+	outPath, err := a.saveDialog("contributors-report.html", "*.html")
+	if err != nil || outPath == "" {
+		return "", err
+	}
+	if err := os.WriteFile(outPath, buf.Bytes(), 0o644); err != nil {
+		return "", err
+	}
+	return outPath, nil
+}
+
 const (
 	maxFetchedImageBytes = 2 << 20
 	maxImageCacheEntries = 64
