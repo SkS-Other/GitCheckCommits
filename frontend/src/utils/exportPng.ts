@@ -17,7 +17,8 @@ export function formatExportError(err: unknown): string {
  * and automatic 1x fallback if 2x rendering exceeds WebKit canvas limits.
  */
 export async function captureElementToPng(element: HTMLElement, isDark: boolean): Promise<string> {
-  const backgroundColor = isDark ? "#0d1117" : "#ffffff";
+  const themeBg = getComputedStyle(element).getPropertyValue("--bg-canvas").trim();
+  const backgroundColor = themeBg || (isDark ? "#0d1117" : "#ffffff");
   const baseOptions = {
     backgroundColor,
     skipFonts: true,

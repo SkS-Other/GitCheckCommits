@@ -3,6 +3,7 @@ import {
   DEFAULT_CUSTOM_THEME,
   THEME_PRESETS,
   applyThemeToDocument,
+  isDarkTheme,
   parseCustomTheme,
 } from "./themes";
 
@@ -38,6 +39,17 @@ describe("themes", () => {
       expect(parsed.textPrimary).toBe(DEFAULT_CUSTOM_THEME.textPrimary);
       expect(parsed.statAdd).toBe(DEFAULT_CUSTOM_THEME.statAdd);
       expect(parsed.bgSurface).toBe(DEFAULT_CUSTOM_THEME.bgSurface);
+    });
+  });
+
+  describe("isDarkTheme", () => {
+    it("detects light/dark for every preset and custom luminance", () => {
+      for (const preset of THEME_PRESETS) {
+        expect(isDarkTheme(preset.id)).toBe(preset.colorScheme === "dark");
+      }
+      expect(isDarkTheme("custom", JSON.stringify({ bgCanvas: "#fafafa" }))).toBe(false);
+      expect(isDarkTheme("custom", JSON.stringify({ bgCanvas: "#101010" }))).toBe(true);
+      expect(isDarkTheme("unknown")).toBe(true);
     });
   });
 

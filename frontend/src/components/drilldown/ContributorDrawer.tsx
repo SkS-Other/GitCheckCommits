@@ -5,6 +5,7 @@ import type { ContributorDetailResponse } from "../../api/types";
 import { isCommitsOnlySelection, useAppStore } from "../../store/useAppStore";
 import { useT } from "../../i18n";
 import { formatCount, formatShortDate } from "../../utils/format";
+import { isDarkTheme } from "../../utils/themes";
 import { AuthorAvatar } from "../common/AuthorAvatar";
 import { LanguageChart } from "../charts/LanguageChart";
 import { useEscapeKey } from "../modals/useEscapeKey";
@@ -280,7 +281,7 @@ export function ContributorDrawer() {
               </div>
             ) : (
               <div className="space-y-4 text-xs">
-              <LanguageChart langs={detail.languages} isDark={settings.theme === "dark"} />
+              <LanguageChart langs={detail.languages} isDark={isDarkTheme(settings.theme, settings.customTheme)} />
               <div className="divide-y divide-[var(--border-default)] border border-[var(--border-default)] rounded-md">
                 {detail.languages.map((l) => (
                   <div key={l.extension} className="px-3 py-2 flex items-center justify-between">

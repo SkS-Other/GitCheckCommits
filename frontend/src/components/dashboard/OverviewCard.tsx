@@ -2,6 +2,7 @@ import type * as echarts from "echarts";
 import { useAppStore } from "../../store/useAppStore";
 import { useT } from "../../i18n";
 import { formatShortDate } from "../../utils/format";
+import { isDarkTheme } from "../../utils/themes";
 import { OverviewChart } from "../charts/OverviewChart";
 
 export function OverviewCard({ onChartInstance }: { onChartInstance?: (inst: echarts.ECharts | null) => void }) {
@@ -112,7 +113,7 @@ export function OverviewCard({ onChartInstance }: { onChartInstance?: (inst: ech
         metric={metric}
         windowStart={dashboard.windowStart}
         windowEnd={dashboard.windowEnd}
-        isDark={settings.theme === "dark"}
+        isDark={isDarkTheme(settings.theme, settings.customTheme)}
         onRangeChange={setBrushRange}
         onInstance={onChartInstance}
       />
