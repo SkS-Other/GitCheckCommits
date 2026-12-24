@@ -244,6 +244,43 @@ export function TeamInsightsPanel({ commitsOnly = false }: { commitsOnly?: boole
             )}
           </div>
 
+          {insights.commitHygiene && insights.commitHygiene.total > 0 && (
+            <div
+              data-testid="commit-hygiene"
+              className="rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2.5 space-y-2"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-semibold">
+                <span>{t("commitHygieneTitle")}</span>
+                <span className="text-[11px] font-mono text-[var(--text-muted)]">
+                  {t("conventionalPctLabel")}: {insights.commitHygiene.conventionalPct.toFixed(1)}% (
+                  {insights.commitHygiene.conventional}/{insights.commitHygiene.total})
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                {Object.entries(insights.commitHygiene.typeCounts)
+                  .sort((a, b) => b[1] - a[1])
+                  .slice(0, 8)
+                  .map(([type, count]) => (
+                    <span
+                      key={type}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[#1f6feb]/40 bg-[#1f6feb]/10 text-[#58a6ff] font-mono"
+                    >
+                      {type} <strong>{count}</strong>
+                    </span>
+                  ))}
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)] font-mono">
+                  {t("fixupWipLabel")}: {insights.commitHygiene.fixupWip}
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)] font-mono">
+                  {t("avgSubjectLenLabel")}: {insights.commitHygiene.avgSubjectLen.toFixed(1)}
+                </span>
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full border border-[var(--border-default)] bg-[var(--bg-elevated)] text-[var(--text-muted)] font-mono">
+                  {t("longSubjectsLabel")}: {insights.commitHygiene.longSubjects}
+                </span>
+              </div>
+            </div>
+          )}
+
           {commitsOnly ? (
             <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--border-default)] bg-[var(--bg-canvas)] px-3 py-2 text-[11px]">
               <div className="flex flex-wrap items-center gap-3 font-mono text-[var(--text-primary)]">

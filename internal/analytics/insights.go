@@ -5,7 +5,9 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
+	"github.com/krl76/GitCheckCommits/internal/conventional"
 	"github.com/krl76/GitCheckCommits/internal/filter"
 	"github.com/krl76/GitCheckCommits/internal/identity"
 	"github.com/krl76/GitCheckCommits/internal/store"
@@ -27,6 +29,16 @@ type DirOwnership struct {
 	BusFactor int     `json:"busFactor"`
 }
 
+type CommitHygiene struct {
+	Total           int            `json:"total"`
+	Conventional    int            `json:"conventional"`
+	ConventionalPct float64        `json:"conventionalPct"`
+	TypeCounts      map[string]int `json:"typeCounts"`
+	FixupWIP        int            `json:"fixupWip"`
+	AvgSubjectLen   float64        `json:"avgSubjectLen"`
+	LongSubjects    int            `json:"longSubjects"`
+}
+
 type TeamInsights struct {
 	Heatmap       [7][24]int     `json:"heatmap"` // 0=Mon..6=Sun
 	WeekendPct    float64        `json:"weekendPct"`
@@ -40,6 +52,7 @@ type TeamInsights struct {
 	AvgCommitSize float64        `json:"avgCommitSize"`
 	Hotspots      []FileHotspot  `json:"hotspots"`
 	Ownership     []DirOwnership `json:"ownership"`
+	Hygiene       CommitHygiene  `json:"commitHygiene"`
 }
 
 func ComputeTeamInsights(commits []store.CommitRecord, aliases []store.AliasGroup, matcher *filter.Matcher, hideNoiseOnly bool) TeamInsights {
@@ -47,6 +60,7 @@ func ComputeTeamInsights(commits []store.CommitRecord, aliases []store.AliasGrou
 		Chronotype: "balanced",
 		Hotspots:   make([]FileHotspot, 0),
 		Ownership:  make([]DirOwnership, 0),
+		Hygiene:    CommitHygiene{TypeCounts: make(map[string]int)},
 	}
 	if len(commits) == 0 {
 		return out
@@ -88,6 +102,22 @@ func ComputeTeamInsights(commits []store.CommitRecord, aliases []store.AliasGrou
 			files = clean
 		}
 		included++
+		subject := strings.TrimSpace(c.Subject)
+		subjectLen := utf8.RuneCountInString(subject)
+		out.Hygiene.Total++
+		out.Hygiene.AvgSubjectLen += float64(subjectLen)
+		if subjectLen > 72 {
+			out.Hygiene.LongSubjects++
+		}
+		if cc, ok := conventional.Parse(subject); ok {
+			out.Hygiene.Conventional++
+			out.Hygiene.TypeCounts[cc.Type]++
+		} else {
+			lower := strings.ToLower(subject)
+			if strings.HasPrefix(lower, "fixup!") || strings.HasPrefix(lower, "squash!") || strings.HasPrefix(lower, "wip") {
+				out.Hygiene.FixupWIP++
+			}
+		}
 		t := time.Unix(c.AuthoredAt, 0).UTC()
 		monIdx := (int(t.Weekday()) + 6) % 7 // Mon=0..Sat=5, Sun=6
 		hour := t.Hour()
@@ -168,6 +198,10 @@ func ComputeTeamInsights(commits []store.CommitRecord, aliases []store.AliasGrou
 
 	out.WeekendPct = math.Round(float64(weekendCount)*1000/float64(out.TotalCommits)) / 10
 	out.NightPct = math.Round(float64(nightCount)*1000/float64(out.TotalCommits)) / 10
+	if included > 0 {
+		out.Hygiene.ConventionalPct = math.Round(float64(out.Hygiene.Conventional)*1000/float64(included)) / 10
+		out.Hygiene.AvgSubjectLen = math.Round(out.Hygiene.AvgSubjectLen/float64(included)*10) / 10
+	}
 	morningPct := float64(morningCount) * 100 / float64(out.TotalCommits)
 	if out.NightPct >= 30 {
 		out.Chronotype = "owl"
