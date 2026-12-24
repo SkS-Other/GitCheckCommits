@@ -79,7 +79,7 @@
 - [ ] **G5** Playwright E2E с моком `window.go`/`window.runtime`.
 - [ ] **B2** Часовые пояса авторов (offset из `%ai`, настройка UTC/local).
 - [ ] **D1** Анализ Conventional Commits и гигиена сообщений.
-- [ ] **D3** Самодостаточный HTML-отчёт.
+- [x] **D3** Самодостаточный HTML-отчёт.
 - [ ] **D4** Rolling bus factor во времени.
 
 ## Волна 3 — платформа (3)

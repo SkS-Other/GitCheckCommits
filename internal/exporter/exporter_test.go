@@ -88,3 +88,21 @@ func TestWriteCommitsCSV(t *testing.T) {
 		t.Fatalf("expected IsMerge=true on second row, got %+v", records[2])
 	}
 }
+
+func TestWriteReportHTMLSelfContainedAndEscaped(t *testing.T) {
+	dash := analytics.DashboardResponse{
+		TotalCommits: 2, TotalAdditions: 10, TotalDeletions: 3,
+		Contributors: []analytics.ContributorSummary{{Rank: 1, DisplayName: "<Alice>", PrimaryEmail: "alice@example.com", Commits: 2, Additions: 10, Deletions: 3}},
+	}
+	var buf bytes.Buffer
+	if err := WriteReportHTML(&buf, analytics.AnalyticsQuery{RepoIDs: []int64{1}}, dash); err != nil {
+		t.Fatalf("WriteReportHTML failed: %v", err)
+	}
+	html := buf.String()
+	if !strings.Contains(html, "<!doctype html>") || !strings.Contains(html, "&lt;Alice&gt;") || !strings.Contains(html, "alice@example.com") {
+		t.Fatalf("unexpected HTML report: %s", html)
+	}
+	if strings.Contains(html, "<script") || strings.Contains(html, "<link") {
+		t.Fatalf("HTML report should be self-contained: %s", html)
+	}
+}

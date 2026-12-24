@@ -111,6 +111,7 @@ export const api = {
   installUpdate: (info: UpdateInfo) => b.InstallUpdate(info) as Promise<void>,
   exportCSV: (q: AnalyticsQuery, mode: "summary" | "commits") => b.ExportCSV(q, mode) as Promise<string>,
   exportJSON: (q: AnalyticsQuery) => b.ExportJSON(q) as Promise<string>,
+  exportHTML: (q: AnalyticsQuery) => b.ExportHTML(q) as Promise<string>,
   savePNGFile: (defaultName: string, dataURL: string) => b.SavePNGFile(defaultName, dataURL) as Promise<string>,
   savePNGsToFolder: (files: { fileName: string; dataUrl: string }[]) =>
     b.SavePNGsToFolder(files) as Promise<string>,

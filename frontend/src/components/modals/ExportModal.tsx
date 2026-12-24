@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { X, FileSpreadsheet, FileJson, Image, Loader2, Copy, Check } from "lucide-react";
+import { X, FileSpreadsheet, FileJson, FileText, Image, Loader2, Copy, Check } from "lucide-react";
 import type * as echarts from "echarts";
 import { api } from "../../api/client";
 import { useAppStore } from "../../store/useAppStore";
@@ -16,7 +16,7 @@ interface ExportModalProps {
   getOverviewChart: () => echarts.ECharts | null;
 }
 
-type ExportKind = "csv-summary" | "csv-commits" | "json" | "png-chart" | "png-dashboard";
+type ExportKind = "csv-summary" | "csv-commits" | "json" | "html" | "png-chart" | "png-dashboard";
 
 export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }: ExportModalProps) {
   const t = useT();
@@ -160,6 +160,22 @@ export function ExportModal({ open, onClose, getDashboardEl, getOverviewChart }:
             <div>
               <div className="font-medium">{t("csvCommitsTitle")}</div>
               <div className="text-[var(--text-muted)]">{t("csvCommitsDesc")}</div>
+            </div>
+          </button>
+
+          <button
+            disabled={busyKind !== null}
+            onClick={() => void runExport("html", () => api.exportHTML(buildQuery()))}
+            className="w-full flex items-center gap-3 p-3 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] text-left disabled:opacity-60"
+          >
+            {busyKind === "html" ? (
+              <Loader2 className="w-4 h-4 animate-spin text-[#8b949e] shrink-0" />
+            ) : (
+              <FileText className="w-4 h-4 text-[#8b949e] shrink-0" />
+            )}
+            <div>
+              <div className="font-medium">{t("htmlReportTitle")}</div>
+              <div className="text-[var(--text-muted)]">{t("htmlReportDesc")}</div>
             </div>
           </button>
 
