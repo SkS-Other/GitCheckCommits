@@ -29,7 +29,7 @@
 - [x] **A14** Tree-shaking ECharts через `echarts/core` (только используемые модули).
 - [x] **G21** Субсеттинг шрифтов: latin/latin-ext/cyrillic, только woff2.
 - [x] **G20** Обновить Wails v2 до 2.17.4.
-- [ ] **G2** Кэш Go/npm в CI.
+- [x] **G2** Кэш Go/npm в CI.
 - [ ] **G16** Документировать локальную сборку (frontend dist до `go build`).
 - [ ] **G8** Заполнить `wails.json`: `info`, иконки, метаданные.
 - [ ] **G13** Логирование через `log/slog` в ротационный файл.
