@@ -72,7 +72,7 @@
 - [x] **F5** Контекстные меню сайдбара.
 - [x] **F9** Адаптив под узкие окна.
 - [x] **C2** `shurcooL/githubv4` для GraphQL-запросов — GraphQL профиля и годовой активности переведены на githubv4 (query-структуры, транспорт с заголовками/обработкой GraphQL-ошибок, lazy пагинация через REST осталась).
-- [ ] **C5** `sqlc` для типобезопасных SQL-запросов.
+- [x] **C5** `sqlc` для типобезопасных SQL-запросов — `sqlc.yaml`, `internal/store/queries.sql`, сгенерированный пакет `internal/store/sqlcgen`; `GetRepo`/`ListRepos`/`ListRepoGroups` переведены на сгенерированные запросы.
 - [x] **C11** Экспорт XLSX через `excelize`.
 - [x] **G18** Major-обновления инструментов (vite/vitest/typescript 7/jsdom/plugin-react/jest-dom) по одному.
 - [x] **G19** Обновить `html-to-image` 2.x и `lucide-react` 1.x.
