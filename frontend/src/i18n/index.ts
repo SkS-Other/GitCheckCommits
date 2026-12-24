@@ -20,6 +20,11 @@ const en = {
   profiles: "Profiles",
   sync: "Sync",
   neverSynced: "Never synced",
+  commitsCountPlural: "{count, plural, one {# commit} other {# commits}}",
+  contributionsCountPlural: "{count, plural, one {# contribution} other {# contributions}}",
+  contributorsCountPlural: "{count, plural, one {# contributor} other {# contributors}}",
+  reposCountPlural: "{count, plural, one {# repo} other {# repos}}",
+  reposSelectedPlural: "{count, plural, one {# repository selected} other {# repositories selected}}",
   authorAliases: "Author Aliases",
   noiseFilter: "Noise Filter",
   settings: "Settings",
@@ -459,6 +464,11 @@ const ru: Record<TranslationKey, string> = {
   profiles: "Профили",
   sync: "Синхронизация",
   neverSynced: "Не синхронизировано",
+  commitsCountPlural: "{count, plural, one {# коммит} few {# коммита} many {# коммитов} other {# коммита}}",
+  contributionsCountPlural: "{count, plural, one {# вклад} few {# вклада} many {# вкладов} other {# вклада}}",
+  contributorsCountPlural: "{count, plural, one {# автор} few {# автора} many {# авторов} other {# автора}}",
+  reposCountPlural: "{count, plural, one {# репозиторий} few {# репозитория} many {# репозиториев} other {# репозитория}}",
+  reposSelectedPlural: "{count, plural, one {Выбран # репозиторий} few {Выбрано # репозитория} many {Выбрано # репозиториев} other {Выбрано # репозитория}}",
   authorAliases: "Алиасы авторов",
   noiseFilter: "Фильтр шума",
   settings: "Настройки",
@@ -895,6 +905,11 @@ const es: Record<TranslationKey, string> = {
   profiles: "Perfiles",
   sync: "Sincronizar",
   neverSynced: "Nunca sincronizado",
+  commitsCountPlural: "{count, plural, one {# commit} other {# commits}}",
+  contributionsCountPlural: "{count, plural, one {# contribución} other {# contribuciones}}",
+  contributorsCountPlural: "{count, plural, one {# colaborador} other {# colaboradores}}",
+  reposCountPlural: "{count, plural, one {# repositorio} other {# repositorios}}",
+  reposSelectedPlural: "{count, plural, one {# repositorio seleccionado} other {# repositorios seleccionados}}",
   authorAliases: "Alias de autores",
   noiseFilter: "Filtro de ruido",
   settings: "Configuración",
@@ -1331,6 +1346,11 @@ const zh: Record<TranslationKey, string> = {
   profiles: "个人资料",
   sync: "同步",
   neverSynced: "尚未同步",
+  commitsCountPlural: "{count, plural, other {# 次提交}}",
+  contributionsCountPlural: "{count, plural, other {# 次贡献}}",
+  contributorsCountPlural: "{count, plural, other {# 位贡献者}}",
+  reposCountPlural: "{count, plural, other {# 个仓库}}",
+  reposSelectedPlural: "{count, plural, other {已选择 # 个仓库}}",
   authorAliases: "作者别名",
   noiseFilter: "噪声过滤",
   settings: "设置",
@@ -1774,3 +1794,53 @@ export function useT() {
   setLocaleLanguage(lang);
   return (key: TranslationKey) => translate(lang, key);
 }
+
+export function formatPlural(lang: string | undefined, template: string, count: number): string {
+  const locale = lang && lang in TRANSLATIONS ? lang : "en";
+  const rule = new Intl.PluralRules(locale === "zh" ? "zh-CN" : locale === "ru" ? "ru-RU" : locale === "es" ? "es-ES" : "en-US").select(count);
+  const countText = new Intl.NumberFormat(locale === "zh" ? "zh-CN" : locale === "ru" ? "ru-RU" : locale === "es" ? "es-ES" : "en-US").format(count);
+  const marker = "{count, plural,";
+  let result = "";
+  let index = 0;
+  while (index < template.length) {
+    const start = template.indexOf(marker, index);
+    if (start === -1) {
+      result += template.slice(index).replace(/#/g, countText);
+      break;
+    }
+    result += template.slice(index, start).replace(/#/g, countText);
+    let pos = start + marker.length;
+    const forms: Record<string, string> = {};
+    while (pos < template.length) {
+      while (pos < template.length && /[\s,]/.test(template[pos])) pos++;
+      if (template[pos] === "}") {
+        pos++;
+        break;
+      }
+      const selectorStart = pos;
+      while (pos < template.length && /[a-zA-Z]/.test(template[pos])) pos++;
+      const selector = template.slice(selectorStart, pos);
+      while (pos < template.length && /\s/.test(template[pos])) pos++;
+      if (template[pos] !== "{") break;
+      pos++;
+      let depth = 1;
+      const contentStart = pos;
+      while (pos < template.length && depth > 0) {
+        if (template[pos] === "{") depth++;
+        else if (template[pos] === "}") depth--;
+        if (depth > 0) pos++;
+      }
+      forms[selector] = template.slice(contentStart, pos);
+      pos++;
+    }
+    result += (forms[rule] ?? forms.other ?? "").replace(/#/g, countText);
+    index = pos;
+  }
+  return result;
+}
+
+export function usePlural() {
+  const lang = useAppStore((s) => s.settings.language);
+  return (key: TranslationKey, count: number) => formatPlural(lang, translate(lang, key), count);
+}
+

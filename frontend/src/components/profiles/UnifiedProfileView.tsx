@@ -22,7 +22,7 @@ import type {
   YearActivityPayload,
   YearRepoContribution,
 } from "../../api/types";
-import { useT } from "../../i18n";
+import { usePlural, useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { formatCount, getInitials } from "../../utils/format";
 import { openExternalUrl } from "../../utils/openExternal";
@@ -172,6 +172,7 @@ interface UnifiedRepoItem extends GitHubProfileRepo {
 
 export function UnifiedProfileView() {
   const t = useT();
+  const plural = usePlural();
   const {
     unifiedProfiles,
     activeUnifiedProfileId,
@@ -608,7 +609,7 @@ export function UnifiedProfileView() {
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-sm font-semibold">{t("recentActivity")}</h2>
             <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#238636]/20 text-[#3fb950] border border-[#238636]/40 tabular-nums">
-              {formatCount(combinedTotalCommits)} {t("contributionsLower")}
+              {plural("contributionsCountPlural", combinedTotalCommits)}
             </span>
             {loadingYear && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#58a6ff]" />}
           </div>
