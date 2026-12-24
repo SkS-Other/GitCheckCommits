@@ -1,18 +1,23 @@
 import { useEffect, useRef } from "react";
-import * as echarts from "echarts";
+import { init, use, type ECharts } from "echarts/core";
+import { BarChart, LineChart } from "echarts/charts";
+import { DataZoomSliderComponent, GridComponent, LegendComponent, TooltipComponent } from "echarts/components";
+import { CanvasRenderer } from "echarts/renderers";
 import type { EChartsOption } from "echarts";
+
+use([BarChart, LineChart, GridComponent, TooltipComponent, DataZoomSliderComponent, LegendComponent, CanvasRenderer]);
 
 interface EChartBoxProps {
   option: EChartsOption;
   className?: string;
   onDataZoom?: (startPercent: number, endPercent: number) => void;
-  onInstance?: (inst: echarts.ECharts | null) => void;
+  onInstance?: (inst: ECharts | null) => void;
   onClick?: (params: unknown) => void;
 }
 
 export function EChartBox({ option, className = "w-full h-64", onDataZoom, onInstance, onClick }: EChartBoxProps) {
   const containerRef = useRef<HTMLDivElement>(null);
-  const instanceRef = useRef<echarts.ECharts | null>(null);
+  const instanceRef = useRef<ECharts | null>(null);
   const zoomCbRef = useRef(onDataZoom);
   zoomCbRef.current = onDataZoom;
   const instanceCbRef = useRef(onInstance);
@@ -23,7 +28,7 @@ export function EChartBox({ option, className = "w-full h-64", onDataZoom, onIns
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    const chart = echarts.init(el, undefined, { renderer: "canvas" });
+    const chart = init(el, undefined, { renderer: "canvas" });
     instanceRef.current = chart;
     instanceCbRef.current?.(chart);
 
