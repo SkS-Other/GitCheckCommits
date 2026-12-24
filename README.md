@@ -3,7 +3,7 @@
 # GitCheckCommits
 
 **Native Git Analytics, Contributor Statistics & GitHub Wrapped Generator for Local and Remote Repositories**
-*A fast, cross-platform GitHub Insights alternative on your desktop — multi-repo dashboard, bus factor calculator, code churn metrics, GitHub profile heatmaps, and Wrapped poster generator in ~16.2 MB (no Electron).*
+*A fast, cross-platform GitHub Insights alternative on your desktop — multi-repo dashboard, bus factor calculator, code churn metrics, GitHub profile heatmaps, and Wrapped poster generator in ~24 MB (no Electron).*
 
 [![Build & Release](https://github.com/krl76/GitCheckCommits/actions/workflows/release.yml/badge.svg)](https://github.com/krl76/GitCheckCommits/actions/workflows/release.yml)
 [![Latest Release](https://img.shields.io/github/v/release/krl76/GitCheckCommits?label=download&color=0ea5e9)](https://github.com/krl76/GitCheckCommits/releases)
@@ -36,7 +36,7 @@
 
 Combine repositories into a unified **multi-repo dashboard**, measure team health with a built-in **bus factor calculator** and **code churn** ratio, inspect 365-day **GitHub GraphQL contribution heatmaps** across full past years, and export shareable posters with the 4-slide **GitHub Wrapped generator**.
 
-Built with **Go + Wails v3** over the OS native WebView (**WebView2** on Windows, **WebKit** on macOS/Linux) and a zero-CGO **SQLite** cache (`ncruces/go-sqlite3`), GitCheckCommits ships as a single **~16.2 MB** binary with **no Electron**, instant re-filtering, smooth ECharts visualizations, bundled offline **Inter & JetBrains Mono** fonts, and strictly read-only access to local repositories.
+Built with **Go + Wails v3** over the OS native WebView (**WebView2** on Windows, **WebKit** on macOS/Linux) and a zero-CGO **SQLite** cache (`ncruces/go-sqlite3`), GitCheckCommits ships as a single **~24 MB** binary with **no Electron**, instant re-filtering, smooth ECharts visualizations, bundled offline **Inter & JetBrains Mono** fonts, and strictly read-only access to local repositories.
 
 ---
 
@@ -134,7 +134,7 @@ Built with **Go + Wails v3** over the OS native WebView (**WebView2** on Windows
 
 | Capability | GitCheckCommits | Web GitHub Insights | Electron Git GUIs |
 | --- | --- | --- | --- |
-| **App size & runtime** | **~16.2 MB** native Wails desktop app (**no Electron**) | Browser tab only | 150–400 MB bundled Chromium |
+| **App size & runtime** | **~24 MB** native Wails desktop app (**no Electron**) | Browser tab only | 150–400 MB bundled Chromium |
 | **Multi-repo analytics** | **Yes** — groups, Workspaces & shared axes | Single repository only | Limited / per-tab |
 | **Team health metrics** | **Bus factor, code churn, hotspots, 7×24 heatmap** | Basic commit graph | Rarely built in |
 | **GitHub Wrapped generator** | **4-slide carousel + `2480×5600` PNG collage** | None | None |
@@ -149,7 +149,7 @@ Download the latest prebuilt binary from the [**Releases**](https://github.com/k
 
 | Platform | Asset | Notes |
 | --- | --- | --- |
-| **Windows (x64)** | `GitCheckCommits-windows-amd64.exe` | Portable single executable (~16.2 MB). Uses built-in Edge WebView2 on Windows 10/11. |
+| **Windows (x64)** | `GitCheckCommits-windows-amd64.exe` | Portable single executable (~24 MB). Uses built-in Edge WebView2 on Windows 10/11. |
 | **macOS (Universal)** | `GitCheckCommits-macos-universal.zip` | Unzip and drag `GitCheckCommits.app` to `/Applications`. |
 | **Linux (x64)** | `GitCheckCommits-linux-amd64.tar.gz` | Extract and run `./GitCheckCommits` (requires GTK3 + WebKit2GTK 4.1). |
 

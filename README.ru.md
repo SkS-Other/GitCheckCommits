@@ -3,7 +3,7 @@
 # GitCheckCommits
 
 **Нативная аналитика Git, статистика контрибьюторов и генератор GitHub Wrapped для локальных и удалённых репозиториев**
-*Быстрый кроссплатформенный аналог GitHub Insights на вашем компьютере — мультирепо-дашборд, калькулятор Bus Factor, анализ code churn, тепловая карта коммитов GitHub и Wrapped-постеры в ~16.2 МБ (без Electron).*
+*Быстрый кроссплатформенный аналог GitHub Insights на вашем компьютере — мультирепо-дашборд, калькулятор Bus Factor, анализ code churn, тепловая карта коммитов GitHub и Wrapped-постеры в ~24 МБ (без Electron).*
 
 [![Build & Release](https://github.com/krl76/GitCheckCommits/actions/workflows/release.yml/badge.svg)](https://github.com/krl76/GitCheckCommits/actions/workflows/release.yml)
 [![Latest Release](https://img.shields.io/github/v/release/krl76/GitCheckCommits?label=download&color=0ea5e9)](https://github.com/krl76/GitCheckCommits/releases)
@@ -36,7 +36,7 @@
 
 Объединяйте проекты в единый **мультирепо-дашборд**, оценивайте риски команды с помощью **калькулятора Bus Factor** и **метрики code churn**, загружайте годовую **тепловую карту активности GitHub GraphQL** за прошлые годы и создавайте красивые постеры в 4-слайдовом **генераторе GitHub Wrapped**.
 
-Приложение построено на **Go + Wails v3** поверх системного WebView (**WebView2** на Windows, **WebKit** на macOS/Linux) и zero-CGO драйвере **SQLite** (`ncruces/go-sqlite3`). Один бинарник весит всего **~16.2 МБ** (**без Electron**), работает мгновенно, включает встроенные офлайн-шрифты **Inter и JetBrains Mono** и обращается к локальным репозиториям строго в режиме **read-only**.
+Приложение построено на **Go + Wails v3** поверх системного WebView (**WebView2** на Windows, **WebKit** на macOS/Linux) и zero-CGO драйвере **SQLite** (`ncruces/go-sqlite3`). Один бинарник весит всего **~24 МБ** (**без Electron**), работает мгновенно, включает встроенные офлайн-шрифты **Inter и JetBrains Mono** и обращается к локальным репозиториям строго в режиме **read-only**.
 
 ---
 
@@ -134,7 +134,7 @@
 
 | Критерий | GitCheckCommits | Веб GitHub Insights | Electron Git GUI |
 | --- | --- | --- | --- |
-| **Размер и движок** | **~16.2 МБ**, нативный Wails (**без Electron**) | Только вкладка браузера | 150–400 МБ со встроенным Chromium |
+| **Размер и движок** | **~24 МБ**, нативный Wails (**без Electron**) | Только вкладка браузера | 150–400 МБ со встроенным Chromium |
 | **Мультирепо-аналитика** | **Да** — группы, Workspaces и общие оси | Только один репозиторий | Ограниченно |
 | **Метрики команды** | **Bus Factor, code churn, hotspots, 7×24 карта** | Базовый график коммитов | Редко встроено |
 | **Генератор GitHub Wrapped** | **4 слайда + PNG-коллаж `2480×5600`** | Нет | Нет |
@@ -149,7 +149,7 @@
 
 | Платформа | Файл | Примечание |
 | --- | --- | --- |
-| **Windows (x64)** | `GitCheckCommits-windows-amd64.exe` | Портативный `.exe` (~16.2 МБ). Использует встроенный Edge WebView2 (Windows 10/11). |
+| **Windows (x64)** | `GitCheckCommits-windows-amd64.exe` | Портативный `.exe` (~24 МБ). Использует встроенный Edge WebView2 (Windows 10/11). |
 | **macOS (Universal)** | `GitCheckCommits-macos-universal.zip` | Распакуйте и перенесите `GitCheckCommits.app` в `/Applications`. |
 | **Linux (x64)** | `GitCheckCommits-linux-amd64.tar.gz` | Распакуйте и запустите `./GitCheckCommits` (нужны GTK3 + WebKit2GTK 4.1). |
 
