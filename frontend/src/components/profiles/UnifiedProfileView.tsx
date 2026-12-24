@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import type { EChartsOption } from "echarts";
+import { prefersReducedMotion } from "../../utils/motion";
 import {
   CheckCircle2,
   Download,
@@ -396,6 +397,7 @@ export function UnifiedProfileView() {
     const dates = combinedActivity.map((a) => a.dayBucket);
     const values = combinedActivity.map((a) => a.commits);
     return {
+      animationDuration: prefersReducedMotion() ? 0 : 220,
       backgroundColor: "transparent",
       tooltip: {
         trigger: "axis",

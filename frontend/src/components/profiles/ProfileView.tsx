@@ -29,6 +29,7 @@ import { useAppStore } from "../../store/useAppStore";
 import { formatCount, formatRelativeSync, formatShortDate, getInitials } from "../../utils/format";
 import { openExternalUrl, getPatCreationUrl } from "../../utils/openExternal";
 import { isDarkTheme } from "../../utils/themes";
+import { prefersReducedMotion } from "../../utils/motion";
 import { EChartBox } from "../charts/EChartBox";
 import { DateRangePicker } from "../common/DateRangePicker";
 import { WrappedModal } from "../modals/WrappedModal";
@@ -525,6 +526,7 @@ export function ProfileView() {
     const accentHover = getCssVar("--accent-bar-hover", isDark ? "#388bfd" : "#218bff");
 
     return {
+      animationDuration: prefersReducedMotion() ? 0 : 220,
       tooltip: {
         trigger: "axis",
         axisPointer: { type: "shadow" },
