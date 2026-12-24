@@ -477,9 +477,24 @@ func (a *App) FetchGitHubYearActivity(profileID int64, year int) (github.YearAct
 	}
 	token := a.getGitHubProfileToken(profileID)
 	if prof.Provider == "gitlab" {
-		return a.glClient().FetchContributionsForYear(a.ctx, prof.BaseURL, prof.Login, token, year)
+		payload, err := a.glClient().FetchContributionsForYear(a.ctx, prof.BaseURL, prof.Login, token, year)
+		if err != nil {
+			return github.YearActivityPayload{}, err
+		}
+		return stampActivityProfileID(payload, profileID), nil
 	}
-	return a.ghClient().FetchContributionsForYear(a.ctx, prof.Login, token, year)
+	payload, err := a.ghClient().FetchContributionsForYear(a.ctx, prof.Login, token, year)
+	if err != nil {
+		return github.YearActivityPayload{}, err
+	}
+	return stampActivityProfileID(payload, profileID), nil
+}
+
+func stampActivityProfileID(payload github.YearActivityPayload, profileID int64) github.YearActivityPayload {
+	for i := range payload.Activity {
+		payload.Activity[i].ProfileID = profileID
+	}
+	return payload
 }
 
 func (a *App) FetchGitHubRangeActivity(profileID int64, fromDate, toDate string) (github.YearActivityPayload, error) {
@@ -544,9 +559,13 @@ func (a *App) FetchGitHubRangeActivity(profileID int64, fromDate, toDate string)
 			}
 			return out.TopRepos[i].FullName < out.TopRepos[j].FullName
 		})
-		return out, nil
+		return stampActivityProfileID(out, profileID), nil
 	}
-	return a.ghClient().FetchContributionsForRange(a.ctx, prof.Login, token, fromDate, toDate)
+	payload, err := a.ghClient().FetchContributionsForRange(a.ctx, prof.Login, token, fromDate, toDate)
+	if err != nil {
+		return github.YearActivityPayload{}, err
+	}
+	return stampActivityProfileID(payload, profileID), nil
 }
 
 func (a *App) SetSelfGitHubProfile(profileID int64) error {

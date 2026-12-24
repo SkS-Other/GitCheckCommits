@@ -65,10 +65,11 @@ type RepoData struct {
 
 // ActivityDay aggregates public GitHub activity counts for a UTC calendar day.
 type ActivityDay struct {
-	DayBucket string
-	Commits   int
-	PRs       int
-	Issues    int
+	ProfileID int64  `json:"profileId"`
+	DayBucket string `json:"dayBucket"`
+	Commits   int    `json:"commits"`
+	PRs       int    `json:"prs"`
+	Issues    int    `json:"issues"`
 }
 
 // YearRepoContribution holds per-repository commit totals for a calendar year.
