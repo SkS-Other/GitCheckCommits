@@ -50,7 +50,7 @@ export function ContributorGrid({ onOpenAliases }: { onOpenAliases: () => void }
             </>
           ) : (
             <span className="px-1.5 py-0.5 rounded bg-[var(--bg-surface)] border border-[var(--border-default)] text-[11px]">
-              Commits only
+              {t("commitsOnlyLabel")}
             </span>
           )}
         </div>

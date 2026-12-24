@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { FolderGit2 } from "lucide-react";
 import { getInitials } from "../../utils/format";
+import { useT } from "../../i18n";
 
 interface AuthorAvatarProps {
   displayName: string;
@@ -63,6 +64,7 @@ export function RepoOwnerIcon({
   onlineEnabled,
   sizeClass = "w-6 h-6",
 }: RepoOwnerIconProps) {
+  const t = useT();
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -73,7 +75,7 @@ export function RepoOwnerIcon({
     return (
       <img
         src={ownerAvatarUrl}
-        alt={ownerName || "Repository owner"}
+        alt={ownerName || t("repoOwnerAlt")}
         title={ownerName || undefined}
         referrerPolicy="no-referrer"
         onError={() => setFailed(true)}

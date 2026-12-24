@@ -112,15 +112,15 @@ export function FilterHeader({ onOpenExport, onOpenNoise }: { onOpenExport: () =
         <select
           value={metric}
           onChange={(e) => setMetric(e.target.value as MetricType)}
-          title={commitsOnly ? "Line stats unavailable in Commits Only mode" : undefined}
+          title={commitsOnly ? t("lineStatsUnavailableCommitsOnly") : undefined}
           className="px-2.5 py-1.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)]"
         >
           <option value="commits">{t("metricCommits")}</option>
           <option value="additions" disabled={commitsOnly}>
-            {t("metricAdditions")}{commitsOnly ? " (N/A)" : ""}
+            {t("metricAdditions")}{commitsOnly ? ` ${t("notApplicable")}` : ""}
           </option>
           <option value="deletions" disabled={commitsOnly}>
-            {t("metricDeletions")}{commitsOnly ? " (N/A)" : ""}
+            {t("metricDeletions")}{commitsOnly ? ` ${t("notApplicable")}` : ""}
           </option>
         </select>
 

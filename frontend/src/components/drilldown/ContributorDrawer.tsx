@@ -217,7 +217,7 @@ export function ContributorDrawer() {
                         <div className="mt-2 ml-5 space-y-1 border-t border-[var(--border-default)] pt-2">
                           {c.files.length === 0 ? (
                             <div className="text-[11px] text-[var(--text-muted)]">
-                              {commitsOnly ? "File stats are not downloaded in Commits Only mode." : c.isMerge ? t("mergeStatsHint") : "No file changes recorded."}
+                              {commitsOnly ? t("filesNotDownloadedCommitsOnly") : c.isMerge ? t("mergeStatsHint") : t("noFileChangesRecorded")}
                             </div>
                           ) : (
                             c.files.map((f, idx) => (
@@ -247,7 +247,7 @@ export function ContributorDrawer() {
           {!loading && detail && tab === "files" && (
             commitsOnly ? (
               <div className="p-4 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-xs text-[var(--text-muted)]">
-                File and directory breakdowns are unavailable in <b>Commits Only</b> mode because file blobs are not downloaded.
+                {t("contributorFilesUnavailable")}
               </div>
             ) : (
               <div className="space-y-5 text-xs">
@@ -289,7 +289,7 @@ export function ContributorDrawer() {
           {!loading && detail && tab === "languages" && (
             commitsOnly ? (
               <div className="p-4 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] text-xs text-[var(--text-muted)]">
-                Language statistics are unavailable in <b>Commits Only</b> mode because file extensions and line counts are not downloaded.
+                {t("contributorLanguagesUnavailable")}
               </div>
             ) : (
               <div className="space-y-4 text-xs">
