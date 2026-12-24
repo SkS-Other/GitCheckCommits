@@ -10,7 +10,6 @@ import (
 	"strings"
 
 	"github.com/krl76/GitCheckCommits/internal/updater"
-	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 func (a *App) GetAppVersion() string {
@@ -41,14 +40,14 @@ func (a *App) CheckForUpdate() (updater.UpdateInfo, error) {
 func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 	if info.AssetURL == "" {
 		if a.ctx != nil && info.ReleaseURL != "" {
-			wailsruntime.BrowserOpenURL(a.ctx, info.ReleaseURL)
+			openExternalBrowser(info.ReleaseURL)
 		}
 		return nil
 	}
 
 	emitProgress := func(p updater.UpdateProgress) {
-		if a.ctx != nil {
-			wailsruntime.EventsEmit(a.ctx, "update:progress", p)
+		if a.emitEvent != nil {
+			a.emitEvent("update:progress", p)
 		}
 	}
 	fail := func(err error) error {
@@ -149,9 +148,7 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 			_ = updater.RollbackUpdate(installPath)
 			return fail(fmt.Errorf("failed to relaunch updated application: %w", err))
 		}
-		if a.ctx != nil {
-			wailsruntime.Quit(a.ctx)
-		}
+		quitApplication()
 		return nil
 
 	case "darwin":
@@ -173,9 +170,7 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 			_ = updater.RollbackUpdate(installPath)
 			return fail(fmt.Errorf("failed to relaunch updated application: %w", err))
 		}
-		if a.ctx != nil {
-			wailsruntime.Quit(a.ctx)
-		}
+		quitApplication()
 		return nil
 
 	case "linux":
@@ -196,14 +191,12 @@ func (a *App) InstallUpdate(info updater.UpdateInfo) error {
 			_ = updater.RollbackUpdate(installPath)
 			return fail(fmt.Errorf("failed to relaunch updated application: %w", err))
 		}
-		if a.ctx != nil {
-			wailsruntime.Quit(a.ctx)
-		}
+		quitApplication()
 		return nil
 	}
 
 	if a.ctx != nil && info.ReleaseURL != "" {
-		wailsruntime.BrowserOpenURL(a.ctx, info.ReleaseURL)
+		openExternalBrowser(info.ReleaseURL)
 	}
 	return nil
 }

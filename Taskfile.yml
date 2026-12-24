@@ -1,0 +1,41 @@
+version: '3'
+
+vars:
+  APP_NAME: GitCheckCommits
+  BIN_DIR: build/bin
+  VITE_PORT: '{{.WAILS_VITE_PORT | default 9245}}'
+
+tasks:
+  build:
+    summary: Builds the application
+    deps:
+      - generate:bindings
+      - build:frontend
+    cmds:
+      - mkdir -p {{.BIN_DIR}}
+      - >-
+        go build -tags production
+        -ldflags "-w -s -X github.com/krl76/GitCheckCommits/internal/updater.AppVersion={{.VERSION | default "dev"}}"
+        -o "{{.BIN_DIR}}/{{.APP_NAME}}{{if eq OS "windows"}}.exe{{end}}" .
+
+  generate:bindings:
+    summary: Generates Wails v3 frontend bindings
+    cmds:
+      - wails3 generate bindings -ts -i -d frontend/bindings ./...
+
+  build:frontend:
+    summary: Builds the frontend
+    dir: frontend
+    cmds:
+      - npm run build
+
+  dev:frontend:
+    summary: Runs the frontend dev server
+    dir: frontend
+    cmds:
+      - npm run dev -- --host 127.0.0.1 --port {{.VITE_PORT}} --strictPort
+
+  run:
+    summary: Runs the built application
+    cmds:
+      - '"{{.BIN_DIR}}/{{.APP_NAME}}{{if eq OS "windows"}}.exe{{end}}"'
