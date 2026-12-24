@@ -12,6 +12,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/krl76/GitCheckCommits/internal/retryhttp"
 )
 
 const (
@@ -241,7 +243,7 @@ func (c *Client) httpClient() *http.Client {
 	if c != nil && c.HTTPClient != nil {
 		return c.HTTPClient
 	}
-	return &http.Client{Timeout: defaultTimeout}
+	return retryhttp.NewClient(defaultTimeout)
 }
 
 func (c *Client) getJSON(ctx context.Context, pathWithQuery, token string, dst any) (int, error) {

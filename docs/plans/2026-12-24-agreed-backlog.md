@@ -65,7 +65,7 @@
 ## Волна 2 — библиотеки, обновления, фичи (17)
 
 - [ ] **C1** `go-github/v94` для REST с фасадом, пагинацией и rate limit.
-- [ ] **C14** `go-retryablehttp` для GitHub/updater.
+- [x] **C14** `go-retryablehttp` для GitHub/updater.
 - [x] **C15** Парсер Conventional Commits (`leodido/go-conventionalcommits` или эквивалент).
 - [ ] **C8** i18next/ICU-каркас и ленивые чанки переводов.
 - [ ] **C7** Radix Dialog для модальных окон (focus trap, aria-modal).
