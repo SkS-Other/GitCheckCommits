@@ -423,7 +423,9 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 		}
 
 		includeStats := r.CloneMode != CloneModeCommitsOnly || !m.isPartialClone(ctx, r.CachePath)
+		shas := make([]string, 0, 64)
 		err := gitlog.StreamRepoLogWithOptions(ctx, m.runner, r.CachePath, revRange, includeStats, func(c gitlog.ParsedCommit) error {
+			shas = append(shas, c.SHA)
 			batch = append(batch, c)
 			if len(batch) >= batchSize {
 				return flushBatch()
@@ -438,11 +440,6 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 		}
 
 		// Update branch commit reachability
-		revListOut, err := m.runner.Run(ctx, r.CachePath, "", "rev-list", revRange, "--")
-		if err != nil {
-			return m.failSync(parentCtx, repoID, ctx, err)
-		}
-		shas := strings.Fields(revListOut)
 		if isFastForward {
 			if err := m.store.AppendBranchCommits(ctx, repoID, branchName, newSHA, shas); err != nil {
 				return m.failSync(parentCtx, repoID, ctx, err)
