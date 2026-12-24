@@ -60,7 +60,10 @@ type Manager struct {
 
 	mu      sync.Mutex
 	cancels map[int64]*syncHandle
+	syncSem chan struct{}
 }
+
+const maxConcurrentSyncs = 4
 
 // NewManager creates a repository Manager backed by st, runner, tokens, and cacheRoot.
 func NewManager(st *store.Store, runner *gitexec.Runner, tokens keyring.TokenStore, cacheRoot string, onProgress func(SyncProgress)) *Manager {
@@ -71,6 +74,7 @@ func NewManager(st *store.Store, runner *gitexec.Runner, tokens keyring.TokenSto
 		cacheRoot:  cacheRoot,
 		onProgress: onProgress,
 		cancels:    make(map[int64]*syncHandle),
+		syncSem:    make(chan struct{}, maxConcurrentSyncs),
 	}
 }
 
@@ -276,6 +280,13 @@ func (m *Manager) cancelAndWaitLocked(repoID int64) {
 // Sync clones/fetches remote updates (if remote) and incrementally indexes branch commits into SQLite.
 func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 	ctx, cancel := context.WithCancel(parentCtx)
+	select {
+	case m.syncSem <- struct{}{}:
+		defer func() { <-m.syncSem }()
+	case <-ctx.Done():
+		cancel()
+		return ctx.Err()
+	}
 	handle := &syncHandle{
 		cancel: cancel,
 		done:   make(chan struct{}),
