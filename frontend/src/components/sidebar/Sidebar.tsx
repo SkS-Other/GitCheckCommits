@@ -69,7 +69,7 @@ export function Sidebar({
   onOpenSupport,
 }: SidebarProps) {
   const t = useT();
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => typeof window !== "undefined" && window.innerWidth < 760);
   const [wsName, setWsName] = useState("");
   const [editingTokenRepoId, setEditingTokenRepoId] = useState<number | null>(null);
   const [tokenDraft, setTokenDraft] = useState("");
@@ -161,6 +161,14 @@ export function Sidebar({
     refreshDashboard,
     setToast,
   } = useAppStore();
+
+  useEffect(() => {
+    const onResize = () => {
+      if (window.innerWidth < 760) setCollapsed(true);
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
 
   const clearDragState = () => {
     dragRef.current = null;
@@ -553,7 +561,7 @@ export function Sidebar({
   const suggestionCount = aliases?.suggestions?.length ?? 0;
 
   return (
-    <aside className="w-64 border-r border-[var(--border-default)] bg-[var(--bg-surface)] flex flex-col shrink-0">
+    <aside className="w-56 lg:w-64 border-r border-[var(--border-default)] bg-[var(--bg-surface)] flex flex-col shrink-0">
       <div className="px-3 py-3 border-b border-[var(--border-default)] flex items-center justify-between">
         <span className="font-semibold text-sm tracking-tight">GitCheckCommits</span>
         <button onClick={() => setCollapsed(true)} className="p-1 rounded text-[var(--text-muted)] hover:bg-[var(--bg-elevated)]">
