@@ -221,6 +221,13 @@ export interface AppSettings {
   lastSeenVersion?: string;
 }
 
+export interface UISession {
+  viewMode: ViewMode;
+  selectedRepoIds: number[];
+  selectedProfileIds: number[];
+  activeUnifiedProfileId: number;
+}
+
 export interface UpdateInfo {
   available: boolean;
   currentVersion: string;

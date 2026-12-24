@@ -16,6 +16,8 @@ vi.mock("../api/client", () => ({
     listAliases: vi.fn().mockResolvedValue({ groups: [], ungrouped: [], suggestions: [] }),
     listNoiseRules: vi.fn().mockResolvedValue([]),
     listBranches: vi.fn().mockResolvedValue(["main"]),
+    getUISession: vi.fn().mockResolvedValue(null),
+    saveUISession: vi.fn().mockResolvedValue(undefined),
     getDashboard: vi.fn().mockResolvedValue(null),
     listGitHubProfiles: vi.fn().mockResolvedValue([]),
     listUnifiedProfiles: vi.fn().mockResolvedValue([]),

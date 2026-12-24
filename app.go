@@ -36,6 +36,7 @@ import (
 	"github.com/krl76/GitCheckCommits/internal/repo"
 	"github.com/krl76/GitCheckCommits/internal/store"
 	"github.com/krl76/GitCheckCommits/internal/updater"
+	"github.com/krl76/GitCheckCommits/internal/windowstate"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
@@ -87,6 +88,8 @@ type App struct {
 	imageHTTPClient   *http.Client
 	imageLookupIP     func(ctx context.Context, host string) ([]net.IPAddr, error)
 	dataDir           string
+	windowStatePath   string
+	savedWindowState  windowstate.State
 	openDialog        func() (string, error)
 	saveDialog        func(defaultName, pattern string) (string, error)
 	emitEvent         func(name string, data any)
@@ -136,6 +139,10 @@ func (a *App) startup(ctx context.Context) {
 	appDir := filepath.Join(cfgDir, "GitCheckCommits")
 	_ = os.MkdirAll(appDir, 0o755)
 	a.dataDir = appDir
+	a.windowStatePath = filepath.Join(appDir, "window-state.json")
+	if saved, ok := windowstate.Load(a.windowStatePath); ok {
+		a.savedWindowState = saved
+	}
 	slog.Info("app startup", "dataDir", appDir)
 
 	st, err := store.Open(filepath.Join(appDir, "cache.db"))
@@ -172,6 +179,26 @@ func (a *App) startup(ctx context.Context) {
 	if installPath != "" {
 		_ = updater.ConfirmUpdateStartup(installPath)
 	}
+}
+
+func (a *App) domReady(ctx context.Context) {
+	if !a.savedWindowState.Valid() {
+		return
+	}
+	wailsruntime.WindowSetSize(ctx, a.savedWindowState.Width, a.savedWindowState.Height)
+	wailsruntime.WindowSetPosition(ctx, a.savedWindowState.X, a.savedWindowState.Y)
+}
+
+func (a *App) beforeClose(ctx context.Context) bool {
+	if a.windowStatePath == "" {
+		return false
+	}
+	width, height := wailsruntime.WindowGetSize(ctx)
+	x, y := wailsruntime.WindowGetPosition(ctx)
+	if width > 0 && height > 0 {
+		_ = windowstate.Save(a.windowStatePath, windowstate.State{Width: width, Height: height, X: x, Y: y})
+	}
+	return false
 }
 
 func (a *App) shutdown(ctx context.Context) {
@@ -871,6 +898,50 @@ func (a *App) SaveNoiseRules(rules []store.NoiseRule) error {
 
 func (a *App) ResetNoiseRulesToDefault() ([]store.NoiseRule, error) {
 	return a.store.ResetNoiseRulesToDefault(a.ctx)
+}
+
+type UISession struct {
+	ViewMode               string  `json:"viewMode"`
+	SelectedRepoIDs        []int64 `json:"selectedRepoIds"`
+	SelectedProfileIDs     []int64 `json:"selectedProfileIds"`
+	ActiveUnifiedProfileID int64   `json:"activeUnifiedProfileId"`
+}
+
+func (a *App) GetUISession() (UISession, error) {
+	session := UISession{ViewMode: "dashboard", SelectedRepoIDs: []int64{}, SelectedProfileIDs: []int64{}}
+	raw, err := a.store.GetSetting(a.ctx, "ui_session")
+	if err != nil || strings.TrimSpace(raw) == "" {
+		return session, nil
+	}
+	if err := json.Unmarshal([]byte(raw), &session); err != nil {
+		return UISession{ViewMode: "dashboard", SelectedRepoIDs: []int64{}, SelectedProfileIDs: []int64{}}, nil
+	}
+	switch session.ViewMode {
+	case "dashboard", "profile", "compare-profiles", "unified-profile":
+	default:
+		session.ViewMode = "dashboard"
+	}
+	if session.SelectedRepoIDs == nil {
+		session.SelectedRepoIDs = []int64{}
+	}
+	if session.SelectedProfileIDs == nil {
+		session.SelectedProfileIDs = []int64{}
+	}
+	return session, nil
+}
+
+func (a *App) SaveUISession(session UISession) error {
+	if session.SelectedRepoIDs == nil {
+		session.SelectedRepoIDs = []int64{}
+	}
+	if session.SelectedProfileIDs == nil {
+		session.SelectedProfileIDs = []int64{}
+	}
+	data, err := json.Marshal(session)
+	if err != nil {
+		return err
+	}
+	return a.store.SetSetting(a.ctx, "ui_session", string(data))
 }
 
 func (a *App) GetSettings() (AppSettings, error) {
