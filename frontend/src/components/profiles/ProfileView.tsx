@@ -1073,7 +1073,7 @@ export function ProfileView() {
                     <LinkIcon className="w-3.5 h-3.5" /> {profile.blog}
                   </a>
                 )}
-                <span>{t("syncedLabel")} {formatRelativeSync(profile.lastSyncedAt)}</span>
+                <span>{t("syncedLabel")} {formatRelativeSync(profile.lastSyncedAt, t("neverSynced"))}</span>
               </div>
             </div>
           </div>
