@@ -19,6 +19,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/krl76/GitCheckCommits/internal/retryhttp"
 )
 
 // AppVersion is overridden at build time via -ldflags "-X github.com/krl76/GitCheckCommits/internal/updater.AppVersion=vX.Y.Z".
@@ -84,7 +86,7 @@ func (c *Client) httpClient() *http.Client {
 	if c != nil && c.HTTPClient != nil {
 		return c.HTTPClient
 	}
-	return &http.Client{Timeout: 30 * time.Second}
+	return retryhttp.NewClient(30 * time.Second)
 }
 
 // CompareSemver trims leading v/V, ignores prerelease and build metadata,
