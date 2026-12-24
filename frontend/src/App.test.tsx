@@ -17,6 +17,20 @@ vi.mock("./api/client", () => ({
     deleteUnifiedProfile: vi.fn().mockResolvedValue(undefined),
     getDashboard: vi.fn().mockResolvedValue(null),
     getContributorDetail: vi.fn(),
+    getTeamInsights: vi.fn().mockResolvedValue({
+      heatmap: [],
+      weekendPct: 0,
+      nightPct: 0,
+      chronotype: "balanced",
+      peakHour: 0,
+      peakWeekday: 0,
+      totalCommits: 0,
+      totalLines: 0,
+      churnRatio: 0,
+      avgCommitSize: 0,
+      hotspots: [],
+      ownership: [],
+    }),
     getAppVersion: vi.fn().mockResolvedValue("dev"),
     checkForUpdate: vi.fn().mockResolvedValue({
       available: false,
@@ -44,6 +58,7 @@ import type { ContributorDetailResponse } from "./api/types";
 import { useAppStore } from "./store/useAppStore";
 import { App } from "./App";
 import { ContributorDrawer } from "./components/drilldown/ContributorDrawer";
+import { TeamInsightsPanel } from "./components/dashboard/TeamInsightsPanel";
 
 function deferred<T>() {
   let resolve!: (val: T) => void;
@@ -222,6 +237,38 @@ describe("ContributorDrawer", () => {
     expect(await screen.findByText("Failed to load contributor")).toBeTruthy();
     expect(screen.getByText(/sqlite query failed/)).toBeTruthy();
     expect(useAppStore.getState().toast).toContain("sqlite query failed");
+  });
+
+
+  it("does not refetch contributor detail or insights when only the dashboard object changes", async () => {
+    vi.mocked(api.getContributorDetail).mockResolvedValue({
+      summary: {
+        key: "alice@example.com", groupId: 0, rank: 1, displayName: "Alice",
+        primaryEmail: "alice@example.com", avatarColor: "#1f6feb", commits: 1,
+        additions: 10, deletions: 2, series: [], repoBreakdown: [],
+      },
+      commits: [],
+      topDirectories: [],
+      topFiles: [],
+      languages: [],
+    });
+    useAppStore.setState({ activeAuthorKey: "alice@example.com", selectedRepoIds: [1] });
+    const { unmount } = render(<ContributorDrawer />);
+    await act(async () => { await Promise.resolve(); });
+    expect(api.getContributorDetail).toHaveBeenCalledTimes(1);
+    act(() => { useAppStore.setState({ dashboard: { totalCommits: 5 } as never }); });
+    await act(async () => { await Promise.resolve(); });
+    expect(api.getContributorDetail).toHaveBeenCalledTimes(1);
+    unmount();
+
+    vi.clearAllMocks();
+    useAppStore.setState({ selectedRepoIds: [1], dashboard: null });
+    render(<TeamInsightsPanel />);
+    await act(async () => { await Promise.resolve(); });
+    expect(api.getTeamInsights).toHaveBeenCalledTimes(1);
+    act(() => { useAppStore.setState({ dashboard: { totalCommits: 5 } as never }); });
+    await act(async () => { await Promise.resolve(); });
+    expect(api.getTeamInsights).toHaveBeenCalledTimes(1);
   });
 
   it("keeps the same commit search input mounted and focused across debounced re-fetches", async () => {
