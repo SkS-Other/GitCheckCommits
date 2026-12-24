@@ -50,6 +50,8 @@ export interface SyncProgress {
   stage: "cloning" | "fetching" | "indexing" | "done" | "error" | "cancelled";
   processedCommits: number;
   message: string;
+  percent?: number;
+  bytes?: number;
 }
 
 export interface Workspace {

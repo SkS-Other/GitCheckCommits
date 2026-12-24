@@ -188,6 +188,14 @@ export function App() {
                       {formatCount(progress.processedCommits)} {t("commitsProcessedLabel")}
                     </span>
                   )}
+                  {typeof progress.percent === "number" && progress.percent > 0 && (
+                    <span className="font-mono text-[11px] text-[var(--text-primary)]">
+                      {progress.percent}%
+                      {typeof progress.bytes === "number" && progress.bytes > 0
+                        ? ` · ${(progress.bytes / (1024 * 1024)).toFixed(1)} MB`
+                        : ""}
+                    </span>
+                  )}
                 </div>
                 {progress.message && (
                   <div className="text-[11px] text-[var(--text-muted)] truncate">{progress.message}</div>

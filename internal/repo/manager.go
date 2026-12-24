@@ -42,6 +42,8 @@ type SyncProgress struct {
 	Stage            string `json:"stage"` // "cloning"|"fetching"|"indexing"|"done"|"error"|"cancelled"
 	ProcessedCommits int    `json:"processedCommits"`
 	Message          string `json:"message"`
+	Percent          int    `json:"percent,omitempty"`
+	Bytes            int64  `json:"bytes,omitempty"`
 }
 
 // syncHandle tracks an active sync's cancellation function and completion signal.
@@ -347,16 +349,19 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 				cloneArgs = append(cloneArgs, "--filter=tree:0")
 				cloneMsg = "Cloning commits-only repository..."
 			}
-			cloneArgs = append(cloneArgs, "--", r.SourceLocation, r.CachePath)
+			cloneArgs = append(cloneArgs, "--progress", "--", r.SourceLocation, r.CachePath)
 			m.emit(SyncProgress{RepoID: repoID, Stage: "cloning", Message: cloneMsg})
-			if _, err := m.runner.Run(ctx, "", token, cloneArgs...); err != nil {
+			progress := func(p gitexec.ProgressUpdate) {
+				m.emit(SyncProgress{RepoID: repoID, Stage: "cloning", Message: cloneMsg, Percent: p.Percent, Bytes: p.Bytes})
+			}
+			if _, err := m.runner.RunWithProgress(ctx, "", token, progress, cloneArgs...); err != nil {
 				if r.CloneMode == CloneModeCommitsOnly && isFilterUnsupported(err) {
 					if isUnderDir(m.cacheRoot, r.CachePath) {
 						_ = os.RemoveAll(r.CachePath)
 					}
 					m.emit(SyncProgress{RepoID: repoID, Stage: "cloning", Message: "Partial clone unsupported by server, cloning full repository..."})
-					retryArgs := []string{"clone", "--bare", "--", r.SourceLocation, r.CachePath}
-					if _, retryErr := m.runner.Run(ctx, "", token, retryArgs...); retryErr != nil {
+					retryArgs := []string{"clone", "--bare", "--progress", "--", r.SourceLocation, r.CachePath}
+					if _, retryErr := m.runner.RunWithProgress(ctx, "", token, progress, retryArgs...); retryErr != nil {
 						if isUnderDir(m.cacheRoot, r.CachePath) {
 							_ = os.RemoveAll(r.CachePath)
 						}
@@ -370,8 +375,12 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 				}
 			}
 		} else {
-			m.emit(SyncProgress{RepoID: repoID, Stage: "fetching", Message: "Fetching updates..."})
-			if _, err := m.runner.Run(ctx, r.CachePath, token, "fetch", "--prune", "--", "origin", "+refs/heads/*:refs/heads/*"); err != nil {
+			const fetchMsg = "Fetching updates..."
+			m.emit(SyncProgress{RepoID: repoID, Stage: "fetching", Message: fetchMsg})
+			fetchProgress := func(p gitexec.ProgressUpdate) {
+				m.emit(SyncProgress{RepoID: repoID, Stage: "fetching", Message: fetchMsg, Percent: p.Percent, Bytes: p.Bytes})
+			}
+			if _, err := m.runner.RunWithProgress(ctx, r.CachePath, token, fetchProgress, "fetch", "--prune", "--progress", "--", "origin", "+refs/heads/*:refs/heads/*"); err != nil {
 				return m.failSync(parentCtx, repoID, ctx, err)
 			}
 		}

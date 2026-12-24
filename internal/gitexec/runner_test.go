@@ -140,3 +140,13 @@ func TestPrepareCmdWithTokenAndRedactSecrets(t *testing.T) {
 		t.Fatalf("redactSecrets with empty token modified string: %q", got)
 	}
 }
+
+func TestParseProgressLine(t *testing.T) {
+	update, ok := ParseProgressLine("Receiving objects:  42% (123/456), 1.50 MiB | 500.00 KiB/s")
+	if !ok || update.Stage != "Receiving objects" || update.Percent != 42 || update.Bytes != int64(1.5*1024*1024) {
+		t.Fatalf("unexpected update: %+v ok=%v", update, ok)
+	}
+	if _, ok := ParseProgressLine("fatal: repository not found"); ok {
+		t.Fatalf("non-progress line parsed as progress")
+	}
+}
