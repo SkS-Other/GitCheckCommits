@@ -221,6 +221,14 @@ func (s *Store) hasLegacyProfileLoginUnique(ctx context.Context) (bool, error) {
 
 func (s *Store) Close() error { return s.db.Close() }
 
+func (s *Store) Optimize(ctx context.Context) error {
+	if _, err := s.db.ExecContext(ctx, "PRAGMA optimize"); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, "ANALYZE")
+	return err
+}
+
 func (s *Store) seedDefaults(ctx context.Context) error {
 	var count int
 	if err := s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM noise_rules`).Scan(&count); err != nil {

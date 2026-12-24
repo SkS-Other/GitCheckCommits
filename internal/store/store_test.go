@@ -541,3 +541,14 @@ func TestMigrateLegacyRepositoriesAddsGroupColumns(t *testing.T) {
 		t.Fatalf("expected nil GroupID and SortOrder 0 on migrated repo, got %+v", repos[0])
 	}
 }
+
+func TestOptimizeRunsAfterBulkWrites(t *testing.T) {
+	st, err := Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	if err := st.Optimize(context.Background()); err != nil {
+		t.Fatalf("Optimize: %v", err)
+	}
+}

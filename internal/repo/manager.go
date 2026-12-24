@@ -469,6 +469,7 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 	if err := m.store.UpdateRepoSyncState(ctx, repoID, defBranch, &now, "", nil); err != nil {
 		return err
 	}
+	_ = m.store.Optimize(ctx)
 	m.emit(SyncProgress{RepoID: repoID, Stage: "done", ProcessedCommits: totalIndexed, Message: "Sync complete"})
 	return nil
 }
