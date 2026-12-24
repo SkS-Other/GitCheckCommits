@@ -43,6 +43,7 @@ CREATE TABLE IF NOT EXISTS commits (
     author_email_norm TEXT NOT NULL,
     authored_at       INTEGER NOT NULL,
     author_offset_min INTEGER NOT NULL DEFAULT 0,
+    first_parent_sha  TEXT NOT NULL DEFAULT '',
     subject           TEXT NOT NULL,
     parent_count      INTEGER NOT NULL,
     is_merge          INTEGER NOT NULL DEFAULT 0,

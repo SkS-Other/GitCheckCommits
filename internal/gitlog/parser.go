@@ -34,6 +34,7 @@ type ParsedCommit struct {
 	AuthorEmail     string
 	AuthoredAt      int64
 	AuthorOffsetMin int
+	FirstParentSHA  string
 	Subject         string
 	ParentCount     int
 	IsMerge         bool
@@ -152,12 +153,17 @@ func parseHeaderLine(line string) *ParsedCommit {
 			subject = subject[:idx]
 		}
 	}
+	firstParent := ""
+	if len(parents) > 0 {
+		firstParent = parents[0]
+	}
 	return &ParsedCommit{
 		SHA:             parts[0],
 		AuthorName:      parts[1],
 		AuthorEmail:     parts[2],
 		AuthoredAt:      ts,
 		AuthorOffsetMin: offsetMin,
+		FirstParentSHA:  firstParent,
 		Subject:         subject,
 		ParentCount:     len(parents),
 		IsMerge:         len(parents) > 1,

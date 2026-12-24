@@ -78,6 +78,7 @@ export interface AnalyticsQuery {
   hideNoiseOnlyCommits: boolean;
   searchAuthor: string;
   timezoneMode?: "utc" | "author";
+  firstParent?: boolean;
 }
 
 export interface TimeBucket {

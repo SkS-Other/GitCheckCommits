@@ -13,6 +13,7 @@ type AnalyticsQuery struct {
 	HideNoiseOnlyCommits bool    `json:"hideNoiseOnlyCommits"`
 	SearchAuthor         string  `json:"searchAuthor"`
 	TimezoneMode         string  `json:"timezoneMode"`
+	FirstParent          bool    `json:"firstParent"`
 }
 
 type TimeBucket struct {

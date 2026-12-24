@@ -809,7 +809,7 @@ func (a *App) GetTeamInsights(q analytics.AnalyticsQuery) (analytics.TeamInsight
 }
 
 func (a *App) getTeamInsights(q analytics.AnalyticsQuery) (analytics.TeamInsights, error) {
-	commits, err := a.store.QueryCommitsWithFiles(a.ctx, q.RepoIDs, q.BranchMode, q.BranchName, q.ExcludeMerges, q.FromUnix, q.ToUnix)
+	commits, err := a.store.QueryCommitsWithFiles(a.ctx, q.RepoIDs, q.BranchMode, q.BranchName, q.ExcludeMerges, q.FromUnix, q.ToUnix, q.FirstParent)
 	if err != nil {
 		return analytics.TeamInsights{}, err
 	}

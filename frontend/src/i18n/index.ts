@@ -197,6 +197,8 @@ const en = {
   metricAdditions: "Contributions: Additions",
   metricDeletions: "Contributions: Deletions",
   noMerges: "No merges",
+  firstParentLabel: "First parent",
+  firstParentHint: "Follow only the first parent of merge commits, like git log --first-parent.",
   configureNoiseRules: "Configure noise rules",
   exportBtn: "Export",
 
@@ -702,6 +704,8 @@ const ru: Record<TranslationKey, string> = {
   metricAdditions: "Метрика: Добавления",
   metricDeletions: "Метрика: Удаления",
   noMerges: "Без merge",
+  firstParentLabel: "Первый родитель",
+  firstParentHint: "Идти только по первому родителю merge-коммитов, как git log --first-parent.",
   configureNoiseRules: "Настроить правила шума",
   exportBtn: "Экспорт",
 
@@ -1205,6 +1209,8 @@ const es: Record<TranslationKey, string> = {
   metricAdditions: "Contribuciones: Adiciones",
   metricDeletions: "Contribuciones: Eliminaciones",
   noMerges: "Sin merges",
+  firstParentLabel: "Primer padre",
+  firstParentHint: "Seguir solo el primer padre de los commits de merge, como git log --first-parent.",
   configureNoiseRules: "Configurar reglas de ruido",
   exportBtn: "Exportar",
 
@@ -1708,6 +1714,8 @@ const zh: Record<TranslationKey, string> = {
   metricAdditions: "指标：新增行数",
   metricDeletions: "指标：删除行数",
   noMerges: "排除合并",
+  firstParentLabel: "第一父提交",
+  firstParentHint: "仅沿合并提交的第一父提交遍历，等同于 git log --first-parent。",
   configureNoiseRules: "配置噪声规则",
   exportBtn: "导出",
 

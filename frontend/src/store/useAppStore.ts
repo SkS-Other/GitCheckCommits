@@ -56,6 +56,7 @@ interface AppStoreState {
   metric: MetricType;
   granularity: "auto" | "day" | "week" | "month";
   excludeMerges: boolean;
+  firstParent: boolean;
   noiseFilterEnabled: boolean;
   hideNoiseOnlyCommits: boolean;
   searchAuthor: string;
@@ -107,6 +108,7 @@ interface AppStoreState {
   setBrushRange: (fromUnix: number | null, toUnix: number | null) => void;
   setMetric: (metric: MetricType) => void;
   setExcludeMerges: (v: boolean) => void;
+  setFirstParent: (v: boolean) => void;
   setNoiseFilterEnabled: (v: boolean) => void;
   setHideNoiseOnlyCommits: (v: boolean) => void;
   setSearchAuthor: (s: string) => void;
@@ -207,6 +209,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
   metric: "commits",
   granularity: "auto",
   excludeMerges: true,
+  firstParent: false,
   noiseFilterEnabled: true,
   hideNoiseOnlyCommits: false,
   searchAuthor: "",
@@ -239,6 +242,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
       hideNoiseOnlyCommits: s.hideNoiseOnlyCommits,
       searchAuthor: s.searchAuthor,
       timezoneMode: s.settings.timezoneMode === "author" ? "author" : "utc",
+      firstParent: s.firstParent,
     };
   },
 
@@ -845,6 +849,11 @@ export const useAppStore = create<AppStoreState>((set, get) => {
 
   setExcludeMerges: (excludeMerges) => {
     set({ excludeMerges });
+    void get().refreshDashboard();
+  },
+
+  setFirstParent: (firstParent) => {
+    set({ firstParent });
     void get().refreshDashboard();
   },
 

@@ -583,3 +583,40 @@ func TestReaderPoolAppliesPragmasPerConnection(t *testing.T) {
 		}
 	}
 }
+
+func TestFirstParentQueryWalksFirstParentChain(t *testing.T) {
+	ctx := context.Background()
+	st := openTestStore(t)
+	repo, err := st.CreateRepo(ctx, Repository{Name: "fp", SourceType: "local", SourceLocation: "/tmp/fp", CachePath: "/tmp/fp", DefaultBranch: "main"})
+	if err != nil {
+		t.Fatalf("CreateRepo: %v", err)
+	}
+	commits := []gitlog.ParsedCommit{
+		{SHA: "root", AuthoredAt: 1, Subject: "root", FirstParentSHA: ""},
+		{SHA: "m1", AuthoredAt: 2, Subject: "m1", FirstParentSHA: "root"},
+		{SHA: "side", AuthoredAt: 3, Subject: "side", FirstParentSHA: "root"},
+		{SHA: "tip", AuthoredAt: 4, Subject: "tip", FirstParentSHA: "m1"},
+	}
+	if err := st.UpsertCommitsBatch(ctx, repo.ID, commits); err != nil {
+		t.Fatalf("Upsert: %v", err)
+	}
+	if err := st.ReplaceBranchCommits(ctx, repo.ID, "main", "tip", []string{"root", "m1", "side", "tip"}); err != nil {
+		t.Fatalf("Replace: %v", err)
+	}
+	all, err := st.QueryCommitsWithFiles(ctx, []int64{repo.ID}, "default", "", false, nil, nil, false)
+	if err != nil || len(all) != 4 {
+		t.Fatalf("all commits = %d err=%v, want 4", len(all), err)
+	}
+	fp, err := st.QueryCommitsWithFiles(ctx, []int64{repo.ID}, "default", "", false, nil, nil, true)
+	if err != nil {
+		t.Fatalf("first parent query: %v", err)
+	}
+	if len(fp) != 3 {
+		t.Fatalf("first parent commits = %+v, want 3", fp)
+	}
+	for _, c := range fp {
+		if c.SHA == "side" {
+			t.Fatalf("side branch commit leaked into first-parent query: %+v", fp)
+		}
+	}
+}
