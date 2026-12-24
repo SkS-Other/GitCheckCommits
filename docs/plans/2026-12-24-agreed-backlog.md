@@ -64,7 +64,7 @@
 
 ## Волна 2 — библиотеки, обновления, фичи (17)
 
-- [ ] **C1** `go-github/v94` для REST с фасадом, пагинацией и rate limit.
+- [x] **C1** `go-github/v94` для REST с фасадом, пагинацией и rate limit — REST-профиль/репозитории/события переведены на go-github v94 (фасад `newRESTClient`, `WithURLs`/`WithTransport`, пагинация, обработка rate limit/ошибок, `acceptTransport`).
 - [x] **C14** `go-retryablehttp` для GitHub/updater.
 - [x] **C15** Парсер Conventional Commits (`leodido/go-conventionalcommits` или эквивалент).
 - [x] **C8** i18next/ICU-каркас и ленивые чанки переводов — i18next 27, локали в `i18n/locales/*`, ru/es/zh грузятся отдельными чанками (`ensureLanguage`).
