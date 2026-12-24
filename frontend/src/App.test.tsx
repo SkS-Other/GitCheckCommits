@@ -287,6 +287,15 @@ describe("ContributorDrawer", () => {
     expect(api.getTeamInsights).toHaveBeenCalledTimes(1);
   });
 
+  it("shows What's new once after the app version changes", async () => {
+    window.localStorage.setItem("gcc:lastSeenVersion", "v2.2.0");
+    vi.mocked(api.getAppVersion).mockResolvedValueOnce("v2.2.1");
+    render(<App />);
+    expect(await screen.findByRole("dialog", { name: "What's new" })).toBeTruthy();
+    expect(screen.getByText("v2.2.1")).toBeTruthy();
+    window.localStorage.removeItem("gcc:lastSeenVersion");
+  });
+
   it("opens the keyboard shortcuts help with ? and ignores it while typing", async () => {
     render(<App />);
     fireEvent.keyDown(document, { key: "?" });
