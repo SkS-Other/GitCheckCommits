@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/krl76/GitCheckCommits/internal/gitlog"
+	"github.com/krl76/GitCheckCommits/internal/store/sqlcgen"
 	_ "github.com/ncruces/go-sqlite3/driver"
 	"github.com/pressly/goose/v3"
 )
@@ -19,6 +20,7 @@ var migrationsFS embed.FS
 
 type Store struct {
 	db *sql.DB
+	q  *sqlcgen.Queries
 }
 
 func withDSNPragmas(dsn string) string {
@@ -49,7 +51,7 @@ func Open(dsn string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	s := &Store{db: db}
+	s := &Store{db: db, q: sqlcgen.New(db)}
 	if err := s.migrateColumns(context.Background()); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -378,30 +380,54 @@ func (s *Store) CreateRepo(ctx context.Context, r Repository) (Repository, error
 	return r, err
 }
 
+func mapSQLCRepo(r sqlcgen.Repository) Repository {
+	repo := Repository{
+		ID:             r.ID,
+		Name:           r.Name,
+		SourceType:     r.SourceType,
+		SourceLocation: r.SourceLocation,
+		CachePath:      r.CachePath,
+		CloneMode:      r.CloneMode,
+		DefaultBranch:  r.DefaultBranch,
+		OwnerName:      r.OwnerName,
+		OwnerAvatarURL: r.OwnerAvatarUrl,
+		HasToken:       r.HasToken == 1,
+		LastError:      r.LastError,
+		SortOrder:      int(r.SortOrder),
+		CreatedAt:      r.CreatedAt,
+	}
+	if repo.CloneMode == "" {
+		repo.CloneMode = "full"
+	}
+	if r.LastSyncedAt.Valid {
+		v := r.LastSyncedAt.Int64
+		repo.LastSyncedAt = &v
+	}
+	if r.GroupID.Valid {
+		v := r.GroupID.Int64
+		repo.GroupID = &v
+	}
+	return repo
+}
+
 func (s *Store) GetRepo(ctx context.Context, id int64) (Repository, error) {
-	row := s.db.QueryRowContext(ctx, `
-		SELECT id, name, source_type, source_location, cache_path, clone_mode, default_branch, owner_name, owner_avatar_url, has_token, last_synced_at, last_error, group_id, sort_order, created_at
-		FROM repositories WHERE id = ?`, id)
-	return scanRepo(row)
+	r, err := s.q.GetRepo(ctx, id)
+	if err != nil {
+		return Repository{}, err
+	}
+	return mapSQLCRepo(r), nil
 }
 
 func (s *Store) ListRepos(ctx context.Context) ([]Repository, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, name, source_type, source_location, cache_path, clone_mode, default_branch, owner_name, owner_avatar_url, has_token, last_synced_at, last_error, group_id, sort_order, created_at
-		FROM repositories ORDER BY sort_order ASC, name COLLATE NOCASE ASC`)
+	rows, err := s.q.ListRepos(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := make([]Repository, 0)
-	for rows.Next() {
-		r, err := scanRepo(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, r)
+	out := make([]Repository, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, mapSQLCRepo(r))
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func (s *Store) UpdateRepoSyncState(ctx context.Context, id int64, defaultBranch string, syncedAt *int64, lastErr string, hasToken *bool) error {
@@ -427,25 +453,22 @@ func (s *Store) UpdateRepoOwner(ctx context.Context, id int64, ownerName, ownerA
 }
 
 func (s *Store) ListRepoGroups(ctx context.Context) ([]RepoGroup, error) {
-	rows, err := s.db.QueryContext(ctx, `
-		SELECT id, name, color, collapsed, sort_order, created_at
-		FROM repo_groups
-		ORDER BY sort_order ASC, name COLLATE NOCASE ASC`)
+	rows, err := s.q.ListRepoGroups(ctx)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
-	out := make([]RepoGroup, 0)
-	for rows.Next() {
-		var g RepoGroup
-		var collapsed int
-		if err := rows.Scan(&g.ID, &g.Name, &g.Color, &collapsed, &g.SortOrder, &g.CreatedAt); err != nil {
-			return nil, err
-		}
-		g.Collapsed = collapsed == 1
-		out = append(out, g)
+	out := make([]RepoGroup, 0, len(rows))
+	for _, g := range rows {
+		out = append(out, RepoGroup{
+			ID:        g.ID,
+			Name:      g.Name,
+			Color:     g.Color,
+			Collapsed: g.Collapsed == 1,
+			SortOrder: int(g.SortOrder),
+			CreatedAt: g.CreatedAt,
+		})
 	}
-	return out, rows.Err()
+	return out, nil
 }
 
 func (s *Store) CreateRepoGroup(ctx context.Context, name, color string) (RepoGroup, error) {
