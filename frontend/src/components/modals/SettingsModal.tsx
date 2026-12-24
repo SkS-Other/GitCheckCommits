@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { RotateCcw, X } from "lucide-react";
+import { Monitor, RotateCcw, X } from "lucide-react";
 import { api } from "../../api/client";
 import { LANGUAGE_OPTIONS, useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
@@ -201,6 +201,19 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                   </button>
                 );
               })}
+
+              <button
+                type="button"
+                onClick={() => handleSelectTheme("system")}
+                className={`flex items-center gap-2 px-2.5 py-2 rounded-md border text-left transition-colors ${
+                  theme === "system"
+                    ? "border-[var(--accent-bar)] bg-[var(--accent-bar)]/10"
+                    : "border-[var(--border-default)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)]"
+                }`}
+              >
+                <Monitor className="w-4 h-4 shrink-0 text-[var(--text-muted)]" />
+                <span className="truncate font-medium">{t("systemTheme")}</span>
+              </button>
 
               <button
                 type="button"

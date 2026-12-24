@@ -42,6 +42,7 @@ export function App() {
     installingUpdate,
     setToast,
     loadInitial,
+    applyTheme,
     handleSyncProgress,
     handleUpdateProgress,
     installUpdate,
@@ -67,6 +68,14 @@ export function App() {
       if (typeof unsubUpdate === "function") unsubUpdate();
     };
   }, [loadInitial, handleSyncProgress, handleUpdateProgress]);
+
+  useEffect(() => {
+    if (settings.theme !== "system" || typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const handleChange = () => applyTheme("system", settings.customTheme);
+    media.addEventListener("change", handleChange);
+    return () => media.removeEventListener("change", handleChange);
+  }, [settings.theme, settings.customTheme, applyTheme]);
 
   useEffect(() => {
     if (!toast) return;

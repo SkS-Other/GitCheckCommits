@@ -50,6 +50,14 @@ describe("themes", () => {
       expect(isDarkTheme("custom", JSON.stringify({ bgCanvas: "#fafafa" }))).toBe(false);
       expect(isDarkTheme("custom", JSON.stringify({ bgCanvas: "#101010" }))).toBe(true);
       expect(isDarkTheme("unknown")).toBe(true);
+      const originalMatchMedia = window.matchMedia;
+      window.matchMedia = ((query: string) => ({ matches: false, media: query })) as typeof window.matchMedia;
+      expect(isDarkTheme("system")).toBe(false);
+      applyThemeToDocument("system");
+      expect(document.documentElement.classList.contains("light")).toBe(true);
+      window.matchMedia = ((query: string) => ({ matches: true, media: query })) as typeof window.matchMedia;
+      expect(isDarkTheme("system")).toBe(true);
+      window.matchMedia = originalMatchMedia;
     });
   });
 
