@@ -128,6 +128,13 @@ export interface DashboardResponse {
   sharedMaxY: number;
   contributors: ContributorSummary[];
   noiseImpact: NoiseImpactSummary;
+  busFactorSeries?: BusFactorPoint[];
+}
+
+export interface BusFactorPoint {
+  timestamp: number;
+  busFactor: number;
+  topShare: number;
 }
 
 export interface CommitFileDetail {

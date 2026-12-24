@@ -99,6 +99,7 @@ func (e *Engine) getDashboard(ctx context.Context, q AnalyticsQuery) (DashboardR
 			FullTimeline:        []TimeBucket{},
 			WindowBuckets:       []TimeBucket{},
 			Contributors:        []ContributorSummary{},
+			BusFactorSeries:     []BusFactorPoint{},
 		}, nil
 	}
 
@@ -316,7 +317,52 @@ func (e *Engine) getDashboard(ctx context.Context, q AnalyticsQuery) (DashboardR
 		SharedMaxY:          sharedMaxY,
 		Contributors:        list,
 		NoiseImpact:         noiseImpact,
+		BusFactorSeries:     computeBusFactorSeries(winBuckets, list, 4),
 	}, nil
+}
+
+func computeBusFactorSeries(buckets []TimeBucket, contributors []ContributorSummary, rolling int) []BusFactorPoint {
+	if rolling < 1 {
+		rolling = 1
+	}
+	points := make([]BusFactorPoint, 0, len(buckets))
+	for i := range buckets {
+		start := i - rolling + 1
+		if start < 0 {
+			start = 0
+		}
+		totals := make([]int, 0, len(contributors))
+		total := 0
+		for _, c := range contributors {
+			sum := 0
+			for k := start; k <= i && k < len(c.Series); k++ {
+				sum += c.Series[k]
+			}
+			if sum > 0 {
+				totals = append(totals, sum)
+				total += sum
+			}
+		}
+		if total == 0 {
+			continue
+		}
+		sort.Sort(sort.Reverse(sort.IntSlice(totals)))
+		cumulative := 0
+		count := 0
+		for _, v := range totals {
+			cumulative += v
+			count++
+			if cumulative*2 >= total {
+				break
+			}
+		}
+		points = append(points, BusFactorPoint{
+			Timestamp: buckets[i].Timestamp,
+			BusFactor: count,
+			TopShare:  int(math.Round(float64(totals[0]) * 100 / float64(total))),
+		})
+	}
+	return points
 }
 
 func (e *Engine) GetContributorDetail(ctx context.Context, q ContributorDetailQuery) (ContributorDetailResponse, error) {
