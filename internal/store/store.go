@@ -8,7 +8,7 @@ import (
 	"time"
 
 	"github.com/krl76/GitCheckCommits/internal/gitlog"
-	_ "modernc.org/sqlite"
+	_ "github.com/ncruces/go-sqlite3/driver"
 )
 
 type Store struct {
@@ -30,7 +30,7 @@ func Open(dsn string) (*Store, error) {
 	if !strings.HasPrefix(dsn, "file:") && dsn != ":memory:" {
 		dsn = "file:" + dsn
 	}
-	db, err := sql.Open("sqlite", withDSNPragmas(dsn))
+	db, err := sql.Open("sqlite3", withDSNPragmas(dsn))
 	if err != nil {
 		return nil, err
 	}
