@@ -23,6 +23,7 @@ import { ExportModal } from "./components/modals/ExportModal";
 import { SettingsModal } from "./components/modals/SettingsModal";
 import { SupportModal } from "./components/modals/SupportModal";
 import { QuickSwitcherModal } from "./components/modals/QuickSwitcherModal";
+import { ShortcutsModal } from "./components/modals/ShortcutsModal";
 import { UpdateProgressBar } from "./components/common/UpdateProgressBar";
 
 export function App() {
@@ -56,6 +57,7 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [supportOpen, setSupportOpen] = useState(false);
   const [quickSwitcherOpen, setQuickSwitcherOpen] = useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState(false);
   const dashboardRef = useRef<HTMLDivElement>(null);
   const overviewChartRef = useRef<echarts.ECharts | null>(null);
 
@@ -94,6 +96,15 @@ export function App() {
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const typing =
+        target &&
+        (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable);
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !typing && (e.key === "?" || (e.key === "/" && e.shiftKey))) {
+        e.preventDefault();
+        setShortcutsOpen(true);
+        return;
+      }
       if (!(e.ctrlKey || e.metaKey)) return;
       const key = e.key.toLowerCase();
       if (key === "k") {
@@ -285,6 +296,7 @@ export function App() {
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} />
       <SupportModal open={supportOpen} onClose={() => setSupportOpen(false)} />
       <QuickSwitcherModal open={quickSwitcherOpen} onClose={() => setQuickSwitcherOpen(false)} />
+      <ShortcutsModal open={shortcutsOpen} onClose={() => setShortcutsOpen(false)} />
 
       {toast && (
         <div className="fixed bottom-4 right-4 z-50 px-3.5 py-2 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-default)] text-xs shadow-lg">
