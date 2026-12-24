@@ -84,7 +84,7 @@
 
 ## Волна 3 — платформа (3)
 
-- [ ] **C9** Линтеры в CI: golangci-lint, govulncheck, ESLint/Biome.
+- [x] **C9** Линтеры в CI: golangci-lint, govulncheck, ESLint/Biome.
 - [ ] **G15** Миграция Wails v2 → v3 (после G12; встроенный апдейтер, трей, нативные меню).
 - [ ] **D16** Системный трей и фоновая автосинхронизация.
 
