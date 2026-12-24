@@ -264,6 +264,22 @@ export function App() {
             <FolderGit2 className="w-12 h-12 text-[var(--text-muted)]" />
             <h1 className="text-lg font-semibold">GitCheckCommits</h1>
             <p className="text-xs text-[var(--text-muted)]">{t("emptySubtitle")}</p>
+            <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => setAddRemoteOpen(true)}
+                className="px-3 py-1.5 rounded-md bg-[var(--accent-bar)] hover:bg-[var(--accent-bar-hover)] text-white text-xs font-medium"
+              >
+                {t("emptyAddRepo")}
+              </button>
+              <button
+                type="button"
+                onClick={() => setAddProfileOpen(true)}
+                className="px-3 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] text-xs font-medium"
+              >
+                {t("emptyAddProfile")}
+              </button>
+            </div>
           </div>
         ) : (
           <div ref={dashboardRef} className="space-y-5">

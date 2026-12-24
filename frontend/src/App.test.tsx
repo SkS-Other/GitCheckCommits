@@ -113,6 +113,8 @@ describe("App empty state and banners", () => {
     render(<App />);
     expect(await screen.findByText(/Add a local Git folder/i)).toBeTruthy();
     expect(screen.queryByText(/Git executable not found in PATH/i)).toBeNull();
+    expect(screen.getByRole("button", { name: "Add repository" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Add GitHub/GitLab profile" })).toBeTruthy();
   });
 
   it("renders git-not-found banner and opens settings modal from it (dismissible via Escape)", async () => {

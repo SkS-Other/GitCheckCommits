@@ -66,8 +66,17 @@ export function ContributorGrid({ onOpenAliases }: { onOpenAliases: () => void }
       </div>
 
       {shown.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-[var(--border-default)] p-10 text-center text-sm text-[var(--text-muted)]">
-          {t("noContributionsFound")}
+        <div className="rounded-lg border border-dashed border-[var(--border-default)] p-10 text-center text-sm text-[var(--text-muted)] space-y-3">
+          <div>{t("noContributionsFound")}</div>
+          {searchAuthor.trim() !== "" && (
+            <button
+              type="button"
+              onClick={() => setSearchAuthor("")}
+              className="px-3 py-1.5 rounded-md border border-[var(--border-default)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] text-xs"
+            >
+              {t("clearLabel")}
+            </button>
+          )}
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
