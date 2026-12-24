@@ -26,8 +26,25 @@ import type {
   YearActivityPayload,
 } from "./types";
 
-// Runtime bridge safely delegates to Wails generated bindings.
-const b = AppBindings as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>;
+// Runtime bridge delegates directly to Wails generated bindings.
+const b = AppBindings;
+
+const toAnalyticsQuery = (q: AnalyticsQuery) => ({
+  ...q,
+  firstParent: q.firstParent ?? false,
+  hideNoiseOnlyCommits: q.hideNoiseOnlyCommits ?? false,
+  timezoneMode: q.timezoneMode ?? "utc",
+});
+
+const toAppSettings = (s: AppSettings) => ({
+  ...s,
+  autoCheckUpdates: s.autoCheckUpdates ?? true,
+  language: s.language ?? "en",
+  customTheme: s.customTheme ?? "",
+  autoSyncIntervalMin: s.autoSyncIntervalMin ?? 0,
+  detectRenames: s.detectRenames ?? true,
+  timezoneMode: s.timezoneMode ?? "utc",
+});
 
 export const api = {
   checkGitAvailable: () => b.CheckGitAvailable() as Promise<GitStatus>,
@@ -46,7 +63,8 @@ export const api = {
   cancelSync: (repoId: number) => b.CancelSync(repoId) as Promise<void>,
   listBranches: (repoIds: number[]) => b.ListBranches(repoIds) as Promise<string[]>,
   listWorkspaces: () => b.ListWorkspaces() as Promise<Workspace[]>,
-  saveWorkspace: (ws: Omit<Workspace, "createdAt">) => b.SaveWorkspace(ws) as Promise<Workspace>,
+  saveWorkspace: (ws: Omit<Workspace, "createdAt">) =>
+    b.SaveWorkspace({ ...ws, createdAt: 0 }) as Promise<Workspace>,
   deleteWorkspace: (id: number) => b.DeleteWorkspace(id) as Promise<void>,
   listRepoGroups: () => b.ListRepoGroups() as Promise<RepoGroup[]>,
   createRepoGroup: (name: string, color: string) => b.CreateRepoGroup(name, color) as Promise<RepoGroup>,
@@ -70,7 +88,7 @@ export const api = {
     b.FetchGitHubYearActivity(profileId, year) as Promise<YearActivityPayload>,
   fetchGitHubRangeActivity: (profileId: number, fromDate: string, toDate: string) =>
     b.FetchGitHubRangeActivity(profileId, fromDate, toDate) as Promise<YearActivityPayload>,
-  getTeamInsights: (q: AnalyticsQuery) => b.GetTeamInsights(q) as Promise<TeamInsights>,
+  getTeamInsights: (q: AnalyticsQuery) => b.GetTeamInsights(toAnalyticsQuery(q)) as Promise<TeamInsights>,
   updateGitHubProfileToken: (profileId: number, token: string) =>
     b.UpdateGitHubProfileToken(profileId, token) as Promise<GitHubProfileDetail>,
   trackGitHubProfileRepo: (profileId: number, cloneUrl: string, repoName: string, cloneMode: CloneMode = "full") =>
@@ -91,9 +109,13 @@ export const api = {
   startGitLabDeviceFlow: () => b.StartGitLabDeviceFlow() as Promise<DeviceCodeResponse>,
   completeGitLabDeviceFlow: (deviceCode: string, intervalSec: number) =>
     b.CompleteGitLabDeviceFlow(deviceCode, intervalSec) as Promise<GitHubProfile>,
-  getDashboard: (q: AnalyticsQuery) => b.GetDashboard(q) as Promise<DashboardResponse>,
+  getDashboard: (q: AnalyticsQuery) => b.GetDashboard(toAnalyticsQuery(q)) as Promise<DashboardResponse>,
   getContributorDetail: (q: AnalyticsQuery & { authorKey: string; searchText: string }) =>
-    b.GetContributorDetail(q) as Promise<ContributorDetailResponse>,
+    b.GetContributorDetail({
+      ...toAnalyticsQuery(q),
+      authorKey: q.authorKey,
+      searchText: q.searchText,
+    }) as Promise<ContributorDetailResponse>,
   listAliases: () => b.ListAliases() as Promise<AliasState>,
   saveAliasGroup: (g: AliasGroup) => b.SaveAliasGroup(g) as Promise<AliasGroup>,
   deleteAliasGroup: (id: number) => b.DeleteAliasGroup(id) as Promise<void>,
@@ -102,17 +124,17 @@ export const api = {
   saveNoiseRules: (rules: NoiseRule[]) => b.SaveNoiseRules(rules) as Promise<void>,
   resetNoiseRulesToDefault: () => b.ResetNoiseRulesToDefault() as Promise<NoiseRule[]>,
   getSettings: () => b.GetSettings() as Promise<AppSettings>,
-  saveSettings: (s: AppSettings) => b.SaveSettings(s) as Promise<void>,
+  saveSettings: (s: AppSettings) => b.SaveSettings(toAppSettings(s)) as Promise<void>,
   getAppVersion: () => b.GetAppVersion() as Promise<string>,
   getUISession: () => b.GetUISession() as Promise<UISession>,
   saveUISession: (session: UISession) => b.SaveUISession(session) as Promise<void>,
   exportDiagnostics: () => b.ExportDiagnostics() as Promise<string>,
   checkForUpdate: () => b.CheckForUpdate() as Promise<UpdateInfo>,
   installUpdate: (info: UpdateInfo) => b.InstallUpdate(info) as Promise<void>,
-  exportCSV: (q: AnalyticsQuery, mode: "summary" | "commits") => b.ExportCSV(q, mode) as Promise<string>,
-  exportJSON: (q: AnalyticsQuery) => b.ExportJSON(q) as Promise<string>,
-  exportHTML: (q: AnalyticsQuery) => b.ExportHTML(q) as Promise<string>,
-  exportXLSX: (q: AnalyticsQuery) => b.ExportXLSX(q) as Promise<string>,
+  exportCSV: (q: AnalyticsQuery, mode: "summary" | "commits") => b.ExportCSV(toAnalyticsQuery(q), mode) as Promise<string>,
+  exportJSON: (q: AnalyticsQuery) => b.ExportJSON(toAnalyticsQuery(q)) as Promise<string>,
+  exportHTML: (q: AnalyticsQuery) => b.ExportHTML(toAnalyticsQuery(q)) as Promise<string>,
+  exportXLSX: (q: AnalyticsQuery) => b.ExportXLSX(toAnalyticsQuery(q)) as Promise<string>,
   savePNGFile: (defaultName: string, dataURL: string) => b.SavePNGFile(defaultName, dataURL) as Promise<string>,
   savePNGsToFolder: (files: { fileName: string; dataUrl: string }[]) =>
     b.SavePNGsToFolder(files) as Promise<string>,

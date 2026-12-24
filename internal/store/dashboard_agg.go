@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"strings"
 )
@@ -222,18 +223,9 @@ func marshalPaths(paths []string) (string, error) {
 	if len(paths) == 0 {
 		return "[]", nil
 	}
-	var b strings.Builder
-	b.WriteByte('[')
-	for i, p := range paths {
-		if i > 0 {
-			b.WriteByte(',')
-		}
-		quoted := strings.ReplaceAll(p, `\`, `\\`)
-		quoted = strings.ReplaceAll(quoted, `"`, `\"`)
-		b.WriteByte('"')
-		b.WriteString(quoted)
-		b.WriteByte('"')
+	b, err := json.Marshal(paths)
+	if err != nil {
+		return "", err
 	}
-	b.WriteByte(']')
-	return b.String(), nil
+	return string(b), nil
 }

@@ -1,6 +1,16 @@
 package main
 
-import "github.com/wailsapp/wails/v3/pkg/application"
+import (
+	"sync/atomic"
+
+	"github.com/wailsapp/wails/v3/pkg/application"
+)
+
+var appQuitting atomic.Bool
+
+func isAppQuitting() bool {
+	return appQuitting.Load()
+}
 
 func openExternalBrowser(url string) {
 	if app := application.Get(); app != nil && url != "" {
@@ -9,6 +19,7 @@ func openExternalBrowser(url string) {
 }
 
 func quitApplication() {
+	appQuitting.Store(true)
 	if app := application.Get(); app != nil {
 		app.Quit()
 	}

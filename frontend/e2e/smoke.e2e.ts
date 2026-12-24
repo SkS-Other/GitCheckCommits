@@ -14,10 +14,10 @@ test.beforeEach(async ({ page }) => {
     }
     let result: unknown = null;
     switch (body.args?.methodID) {
-      case 1489604760:
+      case 1489604760: // CheckGitAvailable
         result = { available: true, version: "git version 2.45.0", binaryPath: "git" };
         break;
-      case 2554697378:
+      case 2554697378: // GetSettings
         result = {
           theme: "dark",
           avatarsOnlineEnabled: false,
@@ -26,26 +26,28 @@ test.beforeEach(async ({ page }) => {
           language: "en",
           customTheme: "",
           autoSyncIntervalMin: 0,
+          detectRenames: true,
+          timezoneMode: "utc",
         };
         break;
-      case 1802013974:
-      case 2132097265:
-      case 1856021707:
-      case 4081225392:
-      case 1219242339:
-      case 928568976:
+      case 1802013974: // ListRepos
+      case 2132097265: // ListRepoGroups
+      case 1856021707: // ListWorkspaces
+      case 4081225392: // ListGitHubProfiles
+      case 1219242339: // ListUnifiedProfiles
+      case 928568976: // ListNoiseRules
         result = [];
         break;
-      case 410197931:
+      case 410197931: // ListAliases
         result = { groups: [], ungrouped: [], suggestions: [] };
         break;
-      case 1480556887:
+      case 1480556887: // GetUISession
         result = null;
         break;
-      case 1780012486:
+      case 1780012486: // GetAppVersion
         result = "1.0.0";
         break;
-      case 2347956003:
+      case 2347956003: // CheckForUpdate
         result = { available: false };
         break;
       default:

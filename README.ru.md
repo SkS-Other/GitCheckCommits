@@ -220,9 +220,10 @@
 
 ```text
 GitCheckCommits/
-├── main.go                                 # Точка входа Wails v2 и встраивание frontend/dist
+├── main.go                                 # Точка входа Wails v3 и встраивание frontend/dist
 ├── app.go                                  # Тонкий слой Wails IPC, системные диалоги и события
-├── wails.json                              # Конфигурация Wails
+├── Taskfile.yml                            # Задачи сборки и генерации биндингов Wails v3
+├── build/config.yml                        # Метаданные проекта Wails v3
 ├── internal/
 │   ├── analytics/
 │   │   ├── engine.go                       # Бакеты времени, sharedMaxY, мультирепо и drill-down

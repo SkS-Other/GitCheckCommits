@@ -245,9 +245,10 @@ Under your OS user config directory (`os.UserConfigDir()/GitCheckCommits/`):
 
 ```text
 GitCheckCommits/
-├── main.go                                 # Wails v2 bootstrap & embedded frontend/dist assets
+├── main.go                                 # Wails v3 bootstrap & embedded frontend/dist assets
 ├── app.go                                  # Thin Wails IPC layer, native dialogs & event emission
-├── wails.json                              # Wails project configuration
+├── Taskfile.yml                            # Wails v3 build & binding generation tasks
+├── build/config.yml                        # Wails v3 project metadata
 ├── internal/
 │   ├── analytics/
 │   │   ├── engine.go                       # Time bucketing, sharedMaxY, multi-repo & drill-down engine

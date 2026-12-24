@@ -297,13 +297,6 @@ func (m *Manager) cancelAndWaitLocked(repoID int64) {
 // Sync clones/fetches remote updates (if remote) and incrementally indexes branch commits into SQLite.
 func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 	ctx, cancel := context.WithCancel(parentCtx)
-	select {
-	case m.syncSem <- struct{}{}:
-		defer func() { <-m.syncSem }()
-	case <-ctx.Done():
-		cancel()
-		return ctx.Err()
-	}
 	handle := &syncHandle{
 		cancel: cancel,
 		done:   make(chan struct{}),
@@ -321,6 +314,12 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 		cancel()
 		close(handle.done)
 	}()
+	select {
+	case m.syncSem <- struct{}{}:
+		defer func() { <-m.syncSem }()
+	case <-ctx.Done():
+		return ctx.Err()
+	}
 
 	r, err := m.store.GetRepo(ctx, repoID)
 	if err != nil {

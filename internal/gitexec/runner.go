@@ -318,6 +318,9 @@ func (r *Runner) RunWithProgress(ctx context.Context, dir string, token string, 
 			}
 		}
 	}
+	if scanErr := scanner.Err(); scanErr != nil {
+		_, _ = io.Copy(io.Discard, stderrPipe)
+	}
 	err = cmd.Wait()
 	if err != nil {
 		return "", &GitError{Args: args, Stderr: redactSecrets(stderr.String(), token), Err: err}

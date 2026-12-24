@@ -700,3 +700,18 @@ func TestCommitDailyIncrementalUpdatesAndPrune(t *testing.T) {
 		t.Fatalf("after prune = %+v", stats)
 	}
 }
+
+func TestMarshalPathsEscaping(t *testing.T) {
+	got, err := marshalPaths([]string{"a\"b\\c", "line1\nline2\t\x01"})
+	if err != nil {
+		t.Fatalf("marshalPaths: %v", err)
+	}
+	want := `["a\"b\\c","line1\nline2\t\u0001"]`
+	if got != want {
+		t.Fatalf("marshalPaths = %s, want %s", got, want)
+	}
+	empty, err := marshalPaths(nil)
+	if err != nil || empty != "[]" {
+		t.Fatalf("marshalPaths(nil) = %q, %v", empty, err)
+	}
+}

@@ -1,7 +1,6 @@
 package main
 
 import (
-	"context"
 	"embed"
 	"log/slog"
 	"net/http"
@@ -82,10 +81,9 @@ func main() {
 	}
 	window := wailsApp.Window.NewWithOptions(windowOpts)
 
-	quitting := false
 	window.RegisterHook(events.Common.WindowClosing, func(e *application.WindowEvent) {
 		appSvc.saveWindowState(window)
-		if !quitting {
+		if !isAppQuitting() {
 			window.Hide()
 			e.Cancel()
 		}
@@ -104,12 +102,11 @@ func main() {
 		window.Focus()
 	})
 	menu.Add("Sync all repositories").OnClick(func(*application.Context) {
-		go appSvc.syncAllRepos(context.Background())
+		go appSvc.syncAllRepos(appSvc.lifecycleCtx())
 	})
 	menu.AddSeparator()
 	menu.Add("Quit GitCheckCommits").OnClick(func(*application.Context) {
-		quitting = true
-		wailsApp.Quit()
+		quitApplication()
 	})
 	tray.SetMenu(menu)
 	tray.OnClick(func() {

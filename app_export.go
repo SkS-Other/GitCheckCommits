@@ -111,20 +111,22 @@ func (a *App) ExportDiagnostics() (string, error) {
 }
 
 func (a *App) ExportJSON(q analytics.AnalyticsQuery) (string, error) {
-	outPath, err := a.saveDialog("contributors-report.json", "*.json")
-	if err != nil || outPath == "" {
-		return "", err
+	if len(q.RepoIDs) == 0 {
+		return "", fmt.Errorf("no repositories selected for export")
 	}
 	dash, err := a.analytics.GetDashboard(a.ctx, q)
 	if err != nil {
 		return "", err
 	}
-	f, err := os.Create(outPath)
-	if err != nil {
+	var buf bytes.Buffer
+	if err := exporter.WriteReportJSON(&buf, q, dash); err != nil {
 		return "", err
 	}
-	defer f.Close()
-	if err := exporter.WriteReportJSON(f, q, dash); err != nil {
+	outPath, err := a.saveDialog("contributors-report.json", "*.json")
+	if err != nil || outPath == "" {
+		return "", err
+	}
+	if err := os.WriteFile(outPath, buf.Bytes(), 0o644); err != nil {
 		return "", err
 	}
 	return outPath, nil

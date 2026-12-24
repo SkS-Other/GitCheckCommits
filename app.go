@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/sync/singleflight"
@@ -87,6 +88,8 @@ type App struct {
 	emitEvent         func(name string, data any)
 	autoSyncMu        sync.Mutex
 	autoSyncCancel    context.CancelFunc
+	lifecycleCancel   context.CancelFunc
+	syncAllRunning    atomic.Bool
 }
 
 func NewApp() *App {
@@ -119,7 +122,14 @@ func (a *App) ServiceShutdown() error {
 }
 
 func (a *App) startup(ctx context.Context) {
-	a.ctx = ctx
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	lifecycleCtx, lifecycleCancel := context.WithCancel(ctx)
+	a.autoSyncMu.Lock()
+	a.ctx = lifecycleCtx
+	a.lifecycleCancel = lifecycleCancel
+	a.autoSyncMu.Unlock()
 	installPath := ""
 	if exe, exeErr := os.Executable(); exeErr == nil {
 		installPath = updater.InstalledPath(exe)
@@ -129,9 +139,7 @@ func (a *App) startup(ctx context.Context) {
 			} else {
 				_ = exec.Command(exe).Start()
 			}
-			if app := application.Get(); app != nil {
-				app.Quit()
-			}
+			quitApplication()
 			return
 		}
 	}
@@ -214,9 +222,26 @@ func (a *App) saveWindowState(win application.Window) {
 	}
 }
 
+func (a *App) lifecycleCtx() context.Context {
+	a.autoSyncMu.Lock()
+	ctx := a.ctx
+	a.autoSyncMu.Unlock()
+	if ctx == nil {
+		return context.Background()
+	}
+	return ctx
+}
+
 func (a *App) shutdown(ctx context.Context) {
 	slog.Info("app shutdown")
 	a.stopAutoSync()
+	a.autoSyncMu.Lock()
+	lifecycleCancel := a.lifecycleCancel
+	a.lifecycleCancel = nil
+	a.autoSyncMu.Unlock()
+	if lifecycleCancel != nil {
+		lifecycleCancel()
+	}
 	if a.store != nil {
 		_ = a.store.Close()
 	}
@@ -268,6 +293,11 @@ func (a *App) syncAllRepos(ctx context.Context) {
 	if a.store == nil || a.repoMgr == nil {
 		return
 	}
+	if !a.syncAllRunning.CompareAndSwap(false, true) {
+		slog.Info("sync all already in progress, skipping")
+		return
+	}
+	defer a.syncAllRunning.Store(false)
 	repos, err := a.store.ListRepos(ctx)
 	if err != nil {
 		slog.Warn("auto sync list repos failed", "error", err)

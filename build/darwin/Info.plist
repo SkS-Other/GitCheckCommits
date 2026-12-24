@@ -8,6 +8,8 @@
   <string>GitCheckCommits</string>
   <key>CFBundleExecutable</key>
   <string>GitCheckCommits</string>
+  <key>CFBundleIconFile</key>
+  <string>AppIcon</string>
   <key>CFBundleIdentifier</key>
   <string>com.krl76.gitcheckcommits</string>
   <key>CFBundleVersion</key>

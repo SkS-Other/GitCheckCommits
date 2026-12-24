@@ -24,7 +24,12 @@ export function Modal({ open, onClose, children, title = "Dialog", overlayClassN
           className={`fixed inset-0 z-50 flex justify-center p-4 pointer-events-none ${align === "top" ? "items-start pt-[15vh]" : "items-center"}`}
         >
           <Dialog.Title className="sr-only">{title}</Dialog.Title>
-          <div className="pointer-events-auto w-full flex justify-center">{children}</div>
+          <div
+            className="pointer-events-auto w-full flex justify-center"
+            onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
+          >
+            {children}
+          </div>
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
