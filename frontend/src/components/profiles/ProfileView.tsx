@@ -8,7 +8,6 @@ import {
   ChevronRight,
   ExternalLink,
   GitFork,
-  Github,
   Image as ImageIcon,
   KeyRound,
   Link as LinkIcon,
@@ -34,6 +33,7 @@ import { EChartBox } from "../charts/EChartBox";
 import { DateRangePicker } from "../common/DateRangePicker";
 import { WrappedModal } from "../modals/WrappedModal";
 import { DeviceFlowCard } from "./DeviceFlowCard";
+import { GitHubIcon } from "../common/GitHubIcon";
 
 type OwnershipFilter = "all" | "mine" | "other";
 type RepoFilter = "all" | "sources" | "forks" | "private" | "tracked";
@@ -1111,7 +1111,7 @@ export function ProfileView() {
                   onClick={() => void startGitHubDeviceFlow()}
                   className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-md bg-[#238636] text-white hover:bg-[#238636]/90 disabled:opacity-50 cursor-pointer"
                 >
-                  <Github className="w-3.5 h-3.5" /> {t("signInWithGitHub")}
+                  <GitHubIcon className="w-3.5 h-3.5" /> {t("signInWithGitHub")}
                 </button>
               )
             )}
@@ -1244,7 +1244,7 @@ export function ProfileView() {
                 onClick={() => void startGitHubDeviceFlow()}
                 className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1 rounded-md bg-[#238636] text-white hover:bg-[#238636]/90 disabled:opacity-50 shrink-0 cursor-pointer"
               >
-                <Github className="w-3.5 h-3.5" /> {t("signInWithGitHub")}
+                <GitHubIcon className="w-3.5 h-3.5" /> {t("signInWithGitHub")}
               </button>
             )
           )}
