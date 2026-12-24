@@ -362,6 +362,16 @@ export interface DirOwnership {
   busFactor: number;
 }
 
+export interface CommitHygiene {
+  total: number;
+  conventional: number;
+  conventionalPct: number;
+  typeCounts: Record<string, number>;
+  fixupWip: number;
+  avgSubjectLen: number;
+  longSubjects: number;
+}
+
 export interface TeamInsights {
   heatmap: number[][];
   weekendPct: number;
@@ -375,4 +385,5 @@ export interface TeamInsights {
   avgCommitSize: number;
   hotspots: FileHotspot[];
   ownership: DirOwnership[];
+  commitHygiene?: CommitHygiene;
 }
