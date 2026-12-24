@@ -76,7 +76,7 @@
 - [x] **C11** Экспорт XLSX через `excelize`.
 - [x] **G18** Major-обновления инструментов (vite/vitest/typescript 7/jsdom/plugin-react/jest-dom) по одному.
 - [x] **G19** Обновить `html-to-image` 2.x и `lucide-react` 1.x.
-- [ ] **G5** Playwright E2E с моком `window.go`/`window.runtime`.
+- [x] **G5** Playwright E2E с моком `window.go`/`window.runtime`.
 - [ ] **B2** Часовые пояса авторов (offset из `%ai`, настройка UTC/local).
 - [x] **D1** Анализ Conventional Commits и гигиена сообщений.
 - [x] **D3** Самодостаточный HTML-отчёт.
