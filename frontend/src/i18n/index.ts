@@ -82,6 +82,8 @@ const en = {
   updateInstalling: "Installing & restarting...",
 
   // Empty state
+  emptyAddRepo: "Add repository",
+  emptyAddProfile: "Add GitHub/GitLab profile",
   emptySubtitle:
     "Add a local Git folder or paste a remote Git URL (GitHub, GitLab, Bitbucket, Gitea, self-hosted) in the sidebar to explore contributor statistics, timelines, and file-level activity.",
 
@@ -515,6 +517,8 @@ const ru: Record<TranslationKey, string> = {
   updateInstalling: "Установка и перезапуск...",
 
   // Empty state
+  emptyAddRepo: "Добавить репозиторий",
+  emptyAddProfile: "Добавить профиль GitHub/GitLab",
   emptySubtitle: "Добавьте локальный или удалённый Git-репозиторий для анализа активности авторов, изменений кода и истории коммитов.",
 
   // Profiles
@@ -945,6 +949,8 @@ const es: Record<TranslationKey, string> = {
   updateInstalling: "Instalando y reiniciando...",
 
   // Empty state
+  emptyAddRepo: "Agregar repositorio",
+  emptyAddProfile: "Agregar perfil de GitHub/GitLab",
   emptySubtitle: "Agrega un repositorio Git local o remoto para inspeccionar la actividad de colaboradores, cambios de código e historial de commits.",
 
   // Profiles
@@ -1375,6 +1381,8 @@ const zh: Record<TranslationKey, string> = {
   updateInstalling: "正在安装并重启...",
 
   // Empty state
+  emptyAddRepo: "添加仓库",
+  emptyAddProfile: "添加 GitHub/GitLab 主页",
   emptySubtitle: "添加本地或远程 Git 仓库以查看贡献者活跃度、代码变更和提交历史。",
 
   // Profiles
