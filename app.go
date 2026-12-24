@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -205,22 +206,18 @@ func (a *App) SyncRepo(repoID int64) error {
 
 func (a *App) SyncRepos(repoIDs []int64) error {
 	var wg sync.WaitGroup
-	errCh := make(chan error, len(repoIDs))
-	for _, id := range repoIDs {
+	errs := make([]error, len(repoIDs))
+	for i, id := range repoIDs {
 		wg.Add(1)
-		go func(rid int64) {
+		go func(idx int, rid int64) {
 			defer wg.Done()
 			if err := a.repoMgr.Sync(a.ctx, rid); err != nil {
-				errCh <- err
+				errs[idx] = fmt.Errorf("repo %d: %w", rid, err)
 			}
-		}(id)
+		}(i, id)
 	}
 	wg.Wait()
-	close(errCh)
-	for err := range errCh {
-		return err
-	}
-	return nil
+	return errors.Join(errs...)
 }
 
 func (a *App) CancelSync(repoID int64) {

@@ -175,6 +175,24 @@ func TestAppExportCSVAndJSON(t *testing.T) {
 	}
 }
 
+func TestSyncReposReturnsAllErrors(t *testing.T) {
+	st, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	app := newAppWithDeps(st, gitexec.NewRunner(""), keyring.NewMemoryStore(), t.TempDir())
+	app.ctx = context.Background()
+	err = app.SyncRepos([]int64{999, 998})
+	if err == nil {
+		t.Fatal("expected errors for missing repositories")
+	}
+	msg := err.Error()
+	if !strings.Contains(msg, "repo 999") || !strings.Contains(msg, "repo 998") {
+		t.Fatalf("expected both repo errors, got %q", msg)
+	}
+}
+
 func TestExportCSVRejectsEmptyQueryWithoutCreatingFile(t *testing.T) {
 	st, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
 	if err != nil {
