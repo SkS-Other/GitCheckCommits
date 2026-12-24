@@ -159,6 +159,23 @@ describe("useAppStore", () => {
     expect(useAppStore.getState().selectedRepoIds).toEqual([2]);
   });
 
+  it("debounces author search and fetches once with the latest value", async () => {
+    vi.useFakeTimers();
+    try {
+      useAppStore.setState({ selectedRepoIds: [1] });
+      vi.mocked(api.getDashboard).mockResolvedValue(makeDashboard(1));
+      useAppStore.getState().setSearchAuthor("a");
+      useAppStore.getState().setSearchAuthor("al");
+      vi.advanceTimersByTime(199);
+      expect(api.getDashboard).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(1);
+      expect(api.getDashboard).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(api.getDashboard).mock.calls[0][0].searchAuthor).toBe("al");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("ignores stale getDashboard responses that resolve out of order", async () => {
     const first = deferred<DashboardResponse>();
     const second = deferred<DashboardResponse>();
