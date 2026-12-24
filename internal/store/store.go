@@ -1378,29 +1378,6 @@ type rowScanner interface {
 	Scan(dest ...any) error
 }
 
-func scanRepo(r rowScanner) (Repository, error) {
-	var repo Repository
-	var hasTok int
-	var synced sql.NullInt64
-	var groupID sql.NullInt64
-	if err := r.Scan(&repo.ID, &repo.Name, &repo.SourceType, &repo.SourceLocation, &repo.CachePath, &repo.CloneMode, &repo.DefaultBranch, &repo.OwnerName, &repo.OwnerAvatarURL, &hasTok, &synced, &repo.LastError, &groupID, &repo.SortOrder, &repo.CreatedAt); err != nil {
-		return Repository{}, err
-	}
-	if repo.CloneMode == "" {
-		repo.CloneMode = "full"
-	}
-	repo.HasToken = hasTok == 1
-	if synced.Valid {
-		v := synced.Int64
-		repo.LastSyncedAt = &v
-	}
-	if groupID.Valid {
-		v := groupID.Int64
-		repo.GroupID = &v
-	}
-	return repo, nil
-}
-
 func boolToInt(b bool) int {
 	if b {
 		return 1

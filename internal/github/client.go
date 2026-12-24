@@ -270,18 +270,6 @@ func ensureBucket(buckets map[string]*ActivityDay, day string) *ActivityDay {
 	return b
 }
 
-func parseTimestamp(raw string) *int64 {
-	if strings.TrimSpace(raw) == "" {
-		return nil
-	}
-	t, err := time.Parse(time.RFC3339, raw)
-	if err != nil {
-		return nil
-	}
-	unix := t.Unix()
-	return &unix
-}
-
 type ghUser struct {
 	Login       string `json:"login"`
 	Name        string `json:"name"`
@@ -295,21 +283,6 @@ type ghUser struct {
 	Followers   int    `json:"followers"`
 	Following   int    `json:"following"`
 	CreatedAt   string `json:"created_at"`
-}
-
-type ghRepo struct {
-	Name            string `json:"name"`
-	FullName        string `json:"full_name"`
-	Description     string `json:"description"`
-	Language        string `json:"language"`
-	StargazersCount int    `json:"stargazers_count"`
-	ForksCount      int    `json:"forks_count"`
-	OpenIssuesCount int    `json:"open_issues_count"`
-	Private         bool   `json:"private"`
-	Fork            bool   `json:"fork"`
-	CloneURL        string `json:"clone_url"`
-	HTMLURL         string `json:"html_url"`
-	PushedAt        string `json:"pushed_at"`
 }
 
 type ghEvent struct {
