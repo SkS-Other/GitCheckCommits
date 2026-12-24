@@ -1,4 +1,5 @@
 import { useAppStore } from "../store/useAppStore";
+import { setLocaleLanguage } from "../utils/locale";
 
 export type Language = "en" | "ru" | "es" | "zh";
 
@@ -18,6 +19,7 @@ const en = {
   ungrouped: "Ungrouped",
   profiles: "Profiles",
   sync: "Sync",
+  neverSynced: "Never synced",
   authorAliases: "Author Aliases",
   noiseFilter: "Noise Filter",
   settings: "Settings",
@@ -456,6 +458,7 @@ const ru: Record<TranslationKey, string> = {
   ungrouped: "Без группы",
   profiles: "Профили",
   sync: "Синхронизация",
+  neverSynced: "Не синхронизировано",
   authorAliases: "Алиасы авторов",
   noiseFilter: "Фильтр шума",
   settings: "Настройки",
@@ -891,6 +894,7 @@ const es: Record<TranslationKey, string> = {
   ungrouped: "Sin grupo",
   profiles: "Perfiles",
   sync: "Sincronizar",
+  neverSynced: "Nunca sincronizado",
   authorAliases: "Alias de autores",
   noiseFilter: "Filtro de ruido",
   settings: "Configuración",
@@ -1326,6 +1330,7 @@ const zh: Record<TranslationKey, string> = {
   ungrouped: "未分组",
   profiles: "个人资料",
   sync: "同步",
+  neverSynced: "尚未同步",
   authorAliases: "作者别名",
   noiseFilter: "噪声过滤",
   settings: "设置",
@@ -1766,5 +1771,6 @@ export function translate(lang: string | undefined, key: TranslationKey): string
 
 export function useT() {
   const lang = useAppStore((s) => s.settings.language);
+  setLocaleLanguage(lang);
   return (key: TranslationKey) => translate(lang, key);
 }

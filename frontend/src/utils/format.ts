@@ -1,36 +1,36 @@
 import type { PeriodPreset } from "../api/types";
+import { intlLocale } from "./locale";
 
 export function formatCount(n: number): string {
-  return Math.trunc(n)
-    .toString()
-    .replace(/\B(?=(\d{3})+(?!\d))/g, " ");
+  return new Intl.NumberFormat(intlLocale()).format(Math.trunc(n));
 }
 
 export function formatShortDate(unixSec: number): string {
   if (!unixSec) return "";
-  return new Date(unixSec * 1000).toLocaleDateString("en-US", {
+  return new Intl.DateTimeFormat(intlLocale(), {
     month: "short",
     day: "numeric",
     year: "numeric",
     timeZone: "UTC",
-  });
+  }).format(new Date(unixSec * 1000));
 }
 
 export function formatAxisMonth(unixSec: number): string {
-  return new Date(unixSec * 1000).toLocaleDateString("en-US", {
+  return new Intl.DateTimeFormat(intlLocale(), {
     month: "short",
     year: "numeric",
     timeZone: "UTC",
-  });
+  }).format(new Date(unixSec * 1000));
 }
 
-export function formatRelativeSync(unixSec: number | null): string {
-  if (!unixSec) return "Never synced";
+export function formatRelativeSync(unixSec: number | null, neverSynced = "Never synced"): string {
+  if (!unixSec) return neverSynced;
   const diff = Math.max(0, Math.floor(Date.now() / 1000) - unixSec);
-  if (diff < 60) return "Just now";
-  if (diff < 3600) return `${Math.floor(diff / 60)}m ago`;
-  if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`;
-  return `${Math.floor(diff / 86400)}d ago`;
+  const rtf = new Intl.RelativeTimeFormat(intlLocale(), { numeric: "auto" });
+  if (diff < 60) return rtf.format(0, "second");
+  if (diff < 3600) return rtf.format(-Math.floor(diff / 60), "minute");
+  if (diff < 86400) return rtf.format(-Math.floor(diff / 3600), "hour");
+  return rtf.format(-Math.floor(diff / 86400), "day");
 }
 
 export function getInitials(name: string): string {
