@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"database/sql"
+	"path/filepath"
 	"testing"
 
 	"github.com/krl76/GitCheckCommits/internal/gitlog"
@@ -618,5 +619,38 @@ func TestFirstParentQueryWalksFirstParentChain(t *testing.T) {
 		if c.SHA == "side" {
 			t.Fatalf("side branch commit leaked into first-parent query: %+v", fp)
 		}
+	}
+}
+
+func TestGooseMigrationsFreshAndLegacyBaseline(t *testing.T) {
+	ctx := context.Background()
+	fresh := openTestStore(t)
+	var version int64
+	if err := fresh.db.QueryRowContext(ctx, `SELECT MAX(version_id) FROM goose_db_version`).Scan(&version); err != nil {
+		t.Fatalf("fresh goose version: %v", err)
+	}
+	if version != 1 {
+		t.Fatalf("fresh goose version = %d, want 1", version)
+	}
+	dbPath := filepath.Join(t.TempDir(), "legacy.db")
+	raw, err := sql.Open("sqlite3", dbPath)
+	if err != nil {
+		t.Fatalf("open raw: %v", err)
+	}
+	if _, err := raw.Exec(schemaSQL); err != nil {
+		raw.Close()
+		t.Fatalf("create legacy schema: %v", err)
+	}
+	raw.Close()
+	legacy, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("open legacy: %v", err)
+	}
+	defer legacy.Close()
+	if err := legacy.db.QueryRowContext(ctx, `SELECT MAX(version_id) FROM goose_db_version`).Scan(&version); err != nil {
+		t.Fatalf("legacy goose version: %v", err)
+	}
+	if version != 1 {
+		t.Fatalf("legacy goose version = %d, want 1", version)
 	}
 }
