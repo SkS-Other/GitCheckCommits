@@ -10,6 +10,17 @@ import (
 	"time"
 )
 
+func TestActivityDayJSONTags(t *testing.T) {
+	data, err := json.Marshal(ActivityDay{ProfileID: 7, DayBucket: "2026-01-02", Commits: 3, PRs: 1, Issues: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"profileId":7,"dayBucket":"2026-01-02","commits":3,"prs":1,"issues":2}`
+	if string(data) != want {
+		t.Fatalf("ActivityDay JSON = %s, want %s", data, want)
+	}
+}
+
 func TestParseProfileLogin(t *testing.T) {
 	tests := []struct {
 		name    string

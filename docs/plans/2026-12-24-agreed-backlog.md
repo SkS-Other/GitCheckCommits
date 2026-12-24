@@ -23,7 +23,7 @@
 - [x] **E5** LRU-кэш изображений вместо произвольного вытеснения.
 - [x] **E8** Content-Security-Policy для WebView.
 - [x] **E6** Откат при неудачном старте после обновления (trial-маркер без подписи).
-- [ ] **B6** json-теги у `ActivityDay`, убрать ручную нормализацию PascalCase в `api/client.ts`.
+- [x] **B6** json-теги у `ActivityDay`, убрать ручную нормализацию PascalCase в `api/client.ts`.
 - [ ] **B10** Расширить собственный map языков (~150+ расширений), исправить `.env`.
 - [ ] **G17** Закрыть CVE: `echarts` ≥6.1.0 и `vitest` ≥4.1.11.
 - [ ] **A14** Tree-shaking ECharts через `echarts/core` (только используемые модули).
