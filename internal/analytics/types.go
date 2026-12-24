@@ -51,6 +51,12 @@ type NoiseImpactSummary struct {
 	ActiveRulesCount  int `json:"activeRulesCount"`
 }
 
+type BusFactorPoint struct {
+	Timestamp int64 `json:"timestamp"`
+	BusFactor int   `json:"busFactor"`
+	TopShare  int   `json:"topShare"`
+}
+
 type DashboardResponse struct {
 	ResolvedGranularity string               `json:"resolvedGranularity"`
 	MinTimestamp        int64                `json:"minTimestamp"`
@@ -65,6 +71,7 @@ type DashboardResponse struct {
 	SharedMaxY          int                  `json:"sharedMaxY"`
 	Contributors        []ContributorSummary `json:"contributors"`
 	NoiseImpact         NoiseImpactSummary   `json:"noiseImpact"`
+	BusFactorSeries     []BusFactorPoint     `json:"busFactorSeries"`
 }
 
 type ContributorDetailQuery struct {

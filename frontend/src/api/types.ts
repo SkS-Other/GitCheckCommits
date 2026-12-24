@@ -50,6 +50,8 @@ export interface SyncProgress {
   stage: "cloning" | "fetching" | "indexing" | "done" | "error" | "cancelled";
   processedCommits: number;
   message: string;
+  percent?: number;
+  bytes?: number;
 }
 
 export interface Workspace {
@@ -128,6 +130,13 @@ export interface DashboardResponse {
   sharedMaxY: number;
   contributors: ContributorSummary[];
   noiseImpact: NoiseImpactSummary;
+  busFactorSeries?: BusFactorPoint[];
+}
+
+export interface BusFactorPoint {
+  timestamp: number;
+  busFactor: number;
+  topShare: number;
 }
 
 export interface CommitFileDetail {
@@ -218,6 +227,7 @@ export interface AppSettings {
   language?: string;
   customTheme?: string;
   autoSyncIntervalMin?: number;
+  detectRenames?: boolean;
   lastSeenVersion?: string;
 }
 
@@ -355,6 +365,16 @@ export interface DirOwnership {
   busFactor: number;
 }
 
+export interface CommitHygiene {
+  total: number;
+  conventional: number;
+  conventionalPct: number;
+  typeCounts: Record<string, number>;
+  fixupWip: number;
+  avgSubjectLen: number;
+  longSubjects: number;
+}
+
 export interface TeamInsights {
   heatmap: number[][];
   weekendPct: number;
@@ -368,4 +388,5 @@ export interface TeamInsights {
   avgCommitSize: number;
   hotspots: FileHotspot[];
   ownership: DirOwnership[];
+  commitHygiene?: CommitHygiene;
 }

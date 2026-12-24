@@ -188,6 +188,14 @@ export function App() {
                       {formatCount(progress.processedCommits)} {t("commitsProcessedLabel")}
                     </span>
                   )}
+                  {typeof progress.percent === "number" && progress.percent > 0 && (
+                    <span className="font-mono text-[11px] text-[var(--text-primary)]">
+                      {progress.percent}%
+                      {typeof progress.bytes === "number" && progress.bytes > 0
+                        ? ` · ${(progress.bytes / (1024 * 1024)).toFixed(1)} MB`
+                        : ""}
+                    </span>
+                  )}
                 </div>
                 {progress.message && (
                   <div className="text-[11px] text-[var(--text-muted)] truncate">{progress.message}</div>
@@ -217,7 +225,7 @@ export function App() {
         onOpenSupport={() => setSupportOpen(true)}
       />
 
-      <main className="flex-1 overflow-y-auto p-6 space-y-5">
+      <main className="flex-1 min-w-0 overflow-y-auto p-3 sm:p-4 lg:p-6 space-y-3 sm:space-y-4 lg:space-y-5">
         {updateInfo?.available && !updateDismissed && (
           <div className="rounded-lg border border-[#1f6feb]/50 bg-[#1f6feb]/10 px-4 py-2.5 space-y-2 text-xs">
             <div className="flex items-center justify-between gap-3">

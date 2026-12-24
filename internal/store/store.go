@@ -15,13 +15,27 @@ type Store struct {
 	db *sql.DB
 }
 
+func withDSNPragmas(dsn string) string {
+	if strings.Contains(dsn, "_pragma=") {
+		return dsn
+	}
+	separator := "?"
+	if strings.Contains(dsn, "?") {
+		separator = "&"
+	}
+	return dsn + separator + "_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=journal_mode(WAL)&_pragma=synchronous(NORMAL)"
+}
+
 func Open(dsn string) (*Store, error) {
-	db, err := sql.Open("sqlite", dsn)
+	if !strings.HasPrefix(dsn, "file:") && dsn != ":memory:" {
+		dsn = "file:" + dsn
+	}
+	db, err := sql.Open("sqlite", withDSNPragmas(dsn))
 	if err != nil {
 		return nil, err
 	}
-	db.SetMaxOpenConns(1)
-	if _, err := db.Exec(`PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL;`); err != nil {
+	db.SetMaxOpenConns(4)
+	if _, err := db.Exec(`PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000;`); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -220,6 +234,14 @@ func (s *Store) hasLegacyProfileLoginUnique(ctx context.Context) (bool, error) {
 }
 
 func (s *Store) Close() error { return s.db.Close() }
+
+func (s *Store) Optimize(ctx context.Context) error {
+	if _, err := s.db.ExecContext(ctx, "PRAGMA optimize"); err != nil {
+		return err
+	}
+	_, err := s.db.ExecContext(ctx, "ANALYZE")
+	return err
+}
 
 func (s *Store) seedDefaults(ctx context.Context) error {
 	var count int

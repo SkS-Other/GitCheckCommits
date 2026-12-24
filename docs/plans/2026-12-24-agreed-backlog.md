@@ -48,43 +48,43 @@
 ## Волна 1 — производительность и архитектура (14)
 
 - [ ] **A1** Агрегация дашборда в SQL вместо загрузки всех коммитов/файлов в Go.
-- [ ] **A5** Пул читающих соединений SQLite (WAL; pragma в DSN, FK на каждое соединение).
-- [ ] **A7** Один проход `git log` (SHA из потока вместо второго `git rev-list`).
-- [ ] **A15** Прогресс клона/фетча по байтам через потоковый `--progress` stderr.
-- [ ] **A8** Rename detection: замер и настройка/опция `--no-renames`/`-l0`.
+- [x] **A5** Пул читающих соединений SQLite (WAL; pragma в DSN, FK на каждое соединение).
+- [x] **A7** Один проход `git log` (SHA из потока вместо второго `git rev-list`).
+- [x] **A15** Прогресс клона/фетча по байтам через потоковый `--progress` stderr.
+- [x] **A8** Rename detection: замер и настройка/опция `--no-renames`/`-l0`.
 - [ ] **A10** Режим `--first-parent` как опция анализа.
-- [ ] **A11** Кэш запросов (LRU, сброс по событиям изменения данных).
-- [ ] **A12** `PRAGMA optimize`/`ANALYZE` после синка.
+- [x] **A11** Кэш запросов (LRU, сброс по событиям изменения данных).
+- [x] **A12** `PRAGMA optimize`/`ANALYZE` после синка.
 - [ ] **C6** Миграции схемы через goose с baseline для существующих БД.
 - [ ] **G12** Разбить `app.go` на сервисы; `App` остаётся фасадом с прежними именами методов.
 - [ ] **A2** Материализованный слой `commit_daily` (инкрементальный).
 - [ ] **A6** Заменить `branch_commits` графом достижимости — только после замера/теста и при выигрыше.
-- [ ] **A13** Прототип виртуализации/лёгких SVG-спарклайнов вместо ECharts-инстансов.
+- [x] **A13** Прототип виртуализации/лёгких SVG-спарклайнов вместо ECharts-инстансов.
 - [ ] **C12** Бенчмарки `ncruces/go-sqlite3` против modernc; внедрять только при выигрыше.
 
 ## Волна 2 — библиотеки, обновления, фичи (17)
 
 - [ ] **C1** `go-github/v94` для REST с фасадом, пагинацией и rate limit.
-- [ ] **C14** `go-retryablehttp` для GitHub/updater.
-- [ ] **C15** Парсер Conventional Commits (`leodido/go-conventionalcommits` или эквивалент).
+- [x] **C14** `go-retryablehttp` для GitHub/updater.
+- [x] **C15** Парсер Conventional Commits (`leodido/go-conventionalcommits` или эквивалент).
 - [ ] **C8** i18next/ICU-каркас и ленивые чанки переводов.
 - [ ] **C7** Radix Dialog для модальных окон (focus trap, aria-modal).
-- [ ] **F5** Контекстные меню сайдбара.
-- [ ] **F9** Адаптив под узкие окна.
+- [x] **F5** Контекстные меню сайдбара.
+- [x] **F9** Адаптив под узкие окна.
 - [ ] **C2** `shurcooL/githubv4` для GraphQL-запросов.
 - [ ] **C5** `sqlc` для типобезопасных SQL-запросов.
-- [ ] **C11** Экспорт XLSX через `excelize`.
-- [ ] **G18** Major-обновления инструментов (vite/vitest/typescript 7/jsdom/plugin-react/jest-dom) по одному.
-- [ ] **G19** Обновить `html-to-image` 2.x и `lucide-react` 1.x.
+- [x] **C11** Экспорт XLSX через `excelize`.
+- [x] **G18** Major-обновления инструментов (vite/vitest/typescript 7/jsdom/plugin-react/jest-dom) по одному.
+- [x] **G19** Обновить `html-to-image` 2.x и `lucide-react` 1.x.
 - [ ] **G5** Playwright E2E с моком `window.go`/`window.runtime`.
 - [ ] **B2** Часовые пояса авторов (offset из `%ai`, настройка UTC/local).
-- [ ] **D1** Анализ Conventional Commits и гигиена сообщений.
-- [ ] **D3** Самодостаточный HTML-отчёт.
-- [ ] **D4** Rolling bus factor во времени.
+- [x] **D1** Анализ Conventional Commits и гигиена сообщений.
+- [x] **D3** Самодостаточный HTML-отчёт.
+- [x] **D4** Rolling bus factor во времени.
 
 ## Волна 3 — платформа (3)
 
-- [ ] **C9** Линтеры в CI: golangci-lint, govulncheck, ESLint/Biome.
+- [x] **C9** Линтеры в CI: golangci-lint, govulncheck, ESLint/Biome.
 - [ ] **G15** Миграция Wails v2 → v3 (после G12; встроенный апдейтер, трей, нативные меню).
 - [ ] **D16** Системный трей и фоновая автосинхронизация.
 

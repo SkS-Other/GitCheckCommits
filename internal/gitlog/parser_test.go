@@ -3,6 +3,7 @@ package gitlog
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"testing"
 
@@ -181,5 +182,44 @@ func TestParseHeaderLineSplitNPreservesFieldSepInSubject(t *testing.T) {
 	}
 	if c.Subject != "part1"+fieldSep+"part2" {
 		t.Fatalf("Subject = %q, want %q", c.Subject, "part1"+fieldSep+"part2")
+	}
+}
+
+func TestStreamRepoLogConfigRenameDetectionToggle(t *testing.T) {
+	repo := t.TempDir()
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repo
+		cmd.Env = append(os.Environ(), "GIT_AUTHOR_NAME=A", "GIT_AUTHOR_EMAIL=a@x.com", "GIT_COMMITTER_NAME=A", "GIT_COMMITTER_EMAIL=a@x.com")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	run("init", "-q")
+	if err := os.WriteFile(filepath.Join(repo, "old.txt"), []byte("hello world\nline2\nline3\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", ".")
+	run("commit", "-q", "-m", "init")
+	run("mv", "old.txt", "new.txt")
+	run("commit", "-q", "-m", "rename")
+	runner := gitexec.NewRunner("")
+	readFiles := func(detect bool) []ParsedFile {
+		var files []ParsedFile
+		err := StreamRepoLogConfig(context.Background(), runner, repo, "-1", LogStreamOptions{IncludeStats: true, DetectRenames: detect}, func(c ParsedCommit) error {
+			files = append(files, c.Files...)
+			return nil
+		})
+		if err != nil {
+			t.Fatalf("stream: %v", err)
+		}
+		return files
+	}
+	if files := readFiles(true); len(files) != 1 || files[0].Path != "new.txt" {
+		t.Fatalf("detect=true files = %+v, want one new.txt", files)
+	}
+	if files := readFiles(false); len(files) != 2 {
+		t.Fatalf("detect=false files = %+v, want delete + add", files)
 	}
 }

@@ -72,6 +72,41 @@ func seedAnalyticsFixture(t *testing.T) (*Engine, *store.Store, int64, int64) {
 	return NewEngine(st), st, r1.ID, r2.ID
 }
 
+func TestDashboardCacheInvalidation(t *testing.T) {
+	ctx := context.Background()
+	eng, st, r1, _ := seedAnalyticsFixture(t)
+	q := AnalyticsQuery{RepoIDs: []int64{r1}, ExcludeMerges: true, NoiseFilterEnabled: true}
+	first, err := eng.GetDashboard(ctx, q)
+	if err != nil {
+		t.Fatalf("first dashboard: %v", err)
+	}
+	if first.TotalCommits != 3 {
+		t.Fatalf("first total = %d, want 3", first.TotalCommits)
+	}
+	extra := gitlog.ParsedCommit{
+		SHA: "extra", AuthorName: "Alice", AuthorEmail: "alice@work.com", AuthoredAt: first.MaxTimestamp + 10, Subject: "feat: cached",
+		ParentCount: 0, Files: []gitlog.ParsedFile{{Path: "internal/new.go", Extension: ".go", Additions: 1}},
+	}
+	if err := st.UpsertCommitsBatch(ctx, r1, []gitlog.ParsedCommit{extra}); err != nil {
+		t.Fatalf("insert commit: %v", err)
+	}
+	if err := st.AppendBranchCommits(ctx, r1, "main", "extra", []string{"extra"}); err != nil {
+		t.Fatalf("append branch: %v", err)
+	}
+	second, _ := eng.GetDashboard(ctx, q)
+	if second.TotalCommits != 3 {
+		t.Fatalf("expected cached total 3, got %d", second.TotalCommits)
+	}
+	eng.InvalidateCache()
+	third, err := eng.GetDashboard(ctx, q)
+	if err != nil {
+		t.Fatalf("third dashboard: %v", err)
+	}
+	if third.TotalCommits != 4 {
+		t.Fatalf("expected refreshed total 4, got %d", third.TotalCommits)
+	}
+}
+
 func TestConcurrentDashboardRequestsShareResult(t *testing.T) {
 	ctx := context.Background()
 	eng, _, r1, r2 := seedAnalyticsFixture(t)
@@ -502,6 +537,7 @@ func TestDeterministicTieOrdering(t *testing.T) {
 		{SHA: "a5", AuthorName: "Same Name", AuthorEmail: "m@example.com", AuthoredAt: ts, Subject: "m3"},
 	})
 	_ = st.ReplaceBranchCommits(ctx, rA.ID, "main", "a5", []string{"a1", "a2", "a3", "a4", "a5"})
+	eng.InvalidateCache()
 
 	firstDash, err = eng.GetDashboard(ctx, dashQuery)
 	if err != nil {
@@ -553,5 +589,27 @@ func TestDeterministicTieOrdering(t *testing.T) {
 		if !reflect.DeepEqual(det, firstDetail) {
 			t.Fatalf("iter %d GetContributorDetail order/output drifted", iter)
 		}
+	}
+}
+
+func TestComputeBusFactorSeriesRollingWindow(t *testing.T) {
+	buckets := []TimeBucket{{Timestamp: 1}, {Timestamp: 2}, {Timestamp: 3}, {Timestamp: 4}, {Timestamp: 5}}
+	contributors := []ContributorSummary{
+		{Series: []int{5, 0, 0, 0, 0}},
+		{Series: []int{0, 5, 0, 0, 0}},
+		{Series: []int{0, 0, 5, 5, 5}},
+	}
+	points := computeBusFactorSeries(buckets, contributors, 4)
+	if len(points) != 5 {
+		t.Fatalf("expected 5 points, got %d", len(points))
+	}
+	if points[2].BusFactor != 2 || points[2].TopShare != 33 {
+		t.Fatalf("bucket 3: got %+v, want busFactor=2 topShare=33", points[2])
+	}
+	if points[3].BusFactor != 1 || points[3].TopShare != 50 {
+		t.Fatalf("bucket 4: got %+v, want busFactor=1 topShare=50", points[3])
+	}
+	if points[4].BusFactor != 1 || points[4].TopShare != 75 {
+		t.Fatalf("bucket 5: got %+v, want busFactor=1 topShare=75", points[4])
 	}
 }

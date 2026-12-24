@@ -203,7 +203,7 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
     setError("");
     setBusy(true);
     try {
-      let added;
+      let added: Awaited<ReturnType<typeof api.addRemoteRepo>>;
       if (usingPickedProfile && pickedProfileId != null) {
         added = await api.trackGitHubProfileRepo(pickedProfileId, url.trim(), name.trim(), cloneMode);
       } else {

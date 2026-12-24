@@ -42,6 +42,8 @@ type SyncProgress struct {
 	Stage            string `json:"stage"` // "cloning"|"fetching"|"indexing"|"done"|"error"|"cancelled"
 	ProcessedCommits int    `json:"processedCommits"`
 	Message          string `json:"message"`
+	Percent          int    `json:"percent,omitempty"`
+	Bytes            int64  `json:"bytes,omitempty"`
 }
 
 // syncHandle tracks an active sync's cancellation function and completion signal.
@@ -58,9 +60,11 @@ type Manager struct {
 	cacheRoot  string
 	onProgress func(SyncProgress)
 
-	mu      sync.Mutex
-	cancels map[int64]*syncHandle
-	syncSem chan struct{}
+	mu            sync.Mutex
+	cancels       map[int64]*syncHandle
+	syncSem       chan struct{}
+	configMu      sync.RWMutex
+	detectRenames bool
 }
 
 const maxConcurrentSyncs = 4
@@ -68,14 +72,27 @@ const maxConcurrentSyncs = 4
 // NewManager creates a repository Manager backed by st, runner, tokens, and cacheRoot.
 func NewManager(st *store.Store, runner *gitexec.Runner, tokens keyring.TokenStore, cacheRoot string, onProgress func(SyncProgress)) *Manager {
 	return &Manager{
-		store:      st,
-		runner:     runner,
-		tokens:     tokens,
-		cacheRoot:  cacheRoot,
-		onProgress: onProgress,
-		cancels:    make(map[int64]*syncHandle),
-		syncSem:    make(chan struct{}, maxConcurrentSyncs),
+		store:         st,
+		runner:        runner,
+		tokens:        tokens,
+		cacheRoot:     cacheRoot,
+		onProgress:    onProgress,
+		cancels:       make(map[int64]*syncHandle),
+		syncSem:       make(chan struct{}, maxConcurrentSyncs),
+		detectRenames: true,
 	}
+}
+
+func (m *Manager) SetRenameDetection(enabled bool) {
+	m.configMu.Lock()
+	m.detectRenames = enabled
+	m.configMu.Unlock()
+}
+
+func (m *Manager) renameDetectionEnabled() bool {
+	m.configMu.RLock()
+	defer m.configMu.RUnlock()
+	return m.detectRenames
 }
 
 func (m *Manager) emit(p SyncProgress) {
@@ -332,16 +349,19 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 				cloneArgs = append(cloneArgs, "--filter=tree:0")
 				cloneMsg = "Cloning commits-only repository..."
 			}
-			cloneArgs = append(cloneArgs, "--", r.SourceLocation, r.CachePath)
+			cloneArgs = append(cloneArgs, "--progress", "--", r.SourceLocation, r.CachePath)
 			m.emit(SyncProgress{RepoID: repoID, Stage: "cloning", Message: cloneMsg})
-			if _, err := m.runner.Run(ctx, "", token, cloneArgs...); err != nil {
+			progress := func(p gitexec.ProgressUpdate) {
+				m.emit(SyncProgress{RepoID: repoID, Stage: "cloning", Message: cloneMsg, Percent: p.Percent, Bytes: p.Bytes})
+			}
+			if _, err := m.runner.RunWithProgress(ctx, "", token, progress, cloneArgs...); err != nil {
 				if r.CloneMode == CloneModeCommitsOnly && isFilterUnsupported(err) {
 					if isUnderDir(m.cacheRoot, r.CachePath) {
 						_ = os.RemoveAll(r.CachePath)
 					}
 					m.emit(SyncProgress{RepoID: repoID, Stage: "cloning", Message: "Partial clone unsupported by server, cloning full repository..."})
-					retryArgs := []string{"clone", "--bare", "--", r.SourceLocation, r.CachePath}
-					if _, retryErr := m.runner.Run(ctx, "", token, retryArgs...); retryErr != nil {
+					retryArgs := []string{"clone", "--bare", "--progress", "--", r.SourceLocation, r.CachePath}
+					if _, retryErr := m.runner.RunWithProgress(ctx, "", token, progress, retryArgs...); retryErr != nil {
 						if isUnderDir(m.cacheRoot, r.CachePath) {
 							_ = os.RemoveAll(r.CachePath)
 						}
@@ -355,8 +375,12 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 				}
 			}
 		} else {
-			m.emit(SyncProgress{RepoID: repoID, Stage: "fetching", Message: "Fetching updates..."})
-			if _, err := m.runner.Run(ctx, r.CachePath, token, "fetch", "--prune", "--", "origin", "+refs/heads/*:refs/heads/*"); err != nil {
+			const fetchMsg = "Fetching updates..."
+			m.emit(SyncProgress{RepoID: repoID, Stage: "fetching", Message: fetchMsg})
+			fetchProgress := func(p gitexec.ProgressUpdate) {
+				m.emit(SyncProgress{RepoID: repoID, Stage: "fetching", Message: fetchMsg, Percent: p.Percent, Bytes: p.Bytes})
+			}
+			if _, err := m.runner.RunWithProgress(ctx, r.CachePath, token, fetchProgress, "fetch", "--prune", "--progress", "--", "origin", "+refs/heads/*:refs/heads/*"); err != nil {
 				return m.failSync(parentCtx, repoID, ctx, err)
 			}
 		}
@@ -423,7 +447,9 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 		}
 
 		includeStats := r.CloneMode != CloneModeCommitsOnly || !m.isPartialClone(ctx, r.CachePath)
-		err := gitlog.StreamRepoLogWithOptions(ctx, m.runner, r.CachePath, revRange, includeStats, func(c gitlog.ParsedCommit) error {
+		shas := make([]string, 0, 64)
+		err := gitlog.StreamRepoLogConfig(ctx, m.runner, r.CachePath, revRange, gitlog.LogStreamOptions{IncludeStats: includeStats, DetectRenames: m.renameDetectionEnabled()}, func(c gitlog.ParsedCommit) error {
+			shas = append(shas, c.SHA)
 			batch = append(batch, c)
 			if len(batch) >= batchSize {
 				return flushBatch()
@@ -438,11 +464,6 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 		}
 
 		// Update branch commit reachability
-		revListOut, err := m.runner.Run(ctx, r.CachePath, "", "rev-list", revRange, "--")
-		if err != nil {
-			return m.failSync(parentCtx, repoID, ctx, err)
-		}
-		shas := strings.Fields(revListOut)
 		if isFastForward {
 			if err := m.store.AppendBranchCommits(ctx, repoID, branchName, newSHA, shas); err != nil {
 				return m.failSync(parentCtx, repoID, ctx, err)
@@ -469,6 +490,7 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 	if err := m.store.UpdateRepoSyncState(ctx, repoID, defBranch, &now, "", nil); err != nil {
 		return err
 	}
+	_ = m.store.Optimize(ctx)
 	m.emit(SyncProgress{RepoID: repoID, Stage: "done", ProcessedCommits: totalIndexed, Message: "Sync complete"})
 	return nil
 }

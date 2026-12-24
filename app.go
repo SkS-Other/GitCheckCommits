@@ -66,6 +66,7 @@ type AppSettings struct {
 	Language             string `json:"language"`
 	CustomTheme          string `json:"customTheme"`
 	AutoSyncIntervalMin  int    `json:"autoSyncIntervalMin"`
+	DetectRenames        bool   `json:"detectRenames"`
 	LastSeenVersion      string `json:"lastSeenVersion,omitempty"`
 }
 
@@ -175,6 +176,9 @@ func (a *App) startup(ctx context.Context) {
 			a.emitEvent("sync:progress", p)
 		}
 	})
+	if v, _ := st.GetSetting(ctx, "detect_renames"); v == "false" {
+		a.repoMgr.SetRenameDetection(false)
+	}
 	a.repoMgr.BackfillMissingOwners(ctx)
 	if installPath != "" {
 		_ = updater.ConfirmUpdateStartup(installPath)
@@ -248,8 +252,16 @@ func (a *App) UpdateRemoteToken(repoID int64, token string) error {
 	return a.repoMgr.UpdateRemoteToken(a.ctx, repoID, token)
 }
 
+func (a *App) invalidateAnalyticsCache() {
+	if a.analytics != nil {
+		a.analytics.InvalidateCache()
+	}
+}
+
 func (a *App) RemoveRepo(repoID int64) error {
-	return a.repoMgr.Remove(a.ctx, repoID)
+	err := a.repoMgr.Remove(a.ctx, repoID)
+	a.invalidateAnalyticsCache()
+	return err
 }
 
 func (a *App) ListRepos() ([]store.Repository, error) {
@@ -257,7 +269,9 @@ func (a *App) ListRepos() ([]store.Repository, error) {
 }
 
 func (a *App) SyncRepo(repoID int64) error {
-	return a.repoMgr.Sync(a.ctx, repoID)
+	err := a.repoMgr.Sync(a.ctx, repoID)
+	a.invalidateAnalyticsCache()
+	return err
 }
 
 func (a *App) SyncRepos(repoIDs []int64) error {
@@ -273,6 +287,7 @@ func (a *App) SyncRepos(repoIDs []int64) error {
 		}(i, id)
 	}
 	wg.Wait()
+	a.invalidateAnalyticsCache()
 	return errors.Join(errs...)
 }
 
@@ -852,11 +867,19 @@ func (a *App) ListAliases() (AliasState, error) {
 }
 
 func (a *App) SaveAliasGroup(g store.AliasGroup) (store.AliasGroup, error) {
-	return a.store.SaveAliasGroup(a.ctx, g, "manual")
+	saved, err := a.store.SaveAliasGroup(a.ctx, g, "manual")
+	if err == nil {
+		a.invalidateAnalyticsCache()
+	}
+	return saved, err
 }
 
 func (a *App) DeleteAliasGroup(groupID int64) error {
-	return a.store.DeleteAliasGroup(a.ctx, groupID)
+	err := a.store.DeleteAliasGroup(a.ctx, groupID)
+	if err == nil {
+		a.invalidateAnalyticsCache()
+	}
+	return err
 }
 
 func (a *App) ImportMailmap(repoID int64) (int, error) {
@@ -885,6 +908,7 @@ func (a *App) ImportMailmap(repoID int64) (int, error) {
 		}
 		count++
 	}
+	a.invalidateAnalyticsCache()
 	return count, nil
 }
 
@@ -893,11 +917,19 @@ func (a *App) ListNoiseRules() ([]store.NoiseRule, error) {
 }
 
 func (a *App) SaveNoiseRules(rules []store.NoiseRule) error {
-	return a.store.SaveNoiseRules(a.ctx, rules)
+	err := a.store.SaveNoiseRules(a.ctx, rules)
+	if err == nil {
+		a.invalidateAnalyticsCache()
+	}
+	return err
 }
 
 func (a *App) ResetNoiseRulesToDefault() ([]store.NoiseRule, error) {
-	return a.store.ResetNoiseRulesToDefault(a.ctx)
+	rules, err := a.store.ResetNoiseRulesToDefault(a.ctx)
+	if err == nil {
+		a.invalidateAnalyticsCache()
+	}
+	return rules, err
 }
 
 type UISession struct {
@@ -963,6 +995,7 @@ func (a *App) GetSettings() (AppSettings, error) {
 	if err != nil || autoSyncIntervalMin < 0 {
 		autoSyncIntervalMin = 0
 	}
+	detectRenamesSetting, _ := a.store.GetSetting(a.ctx, "detect_renames")
 	return AppSettings{
 		Theme:                theme,
 		AvatarsOnlineEnabled: avatars != "false",
@@ -971,6 +1004,7 @@ func (a *App) GetSettings() (AppSettings, error) {
 		Language:             lang,
 		CustomTheme:          customTheme,
 		AutoSyncIntervalMin:  autoSyncIntervalMin,
+		DetectRenames:        detectRenamesSetting != "false",
 		LastSeenVersion:      lastSeenVersion,
 	}, nil
 }
@@ -1012,6 +1046,16 @@ func (a *App) SaveSettings(s AppSettings) error {
 	}
 	if err := a.store.SetSetting(a.ctx, "auto_sync_interval_min", strconv.Itoa(autoSyncInterval)); err != nil {
 		return err
+	}
+	detectRenames := "false"
+	if s.DetectRenames {
+		detectRenames = "true"
+	}
+	if err := a.store.SetSetting(a.ctx, "detect_renames", detectRenames); err != nil {
+		return err
+	}
+	if a.repoMgr != nil {
+		a.repoMgr.SetRenameDetection(s.DetectRenames)
 	}
 	if v := strings.TrimSpace(s.LastSeenVersion); v != "" {
 		if err := a.store.SetSetting(a.ctx, "last_seen_version", v); err != nil {
@@ -1328,6 +1372,51 @@ func (a *App) ExportJSON(q analytics.AnalyticsQuery) (string, error) {
 	}
 	defer f.Close()
 	if err := exporter.WriteReportJSON(f, q, dash); err != nil {
+		return "", err
+	}
+	return outPath, nil
+}
+
+func (a *App) ExportXLSX(q analytics.AnalyticsQuery) (string, error) {
+	if len(q.RepoIDs) == 0 {
+		return "", fmt.Errorf("no repositories selected for export")
+	}
+	dash, err := a.analytics.GetDashboard(a.ctx, q)
+	if err != nil {
+		return "", err
+	}
+	commits, err := a.analytics.ListCommitDetails(a.ctx, q)
+	if err != nil {
+		return "", err
+	}
+	var buf bytes.Buffer
+	if err := exporter.WriteReportXLSX(&buf, dash, commits); err != nil {
+		return "", err
+	}
+	outPath, err := a.saveDialog("contributors-report.xlsx", "*.xlsx")
+	if err != nil || outPath == "" {
+		return "", err
+	}
+	if err := os.WriteFile(outPath, buf.Bytes(), 0o644); err != nil {
+		return "", err
+	}
+	return outPath, nil
+}
+
+func (a *App) ExportHTML(q analytics.AnalyticsQuery) (string, error) {
+	dash, err := a.analytics.GetDashboard(a.ctx, q)
+	if err != nil {
+		return "", err
+	}
+	var buf bytes.Buffer
+	if err := exporter.WriteReportHTML(&buf, q, dash); err != nil {
+		return "", err
+	}
+	outPath, err := a.saveDialog("contributors-report.html", "*.html")
+	if err != nil || outPath == "" {
+		return "", err
+	}
+	if err := os.WriteFile(outPath, buf.Bytes(), 0o644); err != nil {
 		return "", err
 	}
 	return outPath, nil

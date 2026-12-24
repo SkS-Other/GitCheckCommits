@@ -13,16 +13,18 @@ import (
 	"time"
 
 	"github.com/krl76/GitCheckCommits/internal/github"
+
+	"github.com/krl76/GitCheckCommits/internal/retryhttp"
 )
 
 const (
-	DefaultBaseURL         = "https://gitlab.com"
-	defaultTimeout         = 15 * time.Second
-	defaultUserAgent       = "GitCheckCommits"
-	maxLanguageProjects    = 25
-	maxConcurrentRequests  = 5
-	maxEventPagesPerYear   = 5
-	eventsPerPage          = 100
+	DefaultBaseURL        = "https://gitlab.com"
+	defaultTimeout        = 15 * time.Second
+	defaultUserAgent      = "GitCheckCommits"
+	maxLanguageProjects   = 25
+	maxConcurrentRequests = 5
+	maxEventPagesPerYear  = 5
+	eventsPerPage         = 100
 )
 
 // Client fetches profile, project, and event data from the GitLab REST API v4.
@@ -348,7 +350,7 @@ func (c *Client) httpClient() *http.Client {
 	if c != nil && c.HTTPClient != nil {
 		return c.HTTPClient
 	}
-	return &http.Client{Timeout: defaultTimeout}
+	return retryhttp.NewClient(defaultTimeout)
 }
 
 func (c *Client) getJSON(ctx context.Context, base, pathWithQuery, token string, dst any) (int, error) {

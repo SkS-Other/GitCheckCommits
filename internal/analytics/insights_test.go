@@ -185,3 +185,23 @@ func TestComputeTeamInsightsKeepsSameNameDifferentEmailsSeparate(t *testing.T) {
 		t.Fatalf("same-name authors merged: %+v", got.Ownership[0])
 	}
 }
+
+func TestComputeTeamInsightsCommitHygiene(t *testing.T) {
+	commits := []store.CommitRecord{
+		{SHA: "1", AuthorEmail: "a@x.com", AuthoredAt: 1704067200, Subject: "feat(ui): add chart"},
+		{SHA: "2", AuthorEmail: "a@x.com", AuthoredAt: 1704067201, Subject: "fix: repair bug"},
+		{SHA: "3", AuthorEmail: "a@x.com", AuthoredAt: 1704067202, Subject: "fixup! feat(ui): add chart"},
+		{SHA: "4", AuthorEmail: "a@x.com", AuthoredAt: 1704067203, Subject: "this subject is intentionally made longer than seventy two characters to test the limit"},
+	}
+	got := ComputeTeamInsights(commits, nil, nil, false)
+	h := got.Hygiene
+	if h.Total != 4 || h.Conventional != 2 || h.ConventionalPct != 50 {
+		t.Fatalf("unexpected hygiene totals: %+v", h)
+	}
+	if h.TypeCounts["feat"] != 1 || h.TypeCounts["fix"] != 1 {
+		t.Fatalf("unexpected type counts: %+v", h.TypeCounts)
+	}
+	if h.FixupWIP != 1 || h.LongSubjects != 1 {
+		t.Fatalf("unexpected fixup/long counts: %+v", h)
+	}
+}

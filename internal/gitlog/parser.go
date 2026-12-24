@@ -43,14 +43,27 @@ func StreamRepoLog(ctx context.Context, runner *gitexec.Runner, repoPath string,
 	return StreamRepoLogWithOptions(ctx, runner, repoPath, revSpec, true, onCommit)
 }
 
+type LogStreamOptions struct {
+	IncludeStats  bool
+	DetectRenames bool
+}
+
 // StreamRepoLogWithOptions streams commit metadata (and optional numstat file stats when includeStats is true).
 func StreamRepoLogWithOptions(ctx context.Context, runner *gitexec.Runner, repoPath string, revSpec string, includeStats bool, onCommit func(ParsedCommit) error) error {
+	return StreamRepoLogConfig(ctx, runner, repoPath, revSpec, LogStreamOptions{IncludeStats: includeStats, DetectRenames: true}, onCommit)
+}
+
+func StreamRepoLogConfig(ctx context.Context, runner *gitexec.Runner, repoPath string, revSpec string, opts LogStreamOptions, onCommit func(ParsedCommit) error) error {
 	args := []string{"-c", "core.quotePath=false", "log"}
 	if strings.TrimSpace(revSpec) != "" {
 		args = append(args, revSpec)
 	}
-	if includeStats {
-		args = append(args, "--numstat", "-M")
+	if opts.IncludeStats {
+		if opts.DetectRenames {
+			args = append(args, "--numstat", "-M")
+		} else {
+			args = append(args, "--numstat", "--no-renames")
+		}
 	}
 	args = append(args,
 		"--date=unix",

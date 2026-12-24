@@ -1,9 +1,12 @@
 import type * as echarts from "echarts";
+import type { EChartsOption } from "echarts";
 import { useAppStore } from "../../store/useAppStore";
 import { useT } from "../../i18n";
 import { formatShortDate } from "../../utils/format";
 import { isDarkTheme } from "../../utils/themes";
 import { OverviewChart } from "../charts/OverviewChart";
+import { EChartBox } from "../charts/EChartBox";
+import { prefersReducedMotion } from "../../utils/motion";
 
 export function OverviewCard({ onChartInstance }: { onChartInstance?: (inst: echarts.ECharts | null) => void }) {
   const t = useT();
@@ -46,6 +49,34 @@ export function OverviewCard({ onChartInstance }: { onChartInstance?: (inst: ech
     }
     busFactor = count;
   }
+
+  const busFactorSeries = dashboard.busFactorSeries ?? [];
+  const busFactorOption: EChartsOption = {
+      animationDuration: prefersReducedMotion() ? 0 : 220,
+      grid: { top: 6, left: 8, right: 8, bottom: 6 },
+      tooltip: {
+        trigger: "axis",
+        formatter: (params: unknown) => {
+          const list = Array.isArray(params) ? params : [params];
+          const idx = (list[0] as { dataIndex?: number })?.dataIndex ?? 0;
+          const point = busFactorSeries[idx];
+          if (!point) return "";
+          return `${formatShortDate(point.timestamp)} — ${t("busFactorLabel")}: ${point.busFactor} (${point.topShare}%)`;
+        },
+      },
+      xAxis: { type: "category", show: false, data: busFactorSeries.map((p) => formatShortDate(p.timestamp)) },
+      yAxis: { type: "value", show: false, min: 1 },
+      series: [
+        {
+          type: "line",
+          data: busFactorSeries.map((p) => p.busFactor),
+          symbol: "circle",
+          symbolSize: 4,
+          lineStyle: { color: isDarkTheme(settings.theme, settings.customTheme) ? "#d29922" : "#9a6700", width: 2 },
+          itemStyle: { color: isDarkTheme(settings.theme, settings.customTheme) ? "#d29922" : "#9a6700" },
+        },
+      ],
+    };
 
   const busFactorClass =
     busFactor === 1 && dashboard.contributors.length > 1
@@ -107,6 +138,13 @@ export function OverviewCard({ onChartInstance }: { onChartInstance?: (inst: ech
           )}
         </div>
       </div>
+
+      {busFactorSeries.length >= 4 && (
+        <div className="mt-3 border-t border-[var(--border-default)] pt-2">
+          <div className="text-[11px] text-[var(--text-muted)]">{t("rollingBusFactorLabel")}</div>
+          <EChartBox option={busFactorOption} className="w-full h-20" />
+        </div>
+      )}
 
       <OverviewChart
         buckets={dashboard.fullTimeline}

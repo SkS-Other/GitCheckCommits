@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/krl76/GitCheckCommits/internal/analytics"
+	"github.com/xuri/excelize/v2"
 )
 
 func TestExportCSVAndJSON(t *testing.T) {
@@ -86,5 +87,45 @@ func TestWriteCommitsCSV(t *testing.T) {
 	}
 	if records[2][4] != "true" {
 		t.Fatalf("expected IsMerge=true on second row, got %+v", records[2])
+	}
+}
+
+func TestWriteReportHTMLSelfContainedAndEscaped(t *testing.T) {
+	dash := analytics.DashboardResponse{
+		TotalCommits: 2, TotalAdditions: 10, TotalDeletions: 3,
+		Contributors: []analytics.ContributorSummary{{Rank: 1, DisplayName: "<Alice>", PrimaryEmail: "alice@example.com", Commits: 2, Additions: 10, Deletions: 3}},
+	}
+	var buf bytes.Buffer
+	if err := WriteReportHTML(&buf, analytics.AnalyticsQuery{RepoIDs: []int64{1}}, dash); err != nil {
+		t.Fatalf("WriteReportHTML failed: %v", err)
+	}
+	html := buf.String()
+	if !strings.Contains(html, "<!doctype html>") || !strings.Contains(html, "&lt;Alice&gt;") || !strings.Contains(html, "alice@example.com") {
+		t.Fatalf("unexpected HTML report: %s", html)
+	}
+	if strings.Contains(html, "<script") || strings.Contains(html, "<link") {
+		t.Fatalf("HTML report should be self-contained: %s", html)
+	}
+}
+
+func TestWriteReportXLSX(t *testing.T) {
+	dash := analytics.DashboardResponse{Contributors: []analytics.ContributorSummary{{Rank: 1, DisplayName: "Alice", PrimaryEmail: "a@x.com", Commits: 3, Additions: 10, Deletions: 2}}}
+	commits := []analytics.CommitDetail{{RepoName: "repo", SHA: "abc", AuthoredAt: 1700000000, Subject: "feat: x", Additions: 5, Deletions: 1}}
+	var buf bytes.Buffer
+	if err := WriteReportXLSX(&buf, dash, commits); err != nil {
+		t.Fatalf("WriteReportXLSX failed: %v", err)
+	}
+	f, err := excelize.OpenReader(&buf)
+	if err != nil {
+		t.Fatalf("OpenReader failed: %v", err)
+	}
+	defer f.Close()
+	rows, err := f.GetRows("Summary")
+	if err != nil || len(rows) != 2 || rows[1][1] != "Alice" {
+		t.Fatalf("unexpected summary rows: %v err=%v", rows, err)
+	}
+	crows, err := f.GetRows("Commits")
+	if err != nil || len(crows) != 2 || crows[1][3] != "feat: x" {
+		t.Fatalf("unexpected commits rows: %v err=%v", crows, err)
 	}
 }
