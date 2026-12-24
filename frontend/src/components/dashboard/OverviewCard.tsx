@@ -1,4 +1,3 @@
-import { useMemo } from "react";
 import type * as echarts from "echarts";
 import type { EChartsOption } from "echarts";
 import { useAppStore } from "../../store/useAppStore";
@@ -52,8 +51,7 @@ export function OverviewCard({ onChartInstance }: { onChartInstance?: (inst: ech
   }
 
   const busFactorSeries = dashboard.busFactorSeries ?? [];
-  const busFactorOption = useMemo<EChartsOption>(
-    () => ({
+  const busFactorOption: EChartsOption = {
       animationDuration: prefersReducedMotion() ? 0 : 220,
       grid: { top: 6, left: 8, right: 8, bottom: 6 },
       tooltip: {
@@ -78,9 +76,7 @@ export function OverviewCard({ onChartInstance }: { onChartInstance?: (inst: ech
           itemStyle: { color: isDarkTheme(settings.theme, settings.customTheme) ? "#d29922" : "#9a6700" },
         },
       ],
-    }),
-    [busFactorSeries, settings.theme, settings.customTheme, t]
-  );
+    };
 
   const busFactorClass =
     busFactor === 1 && dashboard.contributors.length > 1
