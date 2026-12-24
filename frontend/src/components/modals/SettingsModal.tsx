@@ -48,6 +48,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
   const [gitBin, setGitBin] = useState(settings.gitBinaryPath);
   const [autoCheckUpdates, setAutoCheckUpdates] = useState(settings.autoCheckUpdates !== false);
   const [autoSyncIntervalMin, setAutoSyncIntervalMin] = useState(settings.autoSyncIntervalMin ?? 0);
+  const [detectRenames, setDetectRenames] = useState(settings.detectRenames !== false);
   const [diagBusy, setDiagBusy] = useState(false);
 
   const handleCancel = useCallback(() => {
@@ -66,6 +67,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
       setGitBin(settings.gitBinaryPath);
       setAutoCheckUpdates(settings.autoCheckUpdates !== false);
       setAutoSyncIntervalMin(settings.autoSyncIntervalMin ?? 0);
+      setDetectRenames(settings.detectRenames !== false);
     }
   }, [open, settings]);
 
@@ -113,6 +115,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
       language,
       customTheme: theme === "custom" ? JSON.stringify(customColors) : settings.customTheme ?? "",
       autoSyncIntervalMin,
+      detectRenames,
     };
     try {
       await api.saveSettings(next);
@@ -281,6 +284,16 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
               className="accent-[#1f6feb]"
             />
             <span>{t("avatarsOnline")}</span>
+          </label>
+
+          <label className="flex items-center gap-2 cursor-pointer" title={t("detectRenamesHint")}>
+            <input
+              type="checkbox"
+              checked={detectRenames}
+              onChange={(e) => setDetectRenames(e.target.checked)}
+              className="accent-[#1f6feb]"
+            />
+            <span>{t("detectRenames")}</span>
           </label>
 
           <label className="flex items-center gap-2 cursor-pointer">

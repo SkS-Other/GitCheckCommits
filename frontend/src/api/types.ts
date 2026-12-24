@@ -225,6 +225,7 @@ export interface AppSettings {
   language?: string;
   customTheme?: string;
   autoSyncIntervalMin?: number;
+  detectRenames?: boolean;
   lastSeenVersion?: string;
 }
 

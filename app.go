@@ -66,6 +66,7 @@ type AppSettings struct {
 	Language             string `json:"language"`
 	CustomTheme          string `json:"customTheme"`
 	AutoSyncIntervalMin  int    `json:"autoSyncIntervalMin"`
+	DetectRenames        bool   `json:"detectRenames"`
 	LastSeenVersion      string `json:"lastSeenVersion,omitempty"`
 }
 
@@ -175,6 +176,9 @@ func (a *App) startup(ctx context.Context) {
 			a.emitEvent("sync:progress", p)
 		}
 	})
+	if v, _ := st.GetSetting(ctx, "detect_renames"); v == "false" {
+		a.repoMgr.SetRenameDetection(false)
+	}
 	a.repoMgr.BackfillMissingOwners(ctx)
 	if installPath != "" {
 		_ = updater.ConfirmUpdateStartup(installPath)
@@ -991,6 +995,7 @@ func (a *App) GetSettings() (AppSettings, error) {
 	if err != nil || autoSyncIntervalMin < 0 {
 		autoSyncIntervalMin = 0
 	}
+	detectRenamesSetting, _ := a.store.GetSetting(a.ctx, "detect_renames")
 	return AppSettings{
 		Theme:                theme,
 		AvatarsOnlineEnabled: avatars != "false",
@@ -999,6 +1004,7 @@ func (a *App) GetSettings() (AppSettings, error) {
 		Language:             lang,
 		CustomTheme:          customTheme,
 		AutoSyncIntervalMin:  autoSyncIntervalMin,
+		DetectRenames:        detectRenamesSetting != "false",
 		LastSeenVersion:      lastSeenVersion,
 	}, nil
 }
@@ -1040,6 +1046,16 @@ func (a *App) SaveSettings(s AppSettings) error {
 	}
 	if err := a.store.SetSetting(a.ctx, "auto_sync_interval_min", strconv.Itoa(autoSyncInterval)); err != nil {
 		return err
+	}
+	detectRenames := "false"
+	if s.DetectRenames {
+		detectRenames = "true"
+	}
+	if err := a.store.SetSetting(a.ctx, "detect_renames", detectRenames); err != nil {
+		return err
+	}
+	if a.repoMgr != nil {
+		a.repoMgr.SetRenameDetection(s.DetectRenames)
 	}
 	if v := strings.TrimSpace(s.LastSeenVersion); v != "" {
 		if err := a.store.SetSetting(a.ctx, "last_seen_version", v); err != nil {
