@@ -58,9 +58,11 @@ type Manager struct {
 	cacheRoot  string
 	onProgress func(SyncProgress)
 
-	mu      sync.Mutex
-	cancels map[int64]*syncHandle
-	syncSem chan struct{}
+	mu            sync.Mutex
+	cancels       map[int64]*syncHandle
+	syncSem       chan struct{}
+	configMu      sync.RWMutex
+	detectRenames bool
 }
 
 const maxConcurrentSyncs = 4
@@ -68,14 +70,27 @@ const maxConcurrentSyncs = 4
 // NewManager creates a repository Manager backed by st, runner, tokens, and cacheRoot.
 func NewManager(st *store.Store, runner *gitexec.Runner, tokens keyring.TokenStore, cacheRoot string, onProgress func(SyncProgress)) *Manager {
 	return &Manager{
-		store:      st,
-		runner:     runner,
-		tokens:     tokens,
-		cacheRoot:  cacheRoot,
-		onProgress: onProgress,
-		cancels:    make(map[int64]*syncHandle),
-		syncSem:    make(chan struct{}, maxConcurrentSyncs),
+		store:         st,
+		runner:        runner,
+		tokens:        tokens,
+		cacheRoot:     cacheRoot,
+		onProgress:    onProgress,
+		cancels:       make(map[int64]*syncHandle),
+		syncSem:       make(chan struct{}, maxConcurrentSyncs),
+		detectRenames: true,
 	}
+}
+
+func (m *Manager) SetRenameDetection(enabled bool) {
+	m.configMu.Lock()
+	m.detectRenames = enabled
+	m.configMu.Unlock()
+}
+
+func (m *Manager) renameDetectionEnabled() bool {
+	m.configMu.RLock()
+	defer m.configMu.RUnlock()
+	return m.detectRenames
 }
 
 func (m *Manager) emit(p SyncProgress) {
@@ -424,7 +439,7 @@ func (m *Manager) Sync(parentCtx context.Context, repoID int64) error {
 
 		includeStats := r.CloneMode != CloneModeCommitsOnly || !m.isPartialClone(ctx, r.CachePath)
 		shas := make([]string, 0, 64)
-		err := gitlog.StreamRepoLogWithOptions(ctx, m.runner, r.CachePath, revRange, includeStats, func(c gitlog.ParsedCommit) error {
+		err := gitlog.StreamRepoLogConfig(ctx, m.runner, r.CachePath, revRange, gitlog.LogStreamOptions{IncludeStats: includeStats, DetectRenames: m.renameDetectionEnabled()}, func(c gitlog.ParsedCommit) error {
 			shas = append(shas, c.SHA)
 			batch = append(batch, c)
 			if len(batch) >= batchSize {
