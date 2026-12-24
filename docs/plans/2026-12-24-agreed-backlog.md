@@ -57,7 +57,7 @@
 - [x] **A12** `PRAGMA optimize`/`ANALYZE` после синка.
 - [x] **C6** Миграции схемы через goose с baseline для существующих БД — `00001_baseline.sql`, legacy-БД помечаются версией 1, далее `provider.Up`.
 - [x] **G12** Разбить `app.go` на сервисы; `App` остаётся фасадом с прежними именами методов — вынесено в `app_repos.go`, `app_profiles.go`, `app_analytics.go`, `app_settings.go`, `app_updates.go`, `app_export.go`, `app_media.go`.
-- [ ] **A2** Материализованный слой `commit_daily` (инкрементальный).
+- [x] **A2** Материализованный слой `commit_daily` (инкрементальный).
 - [x] **A6** Заменить `branch_commits` графом достижимости — замер на 5 249 коммитах: join `branch_commits` 3.0 ms, recursive CTE 2.21 s; внедрение отклонено, оставлена таблица.
 - [x] **A13** Прототип виртуализации/лёгких SVG-спарклайнов вместо ECharts-инстансов.
 - [x] **C12** Бенчмарки `ncruces/go-sqlite3` против modernc; внедрено: 20k insert 20.7 ms vs 47.8 ms, grouped query 3.77 ms vs 4.89 ms, все Go-тесты проходят.
