@@ -141,85 +141,25 @@ func ParseProfileLogin(input string) (string, error) {
 }
 
 // FetchProfile loads a GitHub user's profile, repositories, and activity.
-// When token is provided and belongs to login, private repositories and events are included.
 func (c *Client) FetchProfile(ctx context.Context, login, token string) (ProfilePayload, error) {
 	var out ProfilePayload
-
-	userPath := "/users/" + url.PathEscape(login)
-	var rawUser ghUser
-	isAuthedSelf := false
-
-	if strings.TrimSpace(token) != "" {
-		var authedUser ghUser
-		if _, err := c.getJSON(ctx, "/user", token, &authedUser); err == nil && strings.EqualFold(authedUser.Login, login) {
-			rawUser = authedUser
-			isAuthedSelf = true
-		}
-	}
-
-	if !isAuthedSelf {
-		if status, err := c.getJSON(ctx, userPath, token, &rawUser); err != nil {
-			if status == http.StatusNotFound {
-				return out, fmt.Errorf("GitHub user %q not found", login)
-			}
-			return out, err
-		}
-	}
-
-	out.Profile = ProfileData{
-		Login:       rawUser.Login,
-		DisplayName: rawUser.Name,
-		AvatarURL:   rawUser.AvatarURL,
-		Bio:         rawUser.Bio,
-		Company:     rawUser.Company,
-		Location:    rawUser.Location,
-		Blog:        rawUser.Blog,
-		HTMLURL:     rawUser.HTMLURL,
-		PublicRepos: rawUser.PublicRepos,
-		Followers:   rawUser.Followers,
-		Following:   rawUser.Following,
-		CreatedAt:   parseTimestamp(rawUser.CreatedAt),
-	}
-
-	reposPath := userPath + "/repos?per_page=100&sort=updated"
-	eventsPath := userPath + "/events/public?per_page=100"
-	if isAuthedSelf {
-		reposPath = "/user/repos?per_page=100&sort=updated&affiliation=owner,collaborator,organization_member"
-		eventsPath = userPath + "/events?per_page=100"
-	}
-
-	var rawRepos []ghRepo
-	if _, err := c.getJSON(ctx, reposPath, token, &rawRepos); err != nil {
+	profile, isAuthedSelf, err := c.restProfile(ctx, login, token)
+	if err != nil {
 		return out, err
 	}
-
-	out.Repos = make([]RepoData, 0, len(rawRepos))
-	for _, r := range rawRepos {
-		out.Repos = append(out.Repos, RepoData{
-			RepoName:    r.Name,
-			FullName:    r.FullName,
-			Description: r.Description,
-			Language:    r.Language,
-			Stars:       r.StargazersCount,
-			Forks:       r.ForksCount,
-			OpenIssues:  r.OpenIssuesCount,
-			IsPrivate:   r.Private,
-			IsFork:      r.Fork,
-			CloneURL:    r.CloneURL,
-			HTMLURL:     r.HTMLURL,
-			PushedAt:    parseTimestamp(r.PushedAt),
-		})
+	out.Profile = profile
+	repos, err := c.restRepos(ctx, login, token, isAuthedSelf)
+	if err != nil {
+		return out, err
 	}
-
+	out.Repos = repos
 	if strings.TrimSpace(token) != "" {
 		if days, err := c.fetchContributionsGraphQL(ctx, out.Profile.Login, token); err == nil && len(days) > 0 {
 			out.Activity = days
 			return out, nil
 		}
 	}
-
-	var rawEvents []ghEvent
-	status, err := c.getJSON(ctx, eventsPath, token, &rawEvents)
+	days, status, err := c.restEvents(ctx, login, token, isAuthedSelf)
 	if err != nil {
 		if status == http.StatusNotFound {
 			out.Activity = []ActivityDay{}
@@ -227,8 +167,7 @@ func (c *Client) FetchProfile(ctx context.Context, login, token string) (Profile
 		}
 		return out, err
 	}
-
-	out.Activity = aggregateEvents(rawEvents)
+	out.Activity = days
 	return out, nil
 }
 
