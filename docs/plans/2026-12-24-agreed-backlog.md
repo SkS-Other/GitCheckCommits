@@ -55,7 +55,7 @@
 - [x] **A10** Режим `--first-parent` как опция анализа.
 - [x] **A11** Кэш запросов (LRU, сброс по событиям изменения данных).
 - [x] **A12** `PRAGMA optimize`/`ANALYZE` после синка.
-- [ ] **C6** Миграции схемы через goose с baseline для существующих БД.
+- [x] **C6** Миграции схемы через goose с baseline для существующих БД — `00001_baseline.sql`, legacy-БД помечаются версией 1, далее `provider.Up`.
 - [x] **G12** Разбить `app.go` на сервисы; `App` остаётся фасадом с прежними именами методов — вынесено в `app_repos.go`, `app_profiles.go`, `app_analytics.go`, `app_settings.go`, `app_updates.go`, `app_export.go`, `app_media.go`.
 - [ ] **A2** Материализованный слой `commit_daily` (инкрементальный).
 - [x] **A6** Заменить `branch_commits` графом достижимости — замер на 5 249 коммитах: join `branch_commits` 3.0 ms, recursive CTE 2.21 s; внедрение отклонено, оставлена таблица.
