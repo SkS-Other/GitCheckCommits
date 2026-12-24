@@ -49,6 +49,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
   const [autoCheckUpdates, setAutoCheckUpdates] = useState(settings.autoCheckUpdates !== false);
   const [autoSyncIntervalMin, setAutoSyncIntervalMin] = useState(settings.autoSyncIntervalMin ?? 0);
   const [detectRenames, setDetectRenames] = useState(settings.detectRenames !== false);
+  const [timezoneMode, setTimezoneMode] = useState<"utc" | "author">(settings.timezoneMode === "author" ? "author" : "utc");
   const [diagBusy, setDiagBusy] = useState(false);
 
   const handleCancel = useCallback(() => {
@@ -68,6 +69,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
       setAutoCheckUpdates(settings.autoCheckUpdates !== false);
       setAutoSyncIntervalMin(settings.autoSyncIntervalMin ?? 0);
       setDetectRenames(settings.detectRenames !== false);
+      setTimezoneMode(settings.timezoneMode === "author" ? "author" : "utc");
     }
   }, [open, settings]);
 
@@ -116,6 +118,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
       customTheme: theme === "custom" ? JSON.stringify(customColors) : settings.customTheme ?? "",
       autoSyncIntervalMin,
       detectRenames,
+      timezoneMode,
     };
     try {
       await api.saveSettings(next);
@@ -305,6 +308,21 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
             />
             <span>{t("autoCheckUpdates")}</span>
           </label>
+
+          <div>
+            <label htmlFor="settings-timezone" className="block mb-1 text-[var(--text-muted)]">
+              {t("timezoneLabel")}
+            </label>
+            <select
+              id="settings-timezone"
+              value={timezoneMode}
+              onChange={(e) => setTimezoneMode(e.target.value === "author" ? "author" : "utc")}
+              className="w-full px-3 py-1.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)]"
+            >
+              <option value="utc">{t("timezoneUtc")}</option>
+              <option value="author">{t("timezoneAuthor")}</option>
+            </select>
+          </div>
 
           <div>
             <label htmlFor="settings-auto-sync" className="block mb-1 text-[var(--text-muted)]">

@@ -77,6 +77,7 @@ export interface AnalyticsQuery {
   noiseFilterEnabled: boolean;
   hideNoiseOnlyCommits: boolean;
   searchAuthor: string;
+  timezoneMode?: "utc" | "author";
 }
 
 export interface TimeBucket {
@@ -228,6 +229,7 @@ export interface AppSettings {
   customTheme?: string;
   autoSyncIntervalMin?: number;
   detectRenames?: boolean;
+  timezoneMode?: "utc" | "author";
   lastSeenVersion?: string;
 }
 

@@ -67,6 +67,7 @@ type AppSettings struct {
 	CustomTheme          string `json:"customTheme"`
 	AutoSyncIntervalMin  int    `json:"autoSyncIntervalMin"`
 	DetectRenames        bool   `json:"detectRenames"`
+	TimezoneMode         string `json:"timezoneMode"`
 	LastSeenVersion      string `json:"lastSeenVersion,omitempty"`
 }
 
@@ -824,7 +825,7 @@ func (a *App) getTeamInsights(q analytics.AnalyticsQuery) (analytics.TeamInsight
 		}
 		matcher = filter.NewMatcher(rules)
 	}
-	return analytics.ComputeTeamInsights(commits, aliases, matcher, q.HideNoiseOnlyCommits), nil
+	return analytics.ComputeTeamInsights(commits, aliases, matcher, q.HideNoiseOnlyCommits, q.TimezoneMode), nil
 }
 
 func (a *App) GetContributorDetail(q analytics.ContributorDetailQuery) (analytics.ContributorDetailResponse, error) {
@@ -996,6 +997,10 @@ func (a *App) GetSettings() (AppSettings, error) {
 		autoSyncIntervalMin = 0
 	}
 	detectRenamesSetting, _ := a.store.GetSetting(a.ctx, "detect_renames")
+	timezoneMode, _ := a.store.GetSetting(a.ctx, "timezone_mode")
+	if timezoneMode != "author" {
+		timezoneMode = "utc"
+	}
 	return AppSettings{
 		Theme:                theme,
 		AvatarsOnlineEnabled: avatars != "false",
@@ -1005,6 +1010,7 @@ func (a *App) GetSettings() (AppSettings, error) {
 		CustomTheme:          customTheme,
 		AutoSyncIntervalMin:  autoSyncIntervalMin,
 		DetectRenames:        detectRenamesSetting != "false",
+		TimezoneMode:         timezoneMode,
 		LastSeenVersion:      lastSeenVersion,
 	}, nil
 }
@@ -1052,6 +1058,13 @@ func (a *App) SaveSettings(s AppSettings) error {
 		detectRenames = "true"
 	}
 	if err := a.store.SetSetting(a.ctx, "detect_renames", detectRenames); err != nil {
+		return err
+	}
+	tzMode := s.TimezoneMode
+	if tzMode != "author" {
+		tzMode = "utc"
+	}
+	if err := a.store.SetSetting(a.ctx, "timezone_mode", tzMode); err != nil {
 		return err
 	}
 	if a.repoMgr != nil {

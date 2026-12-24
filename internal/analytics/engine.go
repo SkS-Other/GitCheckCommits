@@ -108,6 +108,7 @@ func (e *Engine) getDashboard(ctx context.Context, q AnalyticsQuery) (DashboardR
 	if err != nil {
 		return DashboardResponse{}, err
 	}
+	applyTimezoneMode(allCommits, q.TimezoneMode)
 	groups, err := e.store.ListAliasGroups(ctx)
 	if err != nil {
 		return DashboardResponse{}, err
@@ -385,6 +386,7 @@ func (e *Engine) getContributorDetail(ctx context.Context, q ContributorDetailQu
 	if err != nil {
 		return ContributorDetailResponse{}, err
 	}
+	applyTimezoneMode(commits, q.TimezoneMode)
 	groups, err := e.store.ListAliasGroups(ctx)
 	if err != nil {
 		return ContributorDetailResponse{}, err
@@ -577,6 +579,7 @@ func (e *Engine) ListCommitDetails(ctx context.Context, q AnalyticsQuery) ([]Com
 	if err != nil {
 		return nil, err
 	}
+	applyTimezoneMode(commits, q.TimezoneMode)
 	groups, err := e.store.ListAliasGroups(ctx)
 	if err != nil {
 		return nil, err
@@ -673,7 +676,20 @@ func normalizeQuery(q AnalyticsQuery) AnalyticsQuery {
 	if q.Granularity == "" {
 		q.Granularity = "auto"
 	}
+	if q.TimezoneMode != "author" {
+		q.TimezoneMode = "utc"
+	}
 	return q
+}
+
+func applyTimezoneMode(commits []store.CommitRecord, mode string) {
+	if mode != "author" {
+		return
+	}
+	for i := range commits {
+		commits[i].AuthoredAt += int64(commits[i].AuthorOffsetMin) * 60
+	}
+	sort.SliceStable(commits, func(i, j int) bool { return commits[i].AuthoredAt < commits[j].AuthoredAt })
 }
 
 func resolveGranularity(g string, start, end int64) string {

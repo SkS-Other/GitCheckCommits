@@ -43,6 +43,7 @@ type CommitRecord struct {
 	AuthorEmail     string             `json:"authorEmail"`
 	AuthorEmailNorm string             `json:"authorEmailNorm"`
 	AuthoredAt      int64              `json:"authoredAt"`
+	AuthorOffsetMin int                `json:"authorOffsetMin"`
 	Subject         string             `json:"subject"`
 	ParentCount     int                `json:"parentCount"`
 	IsMerge         bool               `json:"isMerge"`
