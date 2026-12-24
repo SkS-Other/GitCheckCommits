@@ -159,9 +159,9 @@ export function App() {
     );
 
   const stageLabel = (stage: string) => {
-    if (stage === "cloning") return "Cloning";
-    if (stage === "fetching") return "Fetching";
-    if (stage === "indexing") return "Indexing";
+    if (stage === "cloning") return t("syncStageCloning");
+    if (stage === "fetching") return t("syncStageFetching");
+    if (stage === "indexing") return t("syncStageIndexing");
     return stage;
   };
 
@@ -232,7 +232,7 @@ export function App() {
               <div className="flex items-center gap-2 min-w-0">
                 <span>
                   {t("updateAvailable")} <span className="font-semibold">{updateInfo.latestVersion}</span>
-                  <span className="text-[var(--text-muted)]"> (current: {updateInfo.currentVersion})</span>
+                  <span className="text-[var(--text-muted)]"> ({t("currentVersion")} {updateInfo.currentVersion})</span>
                 </span>
                 {updateInfo.releaseUrl && (
                   <a
@@ -260,7 +260,7 @@ export function App() {
                 </button>
                 <button
                   type="button"
-                  aria-label="Dismiss update"
+                  aria-label={t("dismissUpdate")}
                   onClick={dismissUpdate}
                   className="px-1.5 py-0.5 rounded hover:bg-[var(--bg-elevated)] text-sm leading-none"
                 >
@@ -277,13 +277,13 @@ export function App() {
             <div className="flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-[#f85149]" />
               {!gitStatus.available ? (
-                <span>Git executable not found in PATH. Install Git or set a custom path in Settings.</span>
+                <span>{t("gitNotFoundMessage")}</span>
               ) : (
                 <span>{gitStatus.versionWarning}</span>
               )}
             </div>
             <button onClick={() => setSettingsOpen(true)} className="px-2.5 py-1 rounded border border-[#f85149]/60">
-              Open Settings
+              {t("openSettings")}
             </button>
           </div>
         )}

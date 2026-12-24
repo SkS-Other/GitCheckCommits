@@ -136,7 +136,7 @@ export function ProfileCompareView() {
             {selectedProfiles.map((p) => `@${p.login}`).join(" vs ")}
           </h1>
           <p className="text-xs text-[var(--text-muted)]">
-            Side-by-side comparison of {selectedProfiles.length} {compareProviderLabel} profiles
+            {t("compareSideBySide").replace("{count}", String(selectedProfiles.length)).replace("{provider}", compareProviderLabel)}
           </p>
         </div>
 

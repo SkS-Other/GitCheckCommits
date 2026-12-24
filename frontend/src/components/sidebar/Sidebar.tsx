@@ -433,7 +433,7 @@ export function Sidebar({
           <div className={`flex items-center gap-1 ${busy ? "opacity-100" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`}>
             <button
               onClick={() => void handleRevealRepo(r.id)}
-              title={r.sourceType === "remote" ? `Show cache on disk (${r.cachePath})` : `Show folder (${r.cachePath})`}
+              title={r.sourceType === "remote" ? `${t("sidebarRevealCache")} (${r.cachePath})` : `${t("sidebarRevealFolder")} (${r.cachePath})`}
               className="text-[var(--text-muted)] hover:text-[var(--text-primary)]"
             >
               <FolderOpen className="w-3.5 h-3.5" />
@@ -457,7 +457,7 @@ export function Sidebar({
             )}
             <button
               onClick={() => void handleRemoveRepo(r.id)}
-              title={r.sourceType === "remote" ? "Remove repository & delete local cache" : "Remove repository from list"}
+              title={r.sourceType === "remote" ? t("removeRepoCache") : t("removeRepoList")}
               className="text-[var(--text-muted)] hover:text-[#f85149]"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -503,7 +503,7 @@ export function Sidebar({
                     }
                   }}
                   placeholder={t("patBlankToClear")}
-                  aria-label={`Personal Access Token for ${r.name}`}
+                  aria-label={t("patTokenFor").replace("{name}", r.name)}
                   autoFocus
                   className="min-w-0 flex-1 text-[10px] px-1.5 py-0.5 rounded bg-[var(--bg-canvas)] border border-[var(--border-default)] text-[var(--text-primary)]"
                 />
@@ -870,7 +870,7 @@ export function Sidebar({
                 </button>
                 <input
                   type="checkbox"
-                  aria-label={`Select group ${g.name}`}
+                  aria-label={t("selectGroupLabel").replace("{name}", g.name)}
                   checked={allSelected}
                   ref={(el) => {
                     if (el) {
@@ -1172,7 +1172,7 @@ export function Sidebar({
                   <div className="flex items-center gap-2">
                     <input
                       type="checkbox"
-                      aria-label={`Select profile ${p.login}`}
+                      aria-label={t("selectProfileLabel").replace("{login}", p.login)}
                       checked={checked}
                       onChange={() => toggleProfileSelection(p.id)}
                       className="accent-[#1f6feb] rounded shrink-0"

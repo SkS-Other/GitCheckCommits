@@ -212,7 +212,7 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
           checked = await runProbe(url, token);
         }
         if (!checked || !checked.reachable) {
-          setError(checked?.error || "Repository is unreachable or access is denied.");
+          setError(checked?.error || t("repoUnreachableAccessDenied"));
           return;
         }
         added = await api.addRemoteRepo(url.trim(), name.trim(), token.trim(), cloneMode);
@@ -267,10 +267,10 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
                   ) : (
                     <ChevronRight className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                   )}
-                  Pick from GitHub / GitLab
+                  {t("pickFromProfiles")}
                 </span>
                 <span className="text-[10px] text-[var(--text-muted)]">
-                  {profiles.length} {profiles.length === 1 ? "profile" : "profiles"}
+                  {profiles.length} {t(profiles.length === 1 ? "profileSingular" : "profilePlural")}
                 </span>
               </button>
               {pickerOpen && (
@@ -281,17 +281,17 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
                       type="text"
                       value={pickerQuery}
                       onChange={(e) => setPickerQuery(e.target.value)}
-                      placeholder="Filter profile repositories..."
+                      placeholder={t("filterProfileReposPlaceholder")}
                       className="w-full pl-6 pr-2 py-1 text-[11px] rounded bg-[var(--bg-surface)] border border-[var(--border-default)]"
                     />
                   </div>
                   {loadingProfiles && pickerRepos.length === 0 ? (
                     <div className="py-3 flex items-center justify-center gap-1.5 text-[11px] text-[var(--text-muted)]">
-                      <Loader2 className="w-3 h-3 animate-spin" /> Loading repositories...
+                      <Loader2 className="w-3 h-3 animate-spin" /> {t("loadingRepositories")}
                     </div>
                   ) : pickerRepos.length === 0 ? (
                     <div className="py-2 text-center text-[11px] text-[var(--text-muted)]">
-                      No matching repositories found.
+                      {t("noMatchingRepositories")}
                     </div>
                   ) : (
                     <div className="max-h-40 overflow-y-auto divide-y divide-[var(--border-default)]/50">
@@ -347,7 +347,7 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
                   onClick={() => void runProbe(url, token)}
                   className="text-[11px] text-[#58a6ff] hover:underline disabled:opacity-50"
                 >
-                  {checking ? "Checking..." : "Check access"}
+                  {checking ? t("checkingAccess") : t("checkAccess")}
                 </button>
               )}
             </div>
@@ -458,7 +458,7 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
           </div>
 
           <div>
-            <label className="block mb-1.5 text-[var(--text-muted)]">Sync Mode</label>
+            <label className="block mb-1.5 text-[var(--text-muted)]">{t("syncModeLabel")}</label>
             <div className="grid grid-cols-2 gap-2">
               <button
                 type="button"
@@ -469,9 +469,9 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
                     : "border-[var(--border-default)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)]/60"
                 }`}
               >
-                <div className="font-semibold text-[var(--text-primary)]">Full Analytics</div>
+                <div className="font-semibold text-[var(--text-primary)]">{t("fullAnalyticsTitle")}</div>
                 <div className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">
-                  Commits, ++/-- lines, files, languages & noise filter.
+                  {t("fullAnalyticsDesc")}
                 </div>
               </button>
               <button
@@ -483,9 +483,9 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
                     : "border-[var(--border-default)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)]/60"
                 }`}
               >
-                <div className="font-semibold text-[var(--text-primary)]">Commits Only (Fast)</div>
+                <div className="font-semibold text-[var(--text-primary)]">{t("commitsOnlyTitle")}</div>
                 <div className="text-[11px] text-[var(--text-muted)] mt-0.5 leading-snug">
-                  No file blobs downloaded (--filter=tree:0). No ++/-- stats.
+                  {t("commitsOnlyDesc")}
                 </div>
               </button>
             </div>
@@ -499,7 +499,7 @@ export function AddRemoteModal({ open, onClose }: { open: boolean; onClose: () =
             {t("cancel")}
           </button>
           <button type="submit" disabled={busy} className="px-3 py-1.5 rounded bg-[#238636] text-white font-medium disabled:opacity-50">
-            {busy ? t("adding") : cloneMode === "commits_only" ? "Add & Index Commits" : t("cloneAndIndex")}
+            {busy ? t("adding") : cloneMode === "commits_only" ? t("addAndIndexCommits") : t("cloneAndIndex")}
           </button>
         </div>
       </form>

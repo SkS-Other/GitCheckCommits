@@ -296,7 +296,7 @@ export function DateRangePicker({
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"
-                aria-label="Previous month"
+                aria-label={t("previousMonth")}
                 onClick={handlePrevMonth}
                 className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
               >
@@ -307,7 +307,7 @@ export function DateRangePicker({
               </span>
               <button
                 type="button"
-                aria-label="Next month"
+                aria-label={t("nextMonth")}
                 onClick={handleNextMonth}
                 className="p-1 rounded-md text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-elevated)] cursor-pointer"
               >
