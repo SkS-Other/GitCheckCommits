@@ -2,12 +2,16 @@ package main
 
 import (
 	"embed"
-	"log"
+	"log/slog"
 	"net/http"
+	"os"
+	"path/filepath"
 
 	"github.com/wailsapp/wails/v2"
 	"github.com/wailsapp/wails/v2/pkg/options"
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
+
+	"github.com/krl76/GitCheckCommits/internal/logging"
 )
 
 const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
@@ -23,9 +27,17 @@ func withCSP(next http.Handler) http.Handler {
 var assets embed.FS
 
 func main() {
+	cfgDir, err := os.UserConfigDir()
+	if err != nil {
+		cfgDir = "."
+	}
+	if _, err := logging.Setup(filepath.Join(cfgDir, "GitCheckCommits", "logs")); err != nil {
+		slog.Warn("failed to initialize file logging", "error", err)
+	}
+	slog.Info("starting GitCheckCommits")
 	app := NewApp()
 
-	err := wails.Run(&options.App{
+	err = wails.Run(&options.App{
 		Title:            "GitCheckCommits",
 		Width:            1360,
 		Height:           880,
@@ -43,6 +55,7 @@ func main() {
 		},
 	})
 	if err != nil {
-		log.Fatal(err)
+		slog.Error("wails application exited with error", "error", err)
+		os.Exit(1)
 	}
 }

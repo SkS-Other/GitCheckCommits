@@ -56,6 +56,8 @@ const en = {
   checking: "Checking…",
   upToDate: "Up to date",
   updates: "Updates",
+  exportDiagnostics: "Export diagnostics",
+  exportingDiagnostics: "Exporting...",
   save: "Save",
   cancel: "Cancel",
 
@@ -480,6 +482,8 @@ const ru: Record<TranslationKey, string> = {
   checking: "Проверка…",
   upToDate: "Актуальная версия",
   updates: "Обновления",
+  exportDiagnostics: "Экспорт диагностики",
+  exportingDiagnostics: "Экспорт...",
   save: "Сохранить",
   cancel: "Отмена",
 
@@ -901,6 +905,8 @@ const es: Record<TranslationKey, string> = {
   checking: "Comprobando…",
   upToDate: "Actualizado",
   updates: "Actualizaciones",
+  exportDiagnostics: "Exportar diagnóstico",
+  exportingDiagnostics: "Exportando...",
   save: "Guardar",
   cancel: "Cancelar",
 
@@ -1322,6 +1328,8 @@ const zh: Record<TranslationKey, string> = {
   checking: "检查中…",
   upToDate: "已是最新版本",
   updates: "更新",
+  exportDiagnostics: "导出诊断",
+  exportingDiagnostics: "正在导出...",
   save: "保存",
   cancel: "取消",
 

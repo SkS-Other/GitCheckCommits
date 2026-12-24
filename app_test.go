@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -413,6 +414,41 @@ func testImagePNG() []byte {
 
 func publicTestLookup(context.Context, string) ([]net.IPAddr, error) {
 	return []net.IPAddr{{IP: net.ParseIP("140.82.112.3")}}, nil
+}
+
+func TestExportDiagnosticsZip(t *testing.T) {
+	st, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	app := newAppWithDeps(st, gitexec.NewRunner(""), keyring.NewMemoryStore(), t.TempDir())
+	app.ctx = context.Background()
+	app.dataDir = t.TempDir()
+	if err := os.MkdirAll(filepath.Join(app.dataDir, "logs"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(app.dataDir, "logs", "app.log"), []byte("sample log line\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	outPath := filepath.Join(t.TempDir(), "diag.zip")
+	app.saveDialog = func(defaultName, pattern string) (string, error) { return outPath, nil }
+	got, err := app.ExportDiagnostics()
+	if err != nil || got != outPath {
+		t.Fatalf("ExportDiagnostics = %q err=%v", got, err)
+	}
+	zr, err := zip.OpenReader(outPath)
+	if err != nil {
+		t.Fatalf("open zip: %v", err)
+	}
+	defer zr.Close()
+	found := map[string]bool{}
+	for _, f := range zr.File {
+		found[f.Name] = true
+	}
+	if !found["summary.txt"] || !found["logs/app.log"] {
+		t.Fatalf("missing diagnostics entries: %+v", found)
+	}
 }
 
 func TestFetchImageDataURL(t *testing.T) {

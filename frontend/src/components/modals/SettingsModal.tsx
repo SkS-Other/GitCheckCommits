@@ -48,6 +48,7 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
   const [gitBin, setGitBin] = useState(settings.gitBinaryPath);
   const [autoCheckUpdates, setAutoCheckUpdates] = useState(settings.autoCheckUpdates !== false);
   const [autoSyncIntervalMin, setAutoSyncIntervalMin] = useState(settings.autoSyncIntervalMin ?? 0);
+  const [diagBusy, setDiagBusy] = useState(false);
 
   const handleCancel = useCallback(() => {
     applyTheme(settings.theme, settings.customTheme);
@@ -89,6 +90,18 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
     const resetColors: CustomThemeColors = { ...DEFAULT_CUSTOM_THEME };
     setCustomColors(resetColors);
     applyTheme("custom", JSON.stringify(resetColors));
+  };
+
+  const handleExportDiagnostics = async () => {
+    setDiagBusy(true);
+    try {
+      const path = await api.exportDiagnostics();
+      if (path) setToast(`${t("savedTo")} ${path}`);
+    } catch (err) {
+      setToast(String(err));
+    } finally {
+      setDiagBusy(false);
+    }
   };
 
   const handleSave = async () => {
@@ -309,6 +322,14 @@ export function SettingsModal({ open, onClose }: { open: boolean; onClose: () =>
                 {checkingUpdate ? t("checking") : t("checkForUpdates")}
               </button>
             </div>
+            <button
+              type="button"
+              disabled={diagBusy}
+              onClick={() => void handleExportDiagnostics()}
+              className="px-2.5 py-1 rounded border border-[var(--border-default)] hover:bg-[var(--bg-elevated)] disabled:opacity-50"
+            >
+              {diagBusy ? t("exportingDiagnostics") : t("exportDiagnostics")}
+            </button>
             {updateInfo?.available && (
               <div className="rounded bg-[#1f6feb]/10 border border-[#1f6feb]/40 px-2.5 py-2 space-y-2">
                 <div className="flex items-center justify-between gap-2">
