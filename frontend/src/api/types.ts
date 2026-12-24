@@ -218,6 +218,7 @@ export interface AppSettings {
   language?: string;
   customTheme?: string;
   autoSyncIntervalMin?: number;
+  lastSeenVersion?: string;
 }
 
 export interface UpdateInfo {

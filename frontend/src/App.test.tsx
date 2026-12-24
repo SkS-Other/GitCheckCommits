@@ -5,6 +5,7 @@ vi.mock("./api/client", () => ({
   api: {
     checkGitAvailable: vi.fn().mockResolvedValue({ available: true, version: "git 2.50", binaryPath: "git" }),
     getSettings: vi.fn().mockResolvedValue({ theme: "dark", avatarsOnlineEnabled: false, gitBinaryPath: "" }),
+    saveSettings: vi.fn().mockResolvedValue(undefined),
     listRepos: vi.fn().mockResolvedValue([]),
     listRepoGroups: vi.fn().mockResolvedValue([]),
     listWorkspaces: vi.fn().mockResolvedValue([]),
@@ -288,12 +289,17 @@ describe("ContributorDrawer", () => {
   });
 
   it("shows What's new once after the app version changes", async () => {
-    window.localStorage.setItem("gcc:lastSeenVersion", "v2.2.0");
+    vi.mocked(api.getSettings).mockResolvedValueOnce({
+      theme: "dark",
+      avatarsOnlineEnabled: false,
+      gitBinaryPath: "",
+      lastSeenVersion: "v2.2.0",
+    });
     vi.mocked(api.getAppVersion).mockResolvedValueOnce("v2.2.1");
     render(<App />);
     expect(await screen.findByRole("dialog", { name: "What's new" })).toBeTruthy();
     expect(screen.getByText("v2.2.1")).toBeTruthy();
-    window.localStorage.removeItem("gcc:lastSeenVersion");
+    expect(api.saveSettings).toHaveBeenCalledWith(expect.objectContaining({ lastSeenVersion: "v2.2.1" }));
   });
 
   it("opens the keyboard shortcuts help with ? and ignores it while typing", async () => {
