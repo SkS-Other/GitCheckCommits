@@ -40,7 +40,8 @@ function busFactorStyle(bf: number): string {
 
 export function TeamInsightsPanel({ commitsOnly = false }: { commitsOnly?: boolean }) {
   const t = useT();
-  const { selectedRepoIds, branchMode, branchName, fromUnix, toUnix, dashboard, buildQuery } = useAppStore();
+  const { selectedRepoIds, buildQuery } = useAppStore();
+  const queryKey = JSON.stringify(buildQuery());
   const [insights, setInsights] = useState<TeamInsights | null>(null);
   const [loading, setLoading] = useState(false);
   const [expanded, setExpanded] = useState(true);
@@ -78,7 +79,7 @@ export function TeamInsightsPanel({ commitsOnly = false }: { commitsOnly?: boole
     return () => {
       cancelled = true;
     };
-  }, [selectedRepoIds, branchMode, branchName, fromUnix, toUnix, dashboard, buildQuery]);
+  }, [selectedRepoIds, queryKey, buildQuery]);
 
   const maxHeat = useMemo(() => {
     if (!insights?.heatmap) return 0;

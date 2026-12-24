@@ -12,7 +12,8 @@ import { useEscapeKey } from "../modals/useEscapeKey";
 
 export function ContributorDrawer() {
   const t = useT();
-  const { activeAuthorKey, setActiveAuthorKey, buildQuery, settings, repos, selectedRepoIds, dashboard, setToast } = useAppStore();
+  const { activeAuthorKey, setActiveAuthorKey, buildQuery, settings, repos, selectedRepoIds, setToast } = useAppStore();
+  const queryKey = JSON.stringify(buildQuery());
   const commitsOnly = isCommitsOnlySelection(repos ?? [], selectedRepoIds ?? []);
   const [tab, setTab] = useState<"commits" | "files" | "languages">("commits");
   const [search, setSearch] = useState("");
@@ -74,7 +75,7 @@ export function ContributorDrawer() {
     return () => {
       cancelled = true;
     };
-  }, [activeAuthorKey, effectiveSearch, dashboard, buildQuery, setToast]);
+  }, [activeAuthorKey, effectiveSearch, queryKey, buildQuery, setToast]);
 
   if (!activeAuthorKey) return null;
 
