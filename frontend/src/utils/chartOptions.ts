@@ -1,6 +1,7 @@
 import type { EChartsOption } from "echarts";
 import type { LanguageStat, MetricType, TimeBucket } from "../api/types";
 import { formatAxisMonth, formatCount, formatShortDate } from "./format";
+import { prefersReducedMotion } from "./motion";
 
 function bucketVal(b: TimeBucket, metric: MetricType): number {
   if (metric === "additions") return b.additions;
@@ -29,7 +30,7 @@ export function buildOverviewOption(
   const { gridColor, labelColor, textColor, barColor, tooltipBg, borderColor } = chartTheme(isDark);
 
   return {
-    animationDuration: 220,
+    animationDuration: prefersReducedMotion() ? 0 : 220,
     backgroundColor: "transparent",
     grid: { top: 18, left: 16, right: 56, bottom: 72 },
     tooltip: {
@@ -115,7 +116,7 @@ export function buildMiniChartOption(
   const yMax = Math.max(1, sharedMaxY);
 
   return {
-    animationDuration: 180,
+    animationDuration: prefersReducedMotion() ? 0 : 180,
     backgroundColor: "transparent",
     grid: { top: 10, left: 28, right: 44, bottom: 26 },
     tooltip: {
@@ -171,7 +172,7 @@ export function buildLanguageChartOption(langs: LanguageStat[], isDark: boolean)
   const { gridColor, labelColor, textColor, barColor, tooltipBg, borderColor } = chartTheme(isDark);
 
   return {
-    animationDuration: 200,
+    animationDuration: prefersReducedMotion() ? 0 : 200,
     backgroundColor: "transparent",
     grid: { top: 8, left: 96, right: 48, bottom: 16 },
     tooltip: {
