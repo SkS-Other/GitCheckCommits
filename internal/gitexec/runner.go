@@ -1,6 +1,7 @@
 package gitexec
 
 import (
+	"bufio"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -236,6 +237,90 @@ func (r *Runner) Run(ctx context.Context, dir string, token string, args ...stri
 			Stderr: redactSecrets(stderr.String(), token),
 			Err:    err,
 		}
+	}
+	return stdout.String(), nil
+}
+
+type ProgressUpdate struct {
+	Stage   string
+	Percent int
+	Bytes   int64
+}
+
+var progressLineRe = regexp.MustCompile("(Receiving objects|Resolving deltas|Counting objects|Compressing objects):\\s+(\\d+)%(?: \\((\\d+)/(\\d+)\\))?(?:,\\s+([0-9.]+)\\s+(KiB|MiB|GiB))?")
+
+func ParseProgressLine(line string) (ProgressUpdate, bool) {
+	trimmed := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(line), "remote:"))
+	m := progressLineRe.FindStringSubmatch(trimmed)
+	if m == nil {
+		return ProgressUpdate{}, false
+	}
+	percent, _ := strconv.Atoi(m[2])
+	var bytes int64
+	if m[5] != "" {
+		value, err := strconv.ParseFloat(m[5], 64)
+		if err == nil {
+			factor := float64(1024)
+			switch m[6] {
+			case "MiB":
+				factor = 1024 * 1024
+			case "GiB":
+				factor = 1024 * 1024 * 1024
+			}
+			bytes = int64(value * factor)
+		}
+	}
+	return ProgressUpdate{Stage: m[1], Percent: percent, Bytes: bytes}, true
+}
+
+func scanCRLF(data []byte, atEOF bool) (advance int, token []byte, err error) {
+	for i, b := range data {
+		if b == '\n' || b == '\r' {
+			if i == 0 {
+				return 1, nil, nil
+			}
+			return i + 1, data[:i], nil
+		}
+	}
+	if atEOF && len(data) > 0 {
+		return len(data), data, nil
+	}
+	return 0, nil, nil
+}
+
+func (r *Runner) RunWithProgress(ctx context.Context, dir string, token string, onProgress func(ProgressUpdate), args ...string) (string, error) {
+	if token != "" {
+		if err := r.RequireVersion(ctx, 2, 31, "authenticated remote access (GIT_CONFIG_COUNT)"); err != nil {
+			return "", err
+		}
+	}
+	cmd := r.prepareCmd(ctx, dir, token, args)
+	var stdout bytes.Buffer
+	var stderr bytes.Buffer
+	cmd.Stdout = &stdout
+	stderrPipe, err := cmd.StderrPipe()
+	if err != nil {
+		return "", err
+	}
+	if err := cmd.Start(); err != nil {
+		return "", err
+	}
+	scanner := bufio.NewScanner(stderrPipe)
+	scanner.Buffer(make([]byte, 16*1024), 1024*1024)
+	scanner.Split(scanCRLF)
+	for scanner.Scan() {
+		line := scanner.Text()
+		stderr.WriteString(line)
+		stderr.WriteByte('\n')
+		if onProgress != nil {
+			if update, ok := ParseProgressLine(line); ok {
+				onProgress(update)
+			}
+		}
+	}
+	err = cmd.Wait()
+	if err != nil {
+		return "", &GitError{Args: args, Stderr: redactSecrets(stderr.String(), token), Err: err}
 	}
 	return stdout.String(), nil
 }
