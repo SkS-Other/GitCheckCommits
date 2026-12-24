@@ -8,5 +8,12 @@
   "frontend:dev:serverUrl": "auto",
   "author": {
     "name": "krl76"
+  },
+  "info": {
+    "companyName": "krl76",
+    "productName": "GitCheckCommits",
+    "productVersion": "2.2.7",
+    "copyright": "Copyright © 2026 krl76",
+    "comments": "Git repository analytics, contributor insights and team activity reports"
   }
 }
