@@ -48,6 +48,10 @@ func Open(dsn string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	if err := s.migrateCommitColumns(context.Background()); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	if err := s.migrateProfileColumns(context.Background()); err != nil {
 		_ = db.Close()
 		return nil, err
@@ -109,6 +113,36 @@ func (s *Store) migrateColumns(ctx context.Context) error {
 	}
 	if !existing["clone_mode"] {
 		if _, err := s.db.ExecContext(ctx, `ALTER TABLE repositories ADD COLUMN clone_mode TEXT NOT NULL DEFAULT 'full'`); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) migrateCommitColumns(ctx context.Context) error {
+	rows, err := s.db.QueryContext(ctx, `PRAGMA table_info(commits)`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	hasOffset := false
+	for rows.Next() {
+		var cid int
+		var name, ctype string
+		var notnull, pk int
+		var dflt sql.NullString
+		if err := rows.Scan(&cid, &name, &ctype, &notnull, &dflt, &pk); err != nil {
+			return err
+		}
+		if strings.EqualFold(name, "author_offset_min") {
+			hasOffset = true
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if !hasOffset {
+		if _, err := s.db.ExecContext(ctx, `ALTER TABLE commits ADD COLUMN author_offset_min INTEGER NOT NULL DEFAULT 0`); err != nil {
 			return err
 		}
 	}
@@ -558,8 +592,8 @@ func (s *Store) UpsertCommitsBatch(ctx context.Context, repoID int64, commits []
 	defer tx.Rollback()
 
 	stmtCommit, err := tx.PrepareContext(ctx, `
-		INSERT OR REPLACE INTO commits(repo_id, sha, author_name, author_email, author_email_norm, authored_at, subject, parent_count, is_merge)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`)
+		INSERT OR REPLACE INTO commits(repo_id, sha, author_name, author_email, author_email_norm, authored_at, author_offset_min, subject, parent_count, is_merge)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
 	if err != nil {
 		return err
 	}
@@ -581,7 +615,7 @@ func (s *Store) UpsertCommitsBatch(ctx context.Context, repoID int64, commits []
 
 	for _, c := range commits {
 		norm := strings.ToLower(strings.TrimSpace(c.AuthorEmail))
-		if _, err := stmtCommit.ExecContext(ctx, repoID, c.SHA, c.AuthorName, c.AuthorEmail, norm, c.AuthoredAt, c.Subject, c.ParentCount, boolToInt(c.IsMerge)); err != nil {
+		if _, err := stmtCommit.ExecContext(ctx, repoID, c.SHA, c.AuthorName, c.AuthorEmail, norm, c.AuthoredAt, c.AuthorOffsetMin, c.Subject, c.ParentCount, boolToInt(c.IsMerge)); err != nil {
 			return err
 		}
 		if _, err := stmtDelFiles.ExecContext(ctx, repoID, c.SHA); err != nil {
@@ -734,7 +768,7 @@ func (s *Store) QueryCommitsWithFiles(
 	var qb strings.Builder
 	qb.WriteString(`
 		SELECT DISTINCT c.repo_id, r.name, c.sha, c.author_name, c.author_email, c.author_email_norm,
-		       c.authored_at, c.subject, c.parent_count, c.is_merge
+		       c.authored_at, c.author_offset_min, c.subject, c.parent_count, c.is_merge
 		FROM commits c
 		JOIN repositories r ON r.id = c.repo_id `)
 
@@ -775,7 +809,7 @@ func (s *Store) QueryCommitsWithFiles(
 	for rows.Next() {
 		var c CommitRecord
 		var isMerge int
-		if err := rows.Scan(&c.RepoID, &c.RepoName, &c.SHA, &c.AuthorName, &c.AuthorEmail, &c.AuthorEmailNorm, &c.AuthoredAt, &c.Subject, &c.ParentCount, &isMerge); err != nil {
+		if err := rows.Scan(&c.RepoID, &c.RepoName, &c.SHA, &c.AuthorName, &c.AuthorEmail, &c.AuthorEmailNorm, &c.AuthoredAt, &c.AuthorOffsetMin, &c.Subject, &c.ParentCount, &isMerge); err != nil {
 			return nil, err
 		}
 		c.IsMerge = isMerge == 1

@@ -227,6 +227,7 @@ export const useAppStore = create<AppStoreState>((set, get) => {
       noiseFilterEnabled: s.noiseFilterEnabled,
       hideNoiseOnlyCommits: s.hideNoiseOnlyCommits,
       searchAuthor: s.searchAuthor,
+      timezoneMode: s.settings.timezoneMode === "author" ? "author" : "utc",
     };
   },
 

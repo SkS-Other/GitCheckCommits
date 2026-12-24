@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/krl76/GitCheckCommits/internal/gitexec"
@@ -221,5 +222,16 @@ func TestStreamRepoLogConfigRenameDetectionToggle(t *testing.T) {
 	}
 	if files := readFiles(false); len(files) != 2 {
 		t.Fatalf("detect=false files = %+v, want delete + add", files)
+	}
+}
+
+func TestAuthorOffsetParsedFromStream(t *testing.T) {
+	line := recordSep + "sha1" + fieldSep + "Alice" + fieldSep + "a@x.com" + fieldSep + "1700000000" + fieldSep + "" + fieldSep + "feat: add" + fieldSep + "2023-11-14 22:13:20 +0300\n"
+	var got []ParsedCommit
+	if err := ParseStream(strings.NewReader(line), func(c ParsedCommit) error { got = append(got, c); return nil }); err != nil {
+		t.Fatalf("ParseStream: %v", err)
+	}
+	if len(got) != 1 || got[0].AuthorOffsetMin != 180 {
+		t.Fatalf("unexpected parsed commits: %+v", got)
 	}
 }

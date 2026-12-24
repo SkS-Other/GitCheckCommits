@@ -613,3 +613,19 @@ func TestComputeBusFactorSeriesRollingWindow(t *testing.T) {
 		t.Fatalf("bucket 5: got %+v, want busFactor=1 topShare=75", points[4])
 	}
 }
+
+func TestApplyTimezoneModeAuthorLocal(t *testing.T) {
+	commits := []store.CommitRecord{
+		{SHA: "a", AuthoredAt: 1704067200, AuthorOffsetMin: 180},
+		{SHA: "b", AuthoredAt: 1704067200, AuthorOffsetMin: -300},
+	}
+	applyTimezoneMode(commits, "author")
+	if commits[0].AuthoredAt != 1704067200-300*60 || commits[1].AuthoredAt != 1704067200+180*60 {
+		t.Fatalf("unexpected shifted times: %+v", commits)
+	}
+	utc := []store.CommitRecord{{SHA: "c", AuthoredAt: 100, AuthorOffsetMin: 180}}
+	applyTimezoneMode(utc, "utc")
+	if utc[0].AuthoredAt != 100 {
+		t.Fatalf("utc mode changed timestamp: %+v", utc)
+	}
+}

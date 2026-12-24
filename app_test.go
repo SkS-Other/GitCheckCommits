@@ -374,6 +374,7 @@ func TestAppSettings(t *testing.T) {
 		Language:             "en",
 		CustomTheme:          "",
 		AutoSyncIntervalMin:  15,
+		TimezoneMode:         "utc",
 	}
 	if err := app.SaveSettings(want); err != nil {
 		t.Fatalf("SaveSettings: %v", err)
