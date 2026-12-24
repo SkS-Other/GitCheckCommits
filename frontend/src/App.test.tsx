@@ -109,6 +109,20 @@ describe("App empty state and banners", () => {
     });
   });
 
+  it("shows dashboard skeleton while the first dashboard request is loading", async () => {
+    useAppStore.setState({
+      repos: [{
+        id: 1, name: "repo", sourceType: "local", sourceLocation: "/repo", cachePath: "/repo",
+        defaultBranch: "main", hasToken: false, lastSyncedAt: null, lastError: "", createdAt: 1700000000,
+      }],
+      selectedRepoIds: [1],
+      dashboard: null,
+      loadingDashboard: true,
+    });
+    render(<App />);
+    expect(screen.getByTestId("dashboard-skeleton")).toBeTruthy();
+  });
+
   it("renders onboarding prompt when no repositories are added", async () => {
     render(<App />);
     expect(await screen.findByText(/Add a local Git folder/i)).toBeTruthy();

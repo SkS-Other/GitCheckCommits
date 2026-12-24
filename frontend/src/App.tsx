@@ -11,6 +11,7 @@ import { FilterHeader } from "./components/dashboard/FilterHeader";
 import { OverviewCard } from "./components/dashboard/OverviewCard";
 import { TeamInsightsPanel } from "./components/dashboard/TeamInsightsPanel";
 import { ContributorGrid } from "./components/dashboard/ContributorGrid";
+import { DashboardSkeleton } from "./components/dashboard/DashboardSkeleton";
 import { ContributorDrawer } from "./components/drilldown/ContributorDrawer";
 import { ProfileView } from "./components/profiles/ProfileView";
 import { ProfileCompareView } from "./components/profiles/ProfileCompareView";
@@ -34,6 +35,7 @@ export function App() {
     repos,
     selectedRepoIds,
     dashboard,
+    loadingDashboard,
     syncProgress,
     viewMode,
     toast,
@@ -285,7 +287,9 @@ export function App() {
           <div ref={dashboardRef} className="space-y-5">
             {renderSyncCard()}
             <FilterHeader onOpenExport={() => setExportOpen(true)} onOpenNoise={() => setNoiseOpen(true)} />
-            {activeSyncItems.length > 0 && (!dashboard || dashboard.totalCommits === 0) ? null : (
+            {loadingDashboard && !dashboard ? (
+              <DashboardSkeleton />
+            ) : activeSyncItems.length > 0 && (!dashboard || dashboard.totalCommits === 0) ? null : (
               <>
                 <OverviewCard onChartInstance={(inst) => (overviewChartRef.current = inst)} />
                 {dashboard && (
