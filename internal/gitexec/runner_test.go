@@ -39,6 +39,28 @@ func TestStartStream(t *testing.T) {
 	}
 }
 
+func TestParseGitVersion(t *testing.T) {
+	cases := []struct {
+		in                  string
+		major, minor, patch int
+		ok                  bool
+	}{
+		{"git version 2.39.3 (Apple Git-146)", 2, 39, 3, true},
+		{"git version 2.31.0.windows.1", 2, 31, 0, true},
+		{"git version 2.20", 2, 20, 0, true},
+		{"not a version", 0, 0, 0, false},
+	}
+	for _, tc := range cases {
+		maj, min, pat, ok := ParseGitVersion(tc.in)
+		if ok != tc.ok || maj != tc.major || min != tc.minor || pat != tc.patch {
+			t.Errorf("ParseGitVersion(%q) = %d.%d.%d,%v want %d.%d.%d,%v", tc.in, maj, min, pat, ok, tc.major, tc.minor, tc.patch, tc.ok)
+		}
+	}
+	if !VersionAtLeast("git version 2.31.0", 2, 31) || VersionAtLeast("git version 2.30.9", 2, 31) || VersionAtLeast("git version 2.18.0", 2, 19) {
+		t.Fatal("unexpected VersionAtLeast results")
+	}
+}
+
 func TestSanitizeURL(t *testing.T) {
 	cases := map[string]string{
 		"https://user:ghp_secret@github.com/krl76/repo.git": "https://github.com/krl76/repo.git",

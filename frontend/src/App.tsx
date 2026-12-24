@@ -217,11 +217,15 @@ export function App() {
           </div>
         )}
 
-        {gitStatus && !gitStatus.available && (
+        {gitStatus && (!gitStatus.available || gitStatus.versionWarning) && (
           <div className="rounded-lg border border-[#f85149]/60 bg-[#f85149]/10 p-4 flex items-center justify-between text-xs">
             <div className="flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-[#f85149]" />
-              <span>Git executable not found in PATH. Install Git or set a custom path in Settings.</span>
+              {!gitStatus.available ? (
+                <span>Git executable not found in PATH. Install Git or set a custom path in Settings.</span>
+              ) : (
+                <span>{gitStatus.versionWarning}</span>
+              )}
             </div>
             <button onClick={() => setSettingsOpen(true)} className="px-2.5 py-1 rounded border border-[#f85149]/60">
               Open Settings
