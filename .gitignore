@@ -1,5 +1,10 @@
 # Build outputs
-build/
+build/*
+!build/appicon.png
+!build/config.yml
+!build/darwin/
+build/darwin/Info.dev.plist
+!build/darwin/Info.plist
 *.exe
 frontend/dist/*
 !frontend/dist/gitkeep

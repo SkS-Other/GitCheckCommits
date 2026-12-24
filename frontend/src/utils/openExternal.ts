@@ -1,9 +1,11 @@
-import { BrowserOpenURL } from "../../wailsjs/runtime/runtime";
+import { Browser } from "@wailsio/runtime";
 
 export function openExternalUrl(url: string): void {
   if (!url) return;
   try {
-    BrowserOpenURL(url);
+    void Browser.OpenURL(url).catch(() => {
+      window.open(url, "_blank", "noopener,noreferrer");
+    });
   } catch {
     window.open(url, "_blank", "noopener,noreferrer");
   }

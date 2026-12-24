@@ -1,0 +1,10 @@
+version: '3'
+
+info:
+  companyName: "krl76"
+  productName: "GitCheckCommits"
+  productIdentifier: "com.krl76.gitcheckcommits"
+  description: "Git repository analytics, contributor insights and team activity reports"
+  copyright: "Copyright © 2026 krl76"
+  comments: "Git repository analytics, contributor insights and team activity reports"
+  version: "2.2.7"

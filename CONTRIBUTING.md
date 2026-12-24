@@ -1,6 +1,6 @@
 # Contributing to GitCheckCommits
 
-Thanks for your interest in contributing to **GitCheckCommits** — a cross-platform desktop analytics app built with **Go**, **Wails v2**, **React 19**, **TypeScript**, and **SQLite** (`modernc.org/sqlite`).
+Thanks for your interest in contributing to **GitCheckCommits** — a cross-platform desktop analytics app built with **Go**, **Wails v3**, **React 19**, **TypeScript**, and **SQLite** (`ncruces/go-sqlite3`).
 
 For an overview of features, installation, and usage, see [README.md](README.md).
 
@@ -10,9 +10,9 @@ For an overview of features, installation, and usage, see [README.md](README.md)
 
 - **Go** `1.26+`
 - **Node.js** `22+` (with `npm`)
-- **Wails CLI v2**:
+- **Wails CLI v3**:
   ```bash
-  go install github.com/wailsapp/wails/v2/cmd/wails@latest
+  go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
   ```
 - **Linux only:** WebKit2GTK and GTK3 development packages are required for Wails (for example, on Debian/Ubuntu: `sudo apt install libgtk-3-dev libwebkit2gtk-4.1-dev`).
 
@@ -28,11 +28,11 @@ npm ci
 npm run build
 cd ..
 
-# Generate Go-to-JS Wails bindings used by the frontend
-wails generate module
+# Generate Go-to-JS Wails v3 bindings used by the frontend
+wails3 generate bindings -ts -i -d frontend/bindings ./...
 
-# Run in Wails dev mode
-wails dev
+# Run in Wails v3 dev mode
+wails3 dev
 ```
 
 ## Verification Before Opening a PR
@@ -40,7 +40,7 @@ wails dev
 Run both backend and frontend checks locally and make sure everything passes:
 
 ```bash
-wails generate module
+wails3 generate bindings -ts -i -d frontend/bindings ./...
 go test -count=1 ./...
 go vet ./...
 cd frontend && npm test && npm run build
@@ -49,7 +49,7 @@ cd frontend && npm test && npm run build
 On Windows PowerShell 5.1, use `;` instead of `&&`:
 
 ```powershell
-wails generate module
+wails3 generate bindings -ts -i -d frontend/bindings ./...
 go test -count=1 ./...
 go vet ./...
 cd frontend; npm test; npm run build

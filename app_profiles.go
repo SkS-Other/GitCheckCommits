@@ -11,7 +11,6 @@ import (
 	"github.com/krl76/GitCheckCommits/internal/gitlab"
 	"github.com/krl76/GitCheckCommits/internal/keyring"
 	"github.com/krl76/GitCheckCommits/internal/store"
-	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 func githubProfileKey(profileID int64) string {
@@ -362,7 +361,7 @@ func (a *App) StartGitHubDeviceFlow() (github.DeviceCodeResponse, error) {
 		return github.DeviceCodeResponse{}, err
 	}
 	if a.ctx != nil && resp.VerificationURI != "" {
-		wailsruntime.BrowserOpenURL(a.ctx, resp.VerificationURI)
+		openExternalBrowser(resp.VerificationURI)
 	}
 	return resp, nil
 }
@@ -423,7 +422,7 @@ func (a *App) StartGitLabDeviceFlow() (github.DeviceCodeResponse, error) {
 		return github.DeviceCodeResponse{}, err
 	}
 	if a.ctx != nil && resp.VerificationURI != "" {
-		wailsruntime.BrowserOpenURL(a.ctx, resp.VerificationURI)
+		openExternalBrowser(resp.VerificationURI)
 	}
 	return resp, nil
 }

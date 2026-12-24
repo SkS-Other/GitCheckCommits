@@ -13,7 +13,7 @@ import (
 	"strings"
 	"time"
 
-	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+	"github.com/wailsapp/wails/v3/pkg/application"
 )
 
 const (
@@ -296,9 +296,15 @@ type NamedPNG struct {
 }
 
 func (a *App) SavePNGsToFolder(files []NamedPNG) (string, error) {
-	dir, err := wailsruntime.OpenDirectoryDialog(a.ctx, wailsruntime.OpenDialogOptions{
-		Title: "Choose folder for PNG export",
-	})
+	app := application.Get()
+	if app == nil {
+		return "", fmt.Errorf("application is not initialized")
+	}
+	dir, err := app.Dialog.OpenFileWithOptions(&application.OpenFileDialogOptions{
+		Title:                "Choose folder for PNG export",
+		CanChooseDirectories: true,
+		CanChooseFiles:       false,
+	}).PromptForSingleSelection()
 	if err != nil || dir == "" {
 		return "", err
 	}

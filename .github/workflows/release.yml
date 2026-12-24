@@ -16,16 +16,15 @@ jobs:
       matrix:
         include:
           - os: windows-latest
-            platform: windows/amd64
             asset_name: GitCheckCommits-windows-amd64.exe
           - os: macos-latest
-            platform: darwin/universal
             asset_name: GitCheckCommits-macos-universal.zip
           - os: ubuntu-latest
-            platform: linux/amd64
             asset_name: GitCheckCommits-linux-amd64.tar.gz
 
     runs-on: ${{ matrix.os }}
+    env:
+      APP_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -47,29 +46,13 @@ jobs:
           sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
 
       - name: Install Wails CLI
-        run: go install github.com/wailsapp/wails/v2/cmd/wails@latest
+        run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 
-      - name: Prepare embed placeholder & generate Wails bindings (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          New-Item -ItemType Directory -Force -Path frontend/dist | Out-Null
-          Set-Content -Path frontend/dist/index.html -Value "<!doctype html>"
-          wails generate module
-
-      - name: Prepare embed placeholder & generate Wails bindings (macOS)
-        if: runner.os == 'macOS'
+      - name: Prepare embed placeholder & generate Wails bindings
         run: |
           mkdir -p frontend/dist
           printf '<!doctype html>' > frontend/dist/index.html
-          wails generate module
-
-      - name: Prepare embed placeholder & generate Wails bindings (Linux)
-        if: runner.os == 'Linux'
-        run: |
-          mkdir -p frontend/dist
-          printf '<!doctype html>' > frontend/dist/index.html
-          wails generate module -tags webkit2_41
+          wails3 generate bindings -ts -i -d frontend/bindings ./...
 
       - name: Run Frontend tests and build
         working-directory: frontend
@@ -81,8 +64,8 @@ jobs:
       - name: Run Go tests (Linux)
         if: runner.os == 'Linux'
         run: |
-          go test -race -tags webkit2_41 ./...
-          go vet -tags webkit2_41 ./...
+          go test -race ./...
+          go vet ./...
 
       - name: Run Go tests (macOS)
         if: runner.os == 'macOS'
@@ -98,11 +81,28 @@ jobs:
 
       - name: Build Wails binary (Linux)
         if: runner.os == 'Linux'
-        run: wails build -s -platform ${{ matrix.platform }} -tags webkit2_41 -ldflags "-X github.com/krl76/GitCheckCommits/internal/updater.AppVersion=${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}"
+        run: |
+          mkdir -p build/bin
+          CGO_ENABLED=0 GOOS=linux GOARCH=amd64 go build -tags "production purego" -trimpath -ldflags "-s -w -X github.com/krl76/GitCheckCommits/internal/updater.AppVersion=$APP_VERSION" -o build/bin/GitCheckCommits .
 
-      - name: Build Wails binary (Windows / macOS)
-        if: runner.os != 'Linux'
-        run: wails build -s -platform ${{ matrix.platform }} -ldflags "-X github.com/krl76/GitCheckCommits/internal/updater.AppVersion=${{ github.ref_type == 'tag' && github.ref_name || 'dev' }}"
+      - name: Build Wails binary (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          New-Item -ItemType Directory -Force -Path build/bin | Out-Null
+          $env:CGO_ENABLED = "0"
+          $env:GOOS = "windows"
+          $env:GOARCH = "amd64"
+          go build -tags "production purego" -trimpath -ldflags "-s -w -H windowsgui -X github.com/krl76/GitCheckCommits/internal/updater.AppVersion=$env:APP_VERSION" -o build/bin/GitCheckCommits.exe .
+
+      - name: Build Wails binary (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir -p build/bin
+          for arch in amd64 arm64; do
+            CGO_ENABLED=0 GOOS=darwin GOARCH=$arch go build -tags "production purego" -trimpath -ldflags "-s -w -X github.com/krl76/GitCheckCommits/internal/updater.AppVersion=$APP_VERSION" -o "build/bin/GitCheckCommits-$arch" .
+          done
+          lipo -create -output build/bin/GitCheckCommits build/bin/GitCheckCommits-amd64 build/bin/GitCheckCommits-arm64
+          rm build/bin/GitCheckCommits-amd64 build/bin/GitCheckCommits-arm64
 
       - name: Package release asset (Windows)
         if: runner.os == 'Windows'
@@ -114,7 +114,9 @@ jobs:
       - name: Package release asset (macOS)
         if: runner.os == 'macOS'
         run: |
-          mkdir -p dist-release
+          mkdir -p dist-release build/bin/GitCheckCommits.app/Contents/MacOS
+          cp build/bin/GitCheckCommits build/bin/GitCheckCommits.app/Contents/MacOS/GitCheckCommits
+          cp build/darwin/Info.plist build/bin/GitCheckCommits.app/Contents/Info.plist
           ditto -c -k --sequesterRsrc --keepParent build/bin/GitCheckCommits.app "dist-release/${{ matrix.asset_name }}"
 
       - name: Package release asset (Linux)
@@ -148,6 +150,3 @@ jobs:
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
-        with:
-          generate_release_notes: true
-          files: release-assets/*

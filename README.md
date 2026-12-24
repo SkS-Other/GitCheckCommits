@@ -303,9 +303,9 @@ GitCheckCommits/
 - **Go** `1.26.5+` (see [`go.mod`](go.mod))
 - **Node.js** `22+` and `npm`
 - **Git** on `PATH`
-- **Wails CLI v2:**
+- **Wails CLI v3:**
   ```bash
-  go install github.com/wailsapp/wails/v2/cmd/wails@latest
+  go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
   ```
 - **Linux only (Ubuntu 24.04 / Debian):**
   ```bash
@@ -320,20 +320,17 @@ cd GitCheckCommits
 # frontend/dist is embedded into the Go binary, so build it before go test/go build
 cd frontend && npm ci && npm run build && cd ..
 
-# Generate Wails Go-to-JS bindings required by the frontend build
-wails generate module
+# Generate Wails v3 Go-to-JS bindings required by the frontend build
+wails3 generate bindings -ts -i -d frontend/bindings ./...
 
 # Run all backend & frontend tests
 go test -count=1 ./...
 go vet ./...
 cd frontend && npm test && npm run build && cd ..
 
-# Development mode (hot reload)
-wails dev
+# Production build
+wails3 build
 
-# Production build (Windows / macOS)
-wails build
-
-# Production build (Linux with WebKit2GTK 4.1)
-wails build -tags webkit2_41
+# Development mode
+wails3 dev
 ```
