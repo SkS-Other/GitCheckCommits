@@ -16,6 +16,8 @@ vi.mock("./api/client", () => ({
     listUnifiedProfiles: vi.fn().mockResolvedValue([]),
     createUnifiedProfile: vi.fn(),
     deleteUnifiedProfile: vi.fn().mockResolvedValue(undefined),
+    getUISession: vi.fn().mockResolvedValue(null),
+    saveUISession: vi.fn().mockResolvedValue(undefined),
     getDashboard: vi.fn().mockResolvedValue(null),
     getContributorDetail: vi.fn(),
     getTeamInsights: vi.fn().mockResolvedValue({

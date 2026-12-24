@@ -416,6 +416,28 @@ func publicTestLookup(context.Context, string) ([]net.IPAddr, error) {
 	return []net.IPAddr{{IP: net.ParseIP("140.82.112.3")}}, nil
 }
 
+func TestUISessionPersistence(t *testing.T) {
+	st, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	defer st.Close()
+	app := newAppWithDeps(st, gitexec.NewRunner(""), keyring.NewMemoryStore(), t.TempDir())
+	app.ctx = context.Background()
+	empty, err := app.GetUISession()
+	if err != nil || empty.ViewMode != "dashboard" || empty.SelectedRepoIDs == nil || empty.SelectedProfileIDs == nil {
+		t.Fatalf("empty session = %+v err=%v", empty, err)
+	}
+	want := UISession{ViewMode: "profile", SelectedRepoIDs: []int64{1, 2}, SelectedProfileIDs: []int64{7}, ActiveUnifiedProfileID: 0}
+	if err := app.SaveUISession(want); err != nil {
+		t.Fatalf("SaveUISession: %v", err)
+	}
+	got, err := app.GetUISession()
+	if err != nil || got.ViewMode != "profile" || len(got.SelectedRepoIDs) != 2 || len(got.SelectedProfileIDs) != 1 {
+		t.Fatalf("saved session = %+v err=%v", got, err)
+	}
+}
+
 func TestExportDiagnosticsZip(t *testing.T) {
 	st, err := store.Open("file:" + t.Name() + "?mode=memory&cache=shared")
 	if err != nil {

@@ -40,6 +40,8 @@ export function App() {
     syncProgress,
     viewMode,
     appVersion,
+    selectedProfileIds,
+    activeUnifiedProfileId,
     toast,
     updateInfo,
     updateProgress,
@@ -75,6 +77,16 @@ export function App() {
       if (typeof unsubUpdate === "function") unsubUpdate();
     };
   }, [loadInitial, handleSyncProgress, handleUpdateProgress]);
+
+  useEffect(() => {
+    if (typeof api.saveUISession !== "function") return;
+    const timer = window.setTimeout(() => {
+      void api
+        .saveUISession({ viewMode, selectedRepoIds, selectedProfileIds, activeUnifiedProfileId: activeUnifiedProfileId ?? 0 })
+        .catch(() => {});
+    }, 300);
+    return () => window.clearTimeout(timer);
+  }, [viewMode, selectedRepoIds, selectedProfileIds, activeUnifiedProfileId]);
 
   useEffect(() => {
     if (settings.theme !== "system" || typeof window.matchMedia !== "function") return;

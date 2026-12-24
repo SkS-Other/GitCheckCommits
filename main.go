@@ -12,6 +12,7 @@ import (
 	"github.com/wailsapp/wails/v2/pkg/options/assetserver"
 
 	"github.com/krl76/GitCheckCommits/internal/logging"
+	"github.com/krl76/GitCheckCommits/internal/windowstate"
 )
 
 const contentSecurityPolicy = "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https:; font-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
@@ -37,10 +38,14 @@ func main() {
 	slog.Info("starting GitCheckCommits")
 	app := NewApp()
 
+	windowWidth, windowHeight := 1360, 880
+	if saved, ok := windowstate.Load(filepath.Join(cfgDir, "GitCheckCommits", "window-state.json")); ok {
+		windowWidth, windowHeight = saved.Width, saved.Height
+	}
 	err = wails.Run(&options.App{
 		Title:            "GitCheckCommits",
-		Width:            1360,
-		Height:           880,
+		Width:            windowWidth,
+		Height:           windowHeight,
 		MinWidth:         960,
 		MinHeight:        640,
 		BackgroundColour: &options.RGBA{R: 13, G: 17, B: 23, A: 1},
@@ -48,8 +53,10 @@ func main() {
 			Assets:     assets,
 			Middleware: withCSP,
 		},
-		OnStartup:  app.startup,
-		OnShutdown: app.shutdown,
+		OnStartup:     app.startup,
+		OnDomReady:    app.domReady,
+		OnBeforeClose: app.beforeClose,
+		OnShutdown:    app.shutdown,
 		Bind: []any{
 			app,
 		},
