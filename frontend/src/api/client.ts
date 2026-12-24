@@ -103,6 +103,7 @@ export const api = {
   getSettings: () => b.GetSettings() as Promise<AppSettings>,
   saveSettings: (s: AppSettings) => b.SaveSettings(s) as Promise<void>,
   getAppVersion: () => b.GetAppVersion() as Promise<string>,
+  exportDiagnostics: () => b.ExportDiagnostics() as Promise<string>,
   checkForUpdate: () => b.CheckForUpdate() as Promise<UpdateInfo>,
   installUpdate: (info: UpdateInfo) => b.InstallUpdate(info) as Promise<void>,
   exportCSV: (q: AnalyticsQuery, mode: "summary" | "commits") => b.ExportCSV(q, mode) as Promise<string>,

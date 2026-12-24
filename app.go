@@ -1,6 +1,7 @@
 package main
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"encoding/base64"
@@ -8,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/url"
@@ -83,6 +85,7 @@ type App struct {
 	imageCacheOrder   []string
 	imageHTTPClient   *http.Client
 	imageLookupIP     func(ctx context.Context, host string) ([]net.IPAddr, error)
+	dataDir           string
 	openDialog        func() (string, error)
 	saveDialog        func(defaultName, pattern string) (string, error)
 	emitEvent         func(name string, data any)
@@ -131,6 +134,8 @@ func (a *App) startup(ctx context.Context) {
 	}
 	appDir := filepath.Join(cfgDir, "GitCheckCommits")
 	_ = os.MkdirAll(appDir, 0o755)
+	a.dataDir = appDir
+	slog.Info("app startup", "dataDir", appDir)
 
 	st, err := store.Open(filepath.Join(appDir, "cache.db"))
 	if err != nil {
@@ -169,6 +174,7 @@ func (a *App) startup(ctx context.Context) {
 }
 
 func (a *App) shutdown(ctx context.Context) {
+	slog.Info("app shutdown")
 	if a.store != nil {
 		_ = a.store.Close()
 	}
@@ -1163,6 +1169,66 @@ func (a *App) ExportCSV(q analytics.AnalyticsQuery, mode string) (string, error)
 		return "", err
 	}
 	if err := os.WriteFile(outPath, buf.Bytes(), 0o644); err != nil {
+		return "", err
+	}
+	return outPath, nil
+}
+
+func (a *App) ExportDiagnostics() (string, error) {
+	outPath, err := a.saveDialog("gitcheckcommits-diagnostics.zip", "*.zip")
+	if err != nil || outPath == "" {
+		return "", err
+	}
+	dataDir := a.dataDir
+	if dataDir == "" {
+		cfgDir, cfgErr := os.UserConfigDir()
+		if cfgErr != nil {
+			cfgDir = "."
+		}
+		dataDir = filepath.Join(cfgDir, "GitCheckCommits")
+	}
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	summary := fmt.Sprintf("version: %s\nos: %s/%s\ngo: %s\ndataDir: %s\n", updater.AppVersion, runtime.GOOS, runtime.GOARCH, runtime.Version(), dataDir)
+	if a.runner != nil {
+		ctx := a.ctx
+		if ctx == nil {
+			ctx = context.Background()
+		}
+		gitStatus := a.runner.CheckGit(ctx)
+		summary += fmt.Sprintf("gitAvailable: %v\ngitVersion: %s\ngitPath: %s\n", gitStatus.Available, gitStatus.Version, gitStatus.BinaryPath)
+	}
+	summaryFile, err := zw.Create("summary.txt")
+	if err != nil {
+		return "", err
+	}
+	if _, err := summaryFile.Write([]byte(summary)); err != nil {
+		return "", err
+	}
+	logsDir := filepath.Join(dataDir, "logs")
+	if entries, readErr := os.ReadDir(logsDir); readErr == nil {
+		for _, entry := range entries {
+			if entry.IsDir() {
+				continue
+			}
+			name := entry.Name()
+			content, err := os.ReadFile(filepath.Join(logsDir, name))
+			if err != nil {
+				continue
+			}
+			f, err := zw.Create("logs/" + name)
+			if err != nil {
+				return "", err
+			}
+			if _, err := f.Write(content); err != nil {
+				return "", err
+			}
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return "", err
+	}
+	if err := os.WriteFile(outPath, buf.Bytes(), 0o600); err != nil {
 		return "", err
 	}
 	return outPath, nil
