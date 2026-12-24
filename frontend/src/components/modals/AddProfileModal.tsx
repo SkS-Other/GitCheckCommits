@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
-import { ExternalLink, Github, X } from "lucide-react";
+import { ExternalLink, X } from "lucide-react";
+import { GitHubIcon } from "../common/GitHubIcon";
 import { useT } from "../../i18n";
 import { useAppStore } from "../../store/useAppStore";
 import { getPatCreationUrl, openExternalUrl } from "../../utils/openExternal";
@@ -143,7 +144,7 @@ export function AddProfileModal({ open, onClose }: AddProfileModalProps) {
                 onClick={() => void startGitHubDeviceFlow()}
                 className="w-full flex items-center justify-center gap-2 text-xs font-medium py-2.5 px-3 rounded-md bg-[#238636] text-white hover:bg-[#238636]/90 disabled:opacity-50 cursor-pointer"
               >
-                <Github className="w-4 h-4 shrink-0" />
+                <GitHubIcon className="w-4 h-4 shrink-0" />
                 <span>{t("signInWithGitHub")}</span>
               </button>
             )}
