@@ -101,6 +101,21 @@ func TestConcurrentDashboardRequestsShareResult(t *testing.T) {
 	}
 }
 
+func TestExtensionToLanguage(t *testing.T) {
+	if len(languageByExtension) < 150 {
+		t.Fatalf("expected at least 150 language extensions, got %d", len(languageByExtension))
+	}
+	cases := map[string]string{
+		".tsx": "TypeScript", ".vue": "Vue", ".svelte": "Svelte", ".hpp": "C++", ".rs": "Rust",
+		".env": ".ENV", ".gitignore": "Git", ".xyz": "XYZ", "(none)": "No extension",
+	}
+	for ext, want := range cases {
+		if got := ExtensionToLanguage(ext); got != want {
+			t.Errorf("ExtensionToLanguage(%q) = %q, want %q", ext, got, want)
+		}
+	}
+}
+
 func TestDashboardMultiRepoAliasesNoiseAndSharedMaxY(t *testing.T) {
 	ctx := context.Background()
 	eng, _, r1, r2 := seedAnalyticsFixture(t)

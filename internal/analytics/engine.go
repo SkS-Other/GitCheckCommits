@@ -699,17 +699,72 @@ func mapToSortedPathStats(m map[string]*PathStat, limit int) []PathStat {
 	return out
 }
 
+var languageByExtension = map[string]string{
+	".go": "Go", ".mod": "Go Module", ".sum": "Go Module",
+	".ts": "TypeScript", ".tsx": "TypeScript", ".mts": "TypeScript", ".cts": "TypeScript",
+	".js": "JavaScript", ".jsx": "JavaScript", ".mjs": "JavaScript", ".cjs": "JavaScript",
+	".py": "Python", ".pyi": "Python", ".pyw": "Python",
+	".rs": "Rust", ".cs": "C#", ".csx": "C#", ".java": "Java", ".kt": "Kotlin", ".kts": "Kotlin",
+	".swift": "Swift", ".m": "Objective-C", ".mm": "Objective-C++",
+	".c": "C", ".h": "C/C++ Header",
+	".cpp": "C++", ".cc": "C++", ".cxx": "C++", ".c++": "C++",
+	".hpp": "C++", ".hh": "C++", ".hxx": "C++", ".h++": "C++",
+	".rb": "Ruby", ".erb": "Ruby", ".rake": "Ruby", ".gemspec": "Ruby",
+	".php": "PHP", ".phtml": "PHP",
+	".vue": "Vue", ".svelte": "Svelte", ".astro": "Astro",
+	".dart": "Dart", ".ex": "Elixir", ".exs": "Elixir", ".erl": "Erlang", ".hrl": "Erlang",
+	".scala": "Scala", ".sc": "Scala", ".clj": "Clojure", ".cljs": "Clojure", ".cljc": "Clojure", ".edn": "Clojure",
+	".hs": "Haskell", ".lhs": "Haskell", ".lua": "Lua",
+	".r": "R", ".rmd": "R", ".jl": "Julia", ".zig": "Zig", ".nim": "Nim", ".nims": "Nim",
+	".pl": "Perl", ".pm": "Perl", ".t": "Perl",
+	".groovy": "Groovy", ".gradle": "Gradle",
+	".fs": "F#", ".fsx": "F#", ".fsi": "F#", ".ml": "OCaml", ".mli": "OCaml",
+	".re": "Reason", ".rei": "Reason", ".cr": "Crystal", ".elm": "Elm", ".purs": "PureScript",
+	".sol": "Solidity", ".move": "Move", ".hx": "Haxe", ".pas": "Pascal", ".pp": "Pascal", ".dpr": "Pascal",
+	".d": "D", ".adb": "Ada", ".ads": "Ada",
+	".f": "Fortran", ".f90": "Fortran", ".f95": "Fortran", ".f03": "Fortran", ".for": "Fortran",
+	".cob": "COBOL", ".cbl": "COBOL",
+	".scm": "Scheme", ".ss": "Scheme", ".rkt": "Racket", ".lisp": "Lisp", ".lsp": "Lisp", ".el": "Emacs Lisp",
+	".coffee": "CoffeeScript", ".ls": "LiveScript", ".as": "ActionScript",
+	".cfm": "ColdFusion", ".cfc": "ColdFusion", ".ahk": "AutoHotkey", ".au3": "AutoIt",
+	".vbs": "VBScript", ".bat": "Batch", ".cmd": "Batch",
+	".proto": "Protobuf", ".thrift": "Thrift", ".graphql": "GraphQL", ".gql": "GraphQL",
+	".prisma": "Prisma", ".sql": "SQL",
+	".html": "HTML", ".htm": "HTML", ".xhtml": "HTML",
+	".css": "CSS", ".scss": "SCSS", ".sass": "Sass", ".less": "Less", ".styl": "Stylus", ".pcss": "CSS",
+	".ejs": "EJS", ".hbs": "Handlebars", ".handlebars": "Handlebars", ".mustache": "Mustache",
+	".twig": "Twig", ".liquid": "Liquid", ".jinja": "Jinja", ".j2": "Jinja", ".njk": "Nunjucks",
+	".pug": "Pug", ".jade": "Pug", ".slint": "Slint", ".qml": "QML",
+	".json": "JSON", ".jsonc": "JSON", ".json5": "JSON5", ".geojson": "GeoJSON",
+	".yaml": "YAML", ".yml": "YAML", ".toml": "TOML", ".ini": "INI", ".cfg": "INI", ".conf": "Config",
+	".properties": "Properties", ".xml": "XML", ".xsd": "XML", ".xsl": "XSLT", ".xslt": "XSLT",
+	".plist": "Property List", ".csproj": "XML", ".vbproj": "XML", ".fsproj": "XML",
+	".md": "Markdown", ".mdx": "MDX", ".markdown": "Markdown", ".rst": "reStructuredText",
+	".tex": "TeX", ".bib": "BibTeX", ".adoc": "AsciiDoc", ".org": "Org",
+	".sh": "Shell", ".bash": "Shell", ".zsh": "Shell", ".fish": "Shell", ".ksh": "Shell",
+	".ps1": "PowerShell", ".psm1": "PowerShell", ".psd1": "PowerShell",
+	".tf": "Terraform", ".tfvars": "Terraform", ".hcl": "HCL", ".nix": "Nix",
+	".bicep": "Bicep", ".sls": "SaltStack", ".cmake": "CMake", ".bzl": "Starlark", ".star": "Starlark",
+	".dockerignore": "Docker", ".env": ".ENV", ".editorconfig": "EditorConfig",
+	".gitignore": "Git", ".gitattributes": "Git", ".gitmodules": "Git",
+	".npmrc": "Config", ".yarnrc": "Config", ".babelrc": "Babel", ".eslintrc": "ESLint", ".prettierrc": "Prettier",
+	".vim": "Vimscript", ".vimrc": "Vimscript",
+	".s": "Assembly", ".asm": "Assembly", ".nasm": "Assembly",
+	".cu": "CUDA", ".cuh": "CUDA",
+	".glsl": "GLSL", ".vert": "GLSL", ".frag": "GLSL", ".geom": "GLSL", ".comp": "GLSL",
+	".wat": "WebAssembly", ".wast": "WebAssembly",
+	".v": "Verilog", ".sv": "SystemVerilog", ".vh": "Verilog", ".svh": "SystemVerilog",
+	".vhd": "VHDL", ".vhdl": "VHDL",
+	".ipynb": "Jupyter Notebook",
+	".csv":   "CSV", ".tsv": "TSV", ".diff": "Diff", ".patch": "Diff",
+	".txt": "Text", ".text": "Text", ".log": "Log", ".lock": "Lockfile",
+	"(none)": "No extension",
+}
+
 func ExtensionToLanguage(ext string) string {
-	m := map[string]string{
-		".go": "Go", ".ts": "TypeScript", ".tsx": "TypeScript", ".js": "JavaScript", ".jsx": "JavaScript",
-		".py": "Python", ".rs": "Rust", ".cs": "C#", ".java": "Java", ".kt": "Kotlin",
-		".cpp": "C++", ".c": "C", ".h": "C/C++ Header", ".swift": "Swift", ".rb": "Ruby",
-		".php": "PHP", ".html": "HTML", ".css": "CSS", ".scss": "SCSS", ".json": "JSON",
-		".yaml": "YAML", ".yml": "YAML", ".toml": "TOML", ".md": "Markdown", ".sql": "SQL",
-		".sh": "Shell", ".ps1": "PowerShell", ".xml": "XML", "(none)": "No extension",
-	}
-	if lang, ok := m[strings.ToLower(ext)]; ok {
+	key := strings.ToLower(strings.TrimSpace(ext))
+	if lang, ok := languageByExtension[key]; ok {
 		return lang
 	}
-	return strings.TrimPrefix(strings.ToUpper(ext), ".")
+	return strings.TrimPrefix(strings.ToUpper(key), ".")
 }
