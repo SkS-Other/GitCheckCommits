@@ -14,7 +14,7 @@ For an overview of features, installation, and usage, see [README.md](README.md)
   ```bash
   go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
   ```
-- **Linux only:** WebKit2GTK and GTK3 development packages are required for Wails (for example, on Debian/Ubuntu: `sudo apt install libgtk-3-dev libwebkit2gtk-4.1-dev`).
+- **Linux only:** GTK4 and WebKitGTK 6.0 development packages are required for Wails v3 (for example, on Ubuntu 24.04 / Debian: `sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev pkg-config`).
 
 ### Running Locally
 

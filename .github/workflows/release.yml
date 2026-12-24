@@ -49,6 +49,7 @@ jobs:
         run: go install github.com/wailsapp/wails/v3/cmd/wails3@v3.2.0
 
       - name: Prepare embed placeholder & generate Wails bindings
+        shell: bash
         run: |
           mkdir -p frontend/dist
           printf '<!doctype html>' > frontend/dist/index.html

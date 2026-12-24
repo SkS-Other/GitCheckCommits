@@ -9,8 +9,8 @@
 [![Latest Release](https://img.shields.io/github/v/release/krl76/GitCheckCommits?label=download&color=0ea5e9)](https://github.com/krl76/GitCheckCommits/releases)
 [![Total Downloads](https://img.shields.io/github/downloads/krl76/GitCheckCommits/total?label=downloads&color=22c55e)](https://github.com/krl76/GitCheckCommits/releases)
 ![Go 1.26.5](https://img.shields.io/badge/Go-1.26.5-00ADD8?logo=go&logoColor=white)
-![Wails v2](https://img.shields.io/badge/Wails-v2.17-DF0000?logo=go&logoColor=white)
-![React + TypeScript + ECharts](https://img.shields.io/badge/React_19-TypeScript_%2B_ECharts_5-61DAFB?logo=react&logoColor=black)
+![Wails v3](https://img.shields.io/badge/Wails-v3.2-DF0000?logo=go&logoColor=white)
+![React + TypeScript + ECharts](https://img.shields.io/badge/React_19-TypeScript_%2B_ECharts_6-61DAFB?logo=react&logoColor=black)
 ![Platforms](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-555555)
 
 [Download](https://github.com/krl76/GitCheckCommits/releases) •
@@ -36,7 +36,7 @@
 
 Combine repositories into a unified **multi-repo dashboard**, measure team health with a built-in **bus factor calculator** and **code churn** ratio, inspect 365-day **GitHub GraphQL contribution heatmaps** across full past years, and export shareable posters with the 4-slide **GitHub Wrapped generator**.
 
-Built with **Go + Wails v2** over the OS native WebView (**WebView2** on Windows, **WebKit** on macOS/Linux) and a pure-Go **SQLite** cache (`modernc.org/sqlite`), GitCheckCommits ships as a single **~16.2 MB** binary with **no Electron**, instant re-filtering, smooth ECharts visualizations, bundled offline **Inter & JetBrains Mono** fonts, and strictly read-only access to local repositories.
+Built with **Go + Wails v3** over the OS native WebView (**WebView2** on Windows, **WebKit** on macOS/Linux) and a zero-CGO **SQLite** cache (`ncruces/go-sqlite3`), GitCheckCommits ships as a single **~16.2 MB** binary with **no Electron**, instant re-filtering, smooth ECharts visualizations, bundled offline **Inter & JetBrains Mono** fonts, and strictly read-only access to local repositories.
 
 ---
 
@@ -232,12 +232,12 @@ Under your OS user config directory (`os.UserConfigDir()/GitCheckCommits/`):
 
 | Layer | Technology | Notes |
 | --- | --- | --- |
-| **Desktop Container** | Wails v2 (`v2.17.1`) | Native OS WebView (WebView2 / WebKit) — no Electron |
-| **Backend** | Go (`1.26.5`) | Streaming `git log` parser, GitHub GraphQL/Device Flow client, insights & updater |
-| **Cache Storage** | SQLite (`modernc.org/sqlite`) | Pure-Go SQLite driver (zero CGO), WAL mode, instant re-filtering |
+| **Desktop Container** | Wails v3 (`v3.2.0`) | Native OS WebView (WebView2 / WebKit) + System Tray — no Electron |
+| **Backend** | Go (`1.26.5`) | Streaming `git log` parser, GitHub REST/GraphQL (`go-github` / `githubv4`), insights & updater |
+| **Cache Storage** | SQLite (`ncruces/go-sqlite3`) | Zero-CGO SQLite driver (WASM), goose migrations, sqlc queries, WAL mode |
 | **Secret Storage** | `go-keyring` | OS Credential Manager / Keychain / Secret Service |
-| **Frontend** | React 19, TypeScript, Zustand, Tailwind CSS v4 | 4-language i18n, 6 built-in + custom themes, bundled Inter & JetBrains Mono fonts |
-| **Visualization** | Apache ECharts 5 + `html-to-image` | Synchronized brush timelines, 7×24 heatmaps, 2x PNG & `2480×5600` Wrapped collage |
+| **Frontend** | React 19, TypeScript, Zustand, Tailwind CSS v4 | 4-language lazy i18next, 6 built-in + System + custom themes, Radix Dialog, bundled Inter & JetBrains Mono fonts |
+| **Visualization** | Apache ECharts 6 + `html-to-image` | Synchronized brush timelines, 7×24 heatmaps, 2x PNG & `2480×5600` Wrapped collage |
 
 ---
 
@@ -310,7 +310,7 @@ GitCheckCommits/
   ```
 - **Linux only (Ubuntu 24.04 / Debian):**
   ```bash
-  sudo apt-get update && sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+  sudo apt-get update && sudo apt-get install -y libgtk-4-dev libwebkitgtk-6.0-dev pkg-config
   ```
 
 ### Build & Test Commands

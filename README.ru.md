@@ -9,8 +9,8 @@
 [![Latest Release](https://img.shields.io/github/v/release/krl76/GitCheckCommits?label=download&color=0ea5e9)](https://github.com/krl76/GitCheckCommits/releases)
 [![Total Downloads](https://img.shields.io/github/downloads/krl76/GitCheckCommits/total?label=downloads&color=22c55e)](https://github.com/krl76/GitCheckCommits/releases)
 ![Go 1.26.5](https://img.shields.io/badge/Go-1.26.5-00ADD8?logo=go&logoColor=white)
-![Wails v2](https://img.shields.io/badge/Wails-v2.17-DF0000?logo=go&logoColor=white)
-![React + TypeScript + ECharts](https://img.shields.io/badge/React_19-TypeScript_%2B_ECharts_5-61DAFB?logo=react&logoColor=black)
+![Wails v3](https://img.shields.io/badge/Wails-v3.2-DF0000?logo=go&logoColor=white)
+![React + TypeScript + ECharts](https://img.shields.io/badge/React_19-TypeScript_%2B_ECharts_6-61DAFB?logo=react&logoColor=black)
 ![Platforms](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-555555)
 
 [Скачать](https://github.com/krl76/GitCheckCommits/releases) •
@@ -36,7 +36,7 @@
 
 Объединяйте проекты в единый **мультирепо-дашборд**, оценивайте риски команды с помощью **калькулятора Bus Factor** и **метрики code churn**, загружайте годовую **тепловую карту активности GitHub GraphQL** за прошлые годы и создавайте красивые постеры в 4-слайдовом **генераторе GitHub Wrapped**.
 
-Приложение построено на **Go + Wails v2** поверх системного WebView (**WebView2** на Windows, **WebKit** на macOS/Linux) и чистом Go-драйвере **SQLite** (`modernc.org/sqlite`). Один бинарник весит всего **~16.2 МБ** (**без Electron**), работает мгновенно, включает встроенные офлайн-шрифты **Inter и JetBrains Mono** и обращается к локальным репозиториям строго в режиме **read-only**.
+Приложение построено на **Go + Wails v3** поверх системного WebView (**WebView2** на Windows, **WebKit** на macOS/Linux) и zero-CGO драйвере **SQLite** (`ncruces/go-sqlite3`). Один бинарник весит всего **~16.2 МБ** (**без Electron**), работает мгновенно, включает встроенные офлайн-шрифты **Inter и JetBrains Mono** и обращается к локальным репозиториям строго в режиме **read-only**.
 
 ---
 
@@ -278,17 +278,19 @@ GitCheckCommits/
 ```bash
 git clone https://github.com/krl76/GitCheckCommits.git
 cd GitCheckCommits
-cd frontend && npm ci && cd ..
+# frontend/dist встраивается в Go-бинарник, поэтому соберите его перед go test/go build
+cd frontend && npm ci && npm run build && cd ..
 
-# Сгенерировать Wails-биндинги для фронтенда
-wails generate module
+# Сгенерировать Wails v3 биндинги для фронтенда
+wails3 generate bindings -ts -i -d frontend/bindings ./...
 
 go test -count=1 ./...
 go vet ./...
 cd frontend && npm test && npm run build && cd ..
 
-wails dev
-wails build
-# Для Linux (WebKit2GTK 4.1):
-wails build -tags webkit2_41
+# Продакшен-сборка
+wails3 build
+
+# Режим разработки
+wails3 dev
 ```
