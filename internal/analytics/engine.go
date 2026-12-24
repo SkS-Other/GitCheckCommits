@@ -2,11 +2,14 @@ package analytics
 
 import (
 	"context"
+	"encoding/json"
 	"math"
 	"path"
 	"sort"
 	"strings"
 	"time"
+
+	"golang.org/x/sync/singleflight"
 
 	"github.com/krl76/GitCheckCommits/internal/filter"
 	"github.com/krl76/GitCheckCommits/internal/identity"
@@ -14,7 +17,9 @@ import (
 )
 
 type Engine struct {
-	store *store.Store
+	store          *store.Store
+	dashboardGroup singleflight.Group
+	detailGroup    singleflight.Group
 }
 
 func NewEngine(st *store.Store) *Engine {
@@ -23,6 +28,20 @@ func NewEngine(st *store.Store) *Engine {
 
 func (e *Engine) GetDashboard(ctx context.Context, q AnalyticsQuery) (DashboardResponse, error) {
 	q = normalizeQuery(q)
+	key, err := json.Marshal(q)
+	if err != nil {
+		return e.getDashboard(ctx, q)
+	}
+	v, err, _ := e.dashboardGroup.Do(string(key), func() (any, error) {
+		return e.getDashboard(ctx, q)
+	})
+	if err != nil {
+		return DashboardResponse{}, err
+	}
+	return v.(DashboardResponse), nil
+}
+
+func (e *Engine) getDashboard(ctx context.Context, q AnalyticsQuery) (DashboardResponse, error) {
 	if len(q.RepoIDs) == 0 {
 		return DashboardResponse{
 			ResolvedGranularity: "week",
@@ -251,6 +270,20 @@ func (e *Engine) GetDashboard(ctx context.Context, q AnalyticsQuery) (DashboardR
 
 func (e *Engine) GetContributorDetail(ctx context.Context, q ContributorDetailQuery) (ContributorDetailResponse, error) {
 	q.AnalyticsQuery = normalizeQuery(q.AnalyticsQuery)
+	key, err := json.Marshal(q)
+	if err != nil {
+		return e.getContributorDetail(ctx, q)
+	}
+	v, err, _ := e.detailGroup.Do(string(key), func() (any, error) {
+		return e.getContributorDetail(ctx, q)
+	})
+	if err != nil {
+		return ContributorDetailResponse{}, err
+	}
+	return v.(ContributorDetailResponse), nil
+}
+
+func (e *Engine) getContributorDetail(ctx context.Context, q ContributorDetailQuery) (ContributorDetailResponse, error) {
 	commits, err := e.store.QueryCommitsWithFiles(ctx, q.RepoIDs, q.BranchMode, q.BranchName, q.ExcludeMerges, q.FromUnix, q.ToUnix)
 	if err != nil {
 		return ContributorDetailResponse{}, err
