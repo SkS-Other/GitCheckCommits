@@ -2,6 +2,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"testing"
 
 	"github.com/krl76/GitCheckCommits/internal/gitlog"
@@ -550,5 +551,35 @@ func TestOptimizeRunsAfterBulkWrites(t *testing.T) {
 	defer st.Close()
 	if err := st.Optimize(context.Background()); err != nil {
 		t.Fatalf("Optimize: %v", err)
+	}
+}
+
+func TestReaderPoolAppliesPragmasPerConnection(t *testing.T) {
+	st := openTestStore(t)
+	if got := st.db.Stats().MaxOpenConnections; got != 4 {
+		t.Fatalf("MaxOpenConnections = %d, want 4", got)
+	}
+	ctx := context.Background()
+	c1, err := st.db.Conn(ctx)
+	if err != nil {
+		t.Fatalf("conn1: %v", err)
+	}
+	defer c1.Close()
+	c2, err := st.db.Conn(ctx)
+	if err != nil {
+		t.Fatalf("conn2: %v", err)
+	}
+	defer c2.Close()
+	for i, c := range []*sql.Conn{c1, c2} {
+		var fk, timeout int
+		if err := c.QueryRowContext(ctx, `PRAGMA foreign_keys`).Scan(&fk); err != nil {
+			t.Fatalf("conn %d foreign_keys: %v", i, err)
+		}
+		if err := c.QueryRowContext(ctx, `PRAGMA busy_timeout`).Scan(&timeout); err != nil {
+			t.Fatalf("conn %d busy_timeout: %v", i, err)
+		}
+		if fk != 1 || timeout != 5000 {
+			t.Fatalf("conn %d pragmas: foreign_keys=%d busy_timeout=%d", i, fk, timeout)
+		}
 	}
 }
