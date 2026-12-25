@@ -1,6 +1,7 @@
 package gitlab
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -19,11 +20,11 @@ import (
 
 const (
 	DefaultBaseURL        = "https://gitlab.com"
-	defaultTimeout        = 15 * time.Second
+	defaultTimeout        = 30 * time.Second
 	defaultUserAgent      = "GitCheckCommits"
 	maxLanguageProjects   = 25
 	maxConcurrentRequests = 5
-	maxEventPagesPerYear  = 5
+	maxEventPagesPerYear  = 20
 	eventsPerPage         = 100
 )
 
@@ -168,7 +169,14 @@ func (c *Client) FetchProfile(ctx context.Context, baseURL, username, token stri
 		}
 	}
 
-	out.Activity = aggregateEvents(rawEvents)
+	// GitLab's own calendar is authoritative when the instance has it; the
+	// event feed is the fallback for older instances and the source of the
+	// merge request / issue counters either way.
+	if cal, ok := c.fetchContributionCalendar(ctx, base, tok, rawUser.Username); ok {
+		out.Activity = mergeCalendarActivity(cal, rawEvents)
+		return out, nil
+	}
+	out.Activity, _, _ = aggregateEventsWithOffset(rawEvents, 0, 0)
 	return out, nil
 }
 
@@ -210,8 +218,15 @@ func (c *Client) FetchContributionsForYear(ctx context.Context, baseURL, usernam
 		}
 	}
 
+	// The calendar only covers the last twelve months, so a year view counts
+	// the event feed with the same rule the calendar uses, bucketed in the
+	// user's timezone (taken from the calendar, 0 when the instance has none).
+	offset := 0
+	if cal, ok := c.fetchContributionCalendar(ctx, base, tok, rawUser.Username); ok {
+		offset = cal.UTCOffset
+	}
 	var projectCommits map[int64]int
-	out.Activity, out.Total, projectCommits = aggregateEventsWithOptions(allEvents, year)
+	out.Activity, out.Total, projectCommits = aggregateEventsWithOffset(allEvents, year, offset)
 	out.TopRepos = c.resolveTopRepos(ctx, base, tok, projectCommits)
 	return out, nil
 }
@@ -394,63 +409,141 @@ func (c *Client) getJSON(ctx context.Context, base, pathWithQuery, token string,
 	return resp.StatusCode, nil
 }
 
-const maxCreatedBranchCommits = 50
+/*
+ * GitLab's contribution calendar counts events, not commits. Checked against
+ * the instance's own GraphQL contributionCalendar for 2026: 152 active days and
+ * 602 contributions, which is exactly 508 "pushed to" + 53 "pushed new" +
+ * 41 "deleted" events. "joined" and "created" are not contributions, and the
+ * 3600-commit branch push is worth 1, not 3600. Days are bucketed in the
+ * user's profile timezone (the calendar reports utcOffset 10800 for
+ * Europe/Moscow), not in UTC.
+ */
+const contributionDeletedAction = "deleted"
 
-func aggregateEvents(events []glEvent) []github.ActivityDay {
-	activity, _, _ := aggregateEventsWithOptions(events, 0)
-	return activity
+type glContributionCalendar struct {
+	TotalCount int    `json:"totalCount"`
+	Timezone   string `json:"timezone"`
+	UTCOffset  int    `json:"utcOffset"`
+	Days       []struct {
+		Date  string `json:"date"`
+		Count int    `json:"count"`
+	} `json:"days"`
 }
 
-// aggregateEventsWithOptions aggregates GitLab events into daily activity buckets.
-// When filterYear > 0, only events whose UTC year matches filterYear are included.
-// Push events are filtered to skip tag pushes, branch/tag removals, duplicate commit_to SHAs,
-// and newly created branches that report existing repository history (> maxCreatedBranchCommits).
-func aggregateEventsWithOptions(events []glEvent, filterYear int) ([]github.ActivityDay, int, map[int64]int) {
+// fetchContributionCalendar reads GitLab's own contribution calendar
+// (user.contributionCalendar, GitLab 19.5+, marked experiment). It returns the
+// numbers the profile heatmap shows, so the profile screen no longer
+// approximates them; an instance without the field falls back to the events.
+func (c *Client) fetchContributionCalendar(ctx context.Context, base, token, username string) (glContributionCalendar, bool) {
+	var cal glContributionCalendar
+	if strings.TrimSpace(username) == "" {
+		return cal, false
+	}
+	body, err := json.Marshal(map[string]any{
+		"query":     "query($username: String!) { user(username: $username) { contributionCalendar { totalCount timezone utcOffset days { count date } } } }",
+		"variables": map[string]string{"username": username},
+	})
+	if err != nil {
+		return cal, false
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+"/api/graphql", bytes.NewReader(body))
+	if err != nil {
+		return cal, false
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("Accept", "application/json")
+	req.Header.Set("User-Agent", defaultUserAgent)
+	if tok := strings.TrimSpace(token); tok != "" {
+		if strings.HasPrefix(tok, "glpat-") {
+			req.Header.Set("PRIVATE-TOKEN", tok)
+		} else {
+			req.Header.Set("Authorization", "Bearer "+tok)
+		}
+	}
+	resp, err := c.httpClient().Do(req)
+	if err != nil {
+		return cal, false
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		_, _ = io.Copy(io.Discard, resp.Body)
+		return cal, false
+	}
+	var payload struct {
+		Data struct {
+			User *struct {
+				ContributionCalendar *glContributionCalendar `json:"contributionCalendar"`
+			} `json:"user"`
+		} `json:"data"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&payload); err != nil {
+		return cal, false
+	}
+	if payload.Data.User == nil || payload.Data.User.ContributionCalendar == nil || len(payload.Data.User.ContributionCalendar.Days) == 0 {
+		return cal, false
+	}
+	return *payload.Data.User.ContributionCalendar, true
+}
+
+// mergeCalendarActivity takes the per-day counts from GitLab's calendar and
+// keeps the merge request / issue counters from the events feed.
+func mergeCalendarActivity(cal glContributionCalendar, events []glEvent) []github.ActivityDay {
+	fromEvents, _, _ := aggregateEventsWithOffset(events, 0, cal.UTCOffset)
+	buckets := make(map[string]*github.ActivityDay)
+	for _, d := range cal.Days {
+		if d.Count <= 0 || strings.TrimSpace(d.Date) == "" {
+			continue
+		}
+		ensureBucket(buckets, d.Date).Commits = d.Count
+	}
+	for _, d := range fromEvents {
+		if d.PRs == 0 && d.Issues == 0 {
+			continue
+		}
+		b := ensureBucket(buckets, d.DayBucket)
+		b.PRs += d.PRs
+		b.Issues += d.Issues
+	}
+	return sortedActivity(buckets)
+}
+
+// aggregateEventsWithOffset counts contributions the way GitLab's calendar
+// does: one per push event ("pushed to" / "pushed new", tags included), one per
+// branch or tag deletion, plus the merge request / issue counters kept apart.
+// A commit is never counted on its own — a 3600-commit branch push is one
+// contribution, which is what kills the spikes for good.
+func aggregateEventsWithOffset(events []glEvent, filterYear, offsetSec int) ([]github.ActivityDay, int, map[int64]int) {
 	buckets := make(map[string]*github.ActivityDay)
 	projectCommits := make(map[int64]int)
-	seenCommits := make(map[string]struct{})
-	totalCommits := 0
+	seen := make(map[int64]struct{}, len(events))
+	total := 0
 
 	for _, ev := range events {
 		t, err := time.Parse(time.RFC3339, ev.CreatedAt)
 		if err != nil {
 			continue
 		}
-		utc := t.UTC()
-		if filterYear > 0 && utc.Year() != filterYear {
+		if ev.ID > 0 {
+			if _, dup := seen[ev.ID]; dup {
+				continue
+			}
+			seen[ev.ID] = struct{}{}
+		}
+		local := t.UTC().Add(time.Duration(offsetSec) * time.Second)
+		if filterYear > 0 && local.Year() != filterYear {
 			continue
 		}
-		day := utc.Format("2006-01-02")
+		day := local.Format("2006-01-02")
 		action := strings.ToLower(strings.TrimSpace(ev.ActionName))
 
 		switch {
-		case strings.HasPrefix(action, "pushed") || (ev.PushData != nil && ev.PushData.CommitCount > 0):
-			commits := 0
-			if ev.PushData != nil {
-				pushAction := strings.ToLower(strings.TrimSpace(ev.PushData.Action))
-				refType := strings.ToLower(strings.TrimSpace(ev.PushData.RefType))
-				if pushAction == "removed" || refType == "tag" {
-					continue
-				}
-				commitTo := strings.TrimSpace(ev.PushData.CommitTo)
-				if commitTo != "" {
-					if _, dup := seenCommits[commitTo]; dup {
-						continue
-					}
-					seenCommits[commitTo] = struct{}{}
-				}
-				if pushAction == "created" && ev.PushData.CommitCount > maxCreatedBranchCommits {
-					continue
-				}
-				commits = ev.PushData.CommitCount
-			}
-			if commits == 0 {
-				commits = 1
-			}
-			ensureBucket(buckets, day).Commits += commits
-			totalCommits += commits
+		case strings.HasPrefix(action, "pushed") || action == contributionDeletedAction || (ev.PushData != nil && ev.PushData.CommitCount > 0):
+			// Tag pushes count too: GitLab's calendar had 7 of them in 2026
+			// (5 "pushed new" + 2 "deleted") and its total is 602, not 595.
+			ensureBucket(buckets, day).Commits++
+			total++
 			if ev.ProjectID > 0 {
-				projectCommits[ev.ProjectID] += commits
+				projectCommits[ev.ProjectID]++
 			}
 		case ev.TargetType == "MergeRequest":
 			ensureBucket(buckets, day).PRs++
@@ -459,6 +552,15 @@ func aggregateEventsWithOptions(events []glEvent, filterYear int) ([]github.Acti
 		}
 	}
 
+	return sortedActivity(buckets), total, projectCommits
+}
+
+func aggregateEvents(events []glEvent) []github.ActivityDay {
+	activity, _, _ := aggregateEventsWithOffset(events, 0, 0)
+	return activity
+}
+
+func sortedActivity(buckets map[string]*github.ActivityDay) []github.ActivityDay {
 	keys := make([]string, 0, len(buckets))
 	for k := range buckets {
 		keys = append(keys, k)
@@ -469,7 +571,7 @@ func aggregateEventsWithOptions(events []glEvent, filterYear int) ([]github.Acti
 	for _, k := range keys {
 		out = append(out, *buckets[k])
 	}
-	return out, totalCommits, projectCommits
+	return out
 }
 
 func ensureBucket(buckets map[string]*github.ActivityDay, day string) *github.ActivityDay {
@@ -524,6 +626,7 @@ type glProject struct {
 }
 
 type glEvent struct {
+	ID         int64       `json:"id"`
 	ActionName string      `json:"action_name"`
 	TargetType string      `json:"target_type"`
 	CreatedAt  string      `json:"created_at"`
@@ -535,5 +638,4 @@ type glPushData struct {
 	CommitCount int    `json:"commit_count"`
 	Action      string `json:"action"`
 	RefType     string `json:"ref_type"`
-	CommitTo    string `json:"commit_to"`
 }
