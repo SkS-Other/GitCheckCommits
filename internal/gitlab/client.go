@@ -555,11 +555,6 @@ func aggregateEventsWithOffset(events []glEvent, filterYear, offsetSec int) ([]g
 	return sortedActivity(buckets), total, projectCommits
 }
 
-func aggregateEvents(events []glEvent) []github.ActivityDay {
-	activity, _, _ := aggregateEventsWithOffset(events, 0, 0)
-	return activity
-}
-
 func sortedActivity(buckets map[string]*github.ActivityDay) []github.ActivityDay {
 	keys := make([]string, 0, len(buckets))
 	for k := range buckets {
